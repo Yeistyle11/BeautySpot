@@ -1,7 +1,7 @@
 # Plan de remediación — BeautySpot
 
 Rama de trabajo: `fix/tanda-24-auditoria` para las tres primeras campañas y
-`fix/responsive-movil` para las cuatro siguientes. Diez campañas, en orden:
+`fix/responsive-movil` para las cuatro siguientes. Once campañas, en orden:
 
 1. **`QA-REPORT-BeautySpot-2026-08-22`** — 28 hallazgos `BS-001`…`BS-028`
    (1 bloqueante, 5 altos, 15 medios, 7 bajos). Cerrada.
@@ -25,6 +25,9 @@ Rama de trabajo: `fix/tanda-24-auditoria` para las tres primeras campañas y
    rama `feat/cumpleanos-del-cliente`.
 10. **Fondo del diálogo 2026-10-25** — 1 hallazgo `BS-108` (alto), en la rama
     `fix/fondo-del-dialogo`. Al final del documento.
+11. **Toma de cuentas 2026-10-25** — 6 hallazgos `BS-109`…`BS-114` (crítico de
+    seguridad), en la rama `fix/toma-de-cuentas`. Punto 1 de la auditoría del
+    2026-10-25. Sin informe previo: salen de leer el repositorio.
 
 Estados: ⬜ pendiente · 🟨 en curso · ✅ corregido y verificado · 📋 propuesta `[PM]` (no se implementa) · ❓ necesita aclaración
 
@@ -1848,3 +1851,84 @@ En local, «Nuevo servicio» abierto, cerrado y reabierto: el formulario se ve
 nítido y `elementsFromPoint` en el centro da el formulario, no el fondo.
 
 Pendiente en el servidor: desplegar el frontend para que llegue a demo.
+
+# Campaña 2026-10-25 (3) — `BS-109`…`BS-114` · Toma de cuentas
+
+Origen: punto 1 de la auditoría del 2026-10-25. Un conjunto de agujeros en
+`auth-service` que, encadenados, dejaban a un administrador de un negocio tomar
+cuentas ajenas. Sin informe de interfaz: salen de leer el repositorio.
+
+## Tablero
+
+| ID     | Sev      | Módulo | Causa                                          | Esfuerzo | Estado |
+| ------ | -------- | ------ | ---------------------------------------------- | -------- | ------ |
+| BS-109 | Crítica  | Sesión | El admin fijaba la contraseña global de otro   | M        | ✅     |
+| BS-110 | Crítica  | Sesión | `updateStaff` cambiaba el correo del OWNER     | S        | ✅     |
+| BS-111 | Alta     | Sesión | Un ADMIN podía conceder el rol OWNER           | S        | ✅     |
+| BS-112 | Alta     | Sesión | Membresía sin aceptación: alta de `userId` ajeno | M      | ✅     |
+| BS-113 | Media    | Sesión | Rutas de escritura sin filtrar por `active`    | XS       | ✅     |
+| BS-114 | Media    | Sesión | Correos sin normalizar (índice único sensible) | S        | ✅     |
+
+## Decisiones tomadas
+
+| Tema   | Decisión                                                                     |
+| ------ | ---------------------------------------------------------------------------- |
+| BS-109 | El admin no fija contraseñas: dispara el enlace de recuperación al titular   |
+| BS-110 | Al cambiar el correo se fuerza reverificación (sin verificar + sesiones fuera) |
+| BS-112 | `createStaff` sigue aceptando de una vez; la aceptación aplica a `POST /memberships` |
+| BS-114 | Normalizar de aquí en adelante, sin migrar los correos ya guardados          |
+
+## Detalle
+
+### BS-109 · El admin fijaba la contraseña global de un miembro ✅
+
+`adminResetPassword` hacía `update(userId, { password })`, y la contraseña es
+global. Un ADMIN reseteaba la de cualquier no-OWNER de su negocio y entraba con
+ella. Ahora el endpoint no recibe contraseña: dispara el correo de recuperación
+al titular (reutiliza `AuthService.forgotPassword`), que es quien la cambia. En
+el frontend, la edición de un miembro ofrece «enviar enlace de restablecimiento»
+en vez de un campo de contraseña.
+
+### BS-110 · `updateStaff` cambiaba el correo del dueño ✅
+
+`updateStaff` no protegía al OWNER (a diferencia de reset y baja): un ADMIN le
+cambiaba el correo y luego pedía «olvidé mi contraseña» a su propia dirección.
+Ahora no se puede editar al OWNER desde la gestión de staff, y cambiar el correo
+de cualquier miembro lo deja sin verificar, cierra sus sesiones y manda la
+verificación a la dirección nueva: el titular tiene que probar que la controla.
+
+### BS-111 · Un ADMIN podía conceder el rol OWNER ✅
+
+`ASSIGNABLE_ROLES` incluía OWNER y `POST /memberships` admitía ADMIN sin
+comprobar nada en el servicio. Nuevo `puedeAsignarRol(actor, destino)`: solo el
+OWNER o el SUPER_ADMIN conceden OWNER. Se aplica en `create`, `updateRole` y
+`createStaff`.
+
+### BS-112 · Membresía sin aceptación ✅
+
+`POST /memberships` vinculaba cualquier `userId` a un negocio sin consentimiento.
+Ahora nace **pendiente** (`acceptedAt: null`): no concede acceso ni aparece en el
+token hasta que el invitado la acepta con `POST /memberships/:id/accept` (solo él
+puede). Los listados de equipo y el token excluyen las pendientes. El auto-alta
+del dueño al registrar su negocio (vía interna) y `createStaff` siguen aceptando
+de una vez. La columna `accepted_at` ya era nullable: sin migración.
+
+### BS-113 · Rutas de escritura sin filtrar por `active` ✅
+
+`updateStaff` y `adminResetPassword` encontraban también membresías inactivas, de
+modo que un miembro desactivado seguía siendo blanco. Ahora exigen `active: true`;
+`toggleActive` se queda igual, porque necesita hallar la inactiva para reactivar.
+
+### BS-114 · Correos sin normalizar ✅
+
+El índice único de `users.email` distingue mayúsculas y espacios, así que
+`A@x.com` y `a@x.com` eran dos cuentas. Nuevo decorador `EsEmailNormalizado`
+(recorta y pasa a minúsculas antes de validar), aplicado en registro, login,
+recuperación y alta/edición de staff. Sin migrar los correos existentes.
+
+## Verificación
+
+`auth-service`: **12 suites, 205 pruebas** en verde, con `lint` y `type-check`
+limpios; frontend con `type-check` y `lint` de la pantalla de staff en verde.
+Pendiente de reproducir en el navegador con las cuentas sembradas (owner/admin de
+Barbería La Noche) y de desplegar para que llegue al servidor.
