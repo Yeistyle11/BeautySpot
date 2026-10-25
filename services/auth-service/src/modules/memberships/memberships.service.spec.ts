@@ -1,6 +1,6 @@
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
-import { DataSource } from "typeorm";
+import { DataSource, Not, IsNull } from "typeorm";
 import { MembershipsService, MembershipActor } from "./memberships.service";
 import { Membership } from "../../entities/membership.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
@@ -190,6 +190,90 @@ describe("MembershipsService", () => {
           entity: "memberships",
         })
       );
+    });
+
+    // La invitación nace pendiente: no vincula a nadie hasta que la acepta.
+    it("con requiereAceptacion nace pendiente (acceptedAt null)", async () => {
+      const data = {
+        userId: "user-456",
+        businessId: "biz-456",
+        role: Role.RECEPTIONIST,
+      };
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockReturnValue(mockMembership);
+      mockRepo.save.mockResolvedValue(mockMembership);
+
+      await service.create(data, actor, true);
+
+      expect(mockRepo.create).toHaveBeenCalledWith({
+        ...data,
+        acceptedAt: null,
+      });
+    });
+
+    it("un ADMIN no puede conceder el rol OWNER", async () => {
+      const adminActor: MembershipActor = {
+        userId: "admin-1",
+        role: Role.ADMIN,
+        businessId: "biz-123",
+      };
+      await expect(
+        service.create(
+          { userId: "u", businessId: "biz-123", role: Role.OWNER },
+          adminActor
+        )
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("el OWNER sí puede conceder el rol OWNER", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockReturnValue(mockMembership);
+      mockRepo.save.mockResolvedValue(mockMembership);
+
+      await expect(
+        service.create(
+          { userId: "u", businessId: "biz-123", role: Role.OWNER },
+          actor // OWNER
+        )
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe("accept", () => {
+    it("acepta la invitación del propio usuario y sube su versión de token", async () => {
+      const pendiente = { ...mockMembership, acceptedAt: null };
+      mockRepo.findOne.mockResolvedValue(pendiente);
+      mockRepo.save.mockImplementation(async (m: any) => m);
+
+      const result = await service.accept("mem-123", "user-123");
+
+      expect(result.acceptedAt).toBeInstanceOf(Date);
+      expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
+        "user-123"
+      );
+      expect(mockAuditRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "MEMBERSHIP_ACCEPTED" })
+      );
+    });
+
+    it("no deja aceptar la invitación de otro usuario", async () => {
+      mockRepo.findOne.mockResolvedValue({
+        ...mockMembership,
+        acceptedAt: null,
+      });
+
+      await expect(service.accept("mem-123", "otro-usuario")).rejects.toThrow(
+        NotFoundException
+      );
+    });
+
+    it("es idempotente: una ya aceptada no se vuelve a tocar", async () => {
+      mockRepo.findOne.mockResolvedValue(mockMembership); // acceptedAt ya puesto
+
+      await service.accept("mem-123", "user-123");
+
+      expect(mockRepo.save).not.toHaveBeenCalled();
+      expect(mockTokenVersionStore.bumpVersion).not.toHaveBeenCalled();
     });
   });
 
@@ -404,7 +488,11 @@ describe("MembershipsService", () => {
 
       expect(result).toHaveLength(2);
       expect(mockRepo.find).toHaveBeenCalledWith({
-        where: { businessId: "biz-123", active: true },
+        where: {
+          businessId: "biz-123",
+          active: true,
+          acceptedAt: Not(IsNull()),
+        },
         relations: ["user"],
       });
     });

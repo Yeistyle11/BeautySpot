@@ -1,7 +1,7 @@
-import { IsEmail } from "class-validator";
+import { EsEmailNormalizado } from "./email.decorator";
 
 /** Email al que enviar las instrucciones de recuperación de contraseña. */
 export class ForgotPasswordDto {
-  @IsEmail()
+  @EsEmailNormalizado()
   email!: string;
 }

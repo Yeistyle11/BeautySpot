@@ -1,4 +1,5 @@
-import { IsEmail, IsString, IsOptional, MinLength } from "class-validator";
+import { IsString, IsOptional, MinLength } from "class-validator";
+import { EsEmailNormalizado } from "../../auth/dto/email.decorator";
 
 /** Campos editables de un miembro del staff: nombre, email, teléfono y avatar. */
 export class UpdateStaffDto {
@@ -8,7 +9,7 @@ export class UpdateStaffDto {
   name?: string;
 
   @IsOptional()
-  @IsEmail({}, { message: "El email no es valido" })
+  @EsEmailNormalizado("El email no es valido")
   email?: string;
 
   @IsOptional()

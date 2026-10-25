@@ -19,8 +19,9 @@ export class Membership extends TenantEntity {
   @Column({ type: "uuid", nullable: true, name: "invited_by" })
   invitedBy!: string;
 
+  /** Cuándo aceptó el usuario la invitación; `null` mientras está pendiente. */
   @Column({ type: "timestamptz", nullable: true, name: "accepted_at" })
-  acceptedAt!: Date;
+  acceptedAt!: Date | null;
 
   @ManyToOne(() => User, (user) => user.memberships)
   @JoinColumn({ name: "user_id" })

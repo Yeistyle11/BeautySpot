@@ -13,6 +13,7 @@ import {
   BusinessId,
   CurrentUser,
   SesionVerificable,
+  SkipBusinessScope,
   Internal,
 } from "@beautyspot/nest-common";
 import { Role } from "@beautyspot/shared-types";
@@ -27,7 +28,7 @@ import {
 export class MembershipsController {
   constructor(private readonly membershipsService: MembershipsService) {}
 
-  /** Invita a un usuario a un negocio con un rol dado. */
+  /** Invita a un usuario a un negocio con un rol dado; queda pendiente de que lo acepte. */
   @Post()
   @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   async create(
@@ -41,6 +42,7 @@ export class MembershipsController {
     // acotado a su propio businessId.
     const targetBusinessId =
       role === Role.SUPER_ADMIN ? dto.businessId : businessId;
+    // Una invitación no vincula a nadie hasta que el propio usuario la acepta.
     return this.membershipsService.create(
       {
         userId: dto.userId,
@@ -48,8 +50,17 @@ export class MembershipsController {
         role: dto.role,
         invitedBy: userId,
       },
-      actor
+      actor,
+      true
     );
+  }
+
+  /** El usuario invitado acepta su membresía y pasa a formar parte del negocio. */
+  @SesionVerificable()
+  @SkipBusinessScope()
+  @Post(":id/accept")
+  async accept(@Param("id") id: string, @CurrentUser("userId") userId: string) {
+    return this.membershipsService.accept(id, userId);
   }
 
   @SesionVerificable()

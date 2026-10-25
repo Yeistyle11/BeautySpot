@@ -1011,6 +1011,7 @@ describe("AuthService", () => {
             role: Role.OWNER,
             businessId: "business-123",
             active: true,
+            acceptedAt: new Date(),
           } as any,
         ],
       };
@@ -1031,6 +1032,7 @@ describe("AuthService", () => {
             role: null as any,
             businessId: null as any,
             active: true,
+            acceptedAt: new Date(),
           } as any,
         ],
       };
@@ -1041,6 +1043,29 @@ describe("AuthService", () => {
       const payload = mockJwtService.sign.mock.calls[0][0] as any;
       expect(payload.role).toBe(Role.CLIENT);
       expect(payload.businessId).toBeUndefined();
+    });
+
+    // Una invitación sin aceptar no debe conceder acceso al negocio.
+    it("ignora la membresía pendiente (acceptedAt null) en el token", async () => {
+      const userWithPending = {
+        ...mockUser,
+        memberships: [
+          {
+            role: Role.ADMIN,
+            businessId: "business-123",
+            active: true,
+            acceptedAt: null,
+          } as any,
+        ],
+      };
+      mockJwtService.sign.mockReturnValue("mock-token");
+
+      await (service as any).generateTokens(userWithPending);
+
+      const payload = mockJwtService.sign.mock.calls[0][0] as any;
+      expect(payload.role).toBe(Role.CLIENT);
+      expect(payload.businessId).toBeUndefined();
+      expect(payload.businessIds).toEqual([]);
     });
   });
 

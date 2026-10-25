@@ -25,6 +25,7 @@ import { CreateMemberDialog } from "./create-member-dialog";
 import { EditMemberDialog } from "./edit-member-dialog";
 import {
   createMember,
+  enviarResetPassword,
   filterAndSortStaff,
   saveMemberChanges,
 } from "./use-staff-mutations";
@@ -77,6 +78,7 @@ export default function StaffPage() {
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
+  const [resetSending, setResetSending] = useState(false);
   const [saving, setSaving] = useState(false);
   const toast = useToast();
   const [error, setError] = useState("");
@@ -145,14 +147,25 @@ export default function StaffPage() {
       name: member.name,
       email: member.email,
       phone: member.phone || "",
-      newPassword: "",
-      confirmPassword: "",
       role: member.role,
       active: member.active,
       professionalId: getLinkedPro(member.id)?.id || "",
       unlinkProfessional: false,
     });
     setError("");
+  };
+
+  const handleResetPassword = async () => {
+    if (!editMember) return;
+    setResetSending(true);
+    try {
+      await enviarResetPassword(editMember.id);
+      toast.exito("Enlace de restablecimiento enviado al correo del usuario");
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo enviar el enlace"));
+    } finally {
+      setResetSending(false);
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -305,6 +318,8 @@ export default function StaffPage() {
         linkedPro={editMember ? getLinkedPro(editMember.id) : undefined}
         unlinkedPros={unlinkedPros}
         onRecargarProfesionales={recargarProfesionales}
+        onResetPassword={handleResetPassword}
+        resetSending={resetSending}
         saving={saving}
         error={error}
       />

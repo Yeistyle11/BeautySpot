@@ -5,13 +5,13 @@ import { rutaDeAlta } from "@/lib/alta-por-url";
 import { Link2 } from "lucide-react";
 import { UserCog } from "lucide-react";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Field } from "@/components/ui/field";
 import { SelectorDeEntidad } from "@/components/ui/selector-de-entidad";
 import { BotonDeCancelar, Dialog } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { LONGITUD_MINIMA_CONTRASENA } from "@beautyspot/shared-constants";
 import type { EditForm, Professional, StaffMember } from "./schemas";
 
 /** Grupo de campos del formulario, con su titulo. */
@@ -43,6 +43,10 @@ interface EditMemberDialogProps {
   unlinkedPros: Professional[];
   /** Recarga el equipo tras dar de alta un profesional desde aqui. */
   onRecargarProfesionales?: () => Promise<unknown>;
+  /** Envía al titular un enlace para restablecer su contraseña. */
+  onResetPassword: () => void;
+  /** El enlace de restablecimiento se está enviando. */
+  resetSending: boolean;
   saving: boolean;
   error: string;
 }
@@ -61,6 +65,8 @@ export function EditMemberDialog({
   linkedPro,
   unlinkedPros,
   onRecargarProfesionales,
+  onResetPassword,
+  resetSending,
   saving,
   error,
 }: EditMemberDialogProps) {
@@ -122,31 +128,27 @@ export function EditMemberDialog({
             </div>
           </Section>
 
-          <Section title="Cambiar contraseña">
-            <p className="text-muted-foreground mb-3 text-xs">
-              Deja vacio para mantener la contraseña actual.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nueva contraseña">
-                <Input
-                  type="password"
-                  placeholder={`Mínimo ${LONGITUD_MINIMA_CONTRASENA} caracteres`}
-                  value={form.newPassword}
-                  onChange={(e) => set({ newPassword: e.target.value })}
-                  minLength={LONGITUD_MINIMA_CONTRASENA}
-                />
-              </Field>
-              <Field label="Confirmar contraseña">
-                <Input
-                  type="password"
-                  placeholder="Repetir contraseña"
-                  value={form.confirmPassword}
-                  onChange={(e) => set({ confirmPassword: e.target.value })}
-                  minLength={8}
-                />
-              </Field>
-            </div>
-          </Section>
+          {/* El dueño no se resetea desde aqui: conserva el control del negocio. */}
+          {member.role !== "OWNER" && (
+            <Section title="Contraseña">
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-muted-foreground text-xs">
+                  Se enviará un enlace al correo del usuario para que
+                  restablezca su contraseña. Tú no la defines.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onResetPassword}
+                  disabled={resetSending}
+                >
+                  {resetSending
+                    ? "Enviando..."
+                    : "Enviar enlace de restablecimiento"}
+                </Button>
+              </div>
+            </Section>
+          )}
 
           {/* El dueño del negocio no puede desactivarse: se quedaria sin acceso. */}
           {member.role !== "OWNER" && (

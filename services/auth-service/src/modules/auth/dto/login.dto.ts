@@ -1,8 +1,9 @@
-import { IsEmail, IsString } from "class-validator";
+import { IsString } from "class-validator";
+import { EsEmailNormalizado } from "./email.decorator";
 
 /** Credenciales de inicio de sesión: email y contraseña. */
 export class LoginDto {
-  @IsEmail()
+  @EsEmailNormalizado()
   email!: string;
 
   @IsString()

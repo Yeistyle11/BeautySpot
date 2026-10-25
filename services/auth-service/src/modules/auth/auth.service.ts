@@ -625,6 +625,7 @@ export class AuthService {
           businessId: string;
           role: string;
           active: boolean;
+          acceptedAt: Date | null;
         }>;
       }
     ).memberships;
@@ -636,7 +637,8 @@ export class AuthService {
         memberships: [] as Membresia[],
       };
     }
-    const active = memberships.filter((m) => m.active);
+    // Una invitación sin aceptar (acceptedAt null) no concede acceso todavía.
+    const active = memberships.filter((m) => m.active && m.acceptedAt);
     const primary = active[0];
     return {
       role: primary?.role || Role.CLIENT,

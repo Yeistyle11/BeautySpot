@@ -269,8 +269,16 @@ hace más de 120 años.
 | GET    | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Detalle de un miembro               |
 | POST   | `/staff`              | OWNER, ADMIN, SUPER_ADMIN | Crea un miembro del personal        |
 | PATCH  | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Actualiza un miembro                |
-| POST   | `/:id/reset-password` | OWNER, ADMIN, SUPER_ADMIN | Resetea la contraseña de un miembro |
+| POST   | `/:id/reset-password` | OWNER, ADMIN, SUPER_ADMIN | Envía al miembro un enlace para que restablezca su contraseña |
 | PATCH  | `/:id/status`         | OWNER, ADMIN, SUPER_ADMIN | Activa o desactiva un miembro       |
+
+`POST /:id/reset-password` no recibe cuerpo: el admin no fija la contraseña, solo
+dispara el correo de recuperación al titular (el mismo flujo que «olvidé mi
+contraseña»), que es quien la cambia. No se puede sobre el OWNER ni sobre una
+membresía inactiva. `PATCH /:id/staff` protege igual al OWNER, y al cambiar el
+correo de un miembro lo deja sin verificar, cierra sus sesiones y le manda la
+verificación a la dirección nueva. Los correos se normalizan (minúsculas y sin
+espacios) en el alta, el login y la recuperación.
 
 `PATCH /me` acepta `name`, `phone`, `avatar` y `birthDate` (`null` la quita),
 validados como en el registro. Publica `auth.user.profile-updated` con el nombre,
@@ -283,10 +291,17 @@ la que cambia de fecha vuelve a poder recibir la felicitación de ese año.
 
 | Método | Ruta                    | Roles                     | Descripción                   |
 | ------ | ----------------------- | ------------------------- | ----------------------------- |
-| POST   | `/`                     | OWNER, ADMIN, SUPER_ADMIN | Crea una membresía            |
+| POST   | `/`                     | OWNER, ADMIN, SUPER_ADMIN | Invita a un usuario (queda pendiente de aceptar) |
+| POST   | `/:id/accept`           | Autenticado               | El invitado acepta su membresía |
 | PATCH  | `/:id/role`             | OWNER, SUPER_ADMIN        | Cambia el rol de la membresía |
 | DELETE | `/:id`                  | OWNER, SUPER_ADMIN        | Desactiva la membresía        |
-| GET    | `/business/:businessId` | OWNER, ADMIN, SUPER_ADMIN | Membresías de un negocio      |
+| GET    | `/business/:businessId` | OWNER, ADMIN, SUPER_ADMIN | Membresías de un negocio (solo aceptadas) |
+
+`POST /` crea la membresía **pendiente** (`acceptedAt: null`): no concede acceso
+ni aparece en el token del invitado hasta que él mismo la acepta con
+`POST /:id/accept` (solo puede aceptarla el propio usuario). Un ADMIN no puede
+conceder el rol OWNER: solo el OWNER o el SUPER_ADMIN. El auto-alta del dueño al
+registrar su negocio (vía interna) nace ya aceptado.
 
 ### Internos
 

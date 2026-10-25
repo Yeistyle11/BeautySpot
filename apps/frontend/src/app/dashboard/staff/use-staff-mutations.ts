@@ -5,18 +5,14 @@ import type { EditForm, Professional, StaffMember } from "./schemas";
 
 /**
  * Guarda todos los cambios de una cuenta. Cada seccion pega contra un endpoint
- * distinto y se lanzan en paralelo, con la contrasena validada antes de
- * disparar nada. Si una falla, las otras ya se aplicaron: la pagina recarga.
+ * distinto y se lanzan en paralelo. Si una falla, las otras ya se aplicaron: la
+ * pagina recarga. La contraseña no se toca aqui: se restablece por enlace.
  */
 export async function saveMemberChanges(
   member: StaffMember,
   form: EditForm,
   linkedPro: Professional | undefined
 ): Promise<void> {
-  if (form.newPassword && form.newPassword !== form.confirmPassword) {
-    throw new Error("Las contraseñas no coinciden");
-  }
-
   const requests: Promise<unknown>[] = [
     api.patch(`/auth/users/${member.id}/staff`, {
       name: form.name,
@@ -24,14 +20,6 @@ export async function saveMemberChanges(
       phone: form.phone || undefined,
     }),
   ];
-
-  if (form.newPassword) {
-    requests.push(
-      api.post(`/auth/users/${member.id}/reset-password`, {
-        newPassword: form.newPassword,
-      })
-    );
-  }
 
   // El OWNER no se puede desactivar: se quedaria sin acceso al negocio.
   if (form.active !== member.active && member.role !== "OWNER") {
@@ -59,6 +47,14 @@ export async function saveMemberChanges(
   }
 
   await Promise.all(requests);
+}
+
+/**
+ * Pide el restablecimiento de contraseña de una cuenta: el backend envía un
+ * enlace al correo del titular para que la fije él mismo.
+ */
+export async function enviarResetPassword(memberId: string): Promise<void> {
+  await api.post(`/auth/users/${memberId}/reset-password`, {});
 }
 
 /** Alta de cuenta y, si procede, vinculo con un perfil profesional existente. */

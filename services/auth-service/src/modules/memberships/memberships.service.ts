@@ -4,13 +4,14 @@ import {
   ForbiddenException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { DataSource, EntityManager, Repository } from "typeorm";
+import { DataSource, EntityManager, Not, IsNull, Repository } from "typeorm";
 import { Membership } from "../../entities/membership.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
 import { Role } from "@beautyspot/shared-types";
 import { TokenVersionStore, OutboxService } from "@beautyspot/nest-common";
 import { EventNames } from "@beautyspot/event-types";
 import { SafeUser, toSafeUser } from "../users/dto/user-response.dto";
+import { puedeAsignarRol } from "./dto/membership.dto";
 
 /** Usuario que ejecuta la acción; su rol y negocio determinan qué membresías puede tocar. */
 export interface MembershipActor {
@@ -40,7 +41,13 @@ export class MembershipsService {
     private readonly outboxService: OutboxService
   ) {}
 
-  /** Añade a un usuario a un negocio; rechaza si ya es miembro activo. */
+  /**
+   * Añade a un usuario a un negocio; rechaza si ya es miembro activo.
+   * `requiereAceptacion` nace la membresía pendiente (`acceptedAt: null`): no
+   * concede acceso hasta que el invitado la acepta. Es lo que usa la invitación
+   * de un admin, para no vincular a nadie a un negocio sin su consentimiento. El
+   * alta interna (el dueño al registrar su negocio) la deja aceptada de una vez.
+   */
   async create(
     data: {
       userId: string;
@@ -48,8 +55,17 @@ export class MembershipsService {
       role: Role;
       invitedBy?: string;
     },
-    actor?: MembershipActor
+    actor?: MembershipActor,
+    requiereAceptacion = false
   ): Promise<Membership> {
+    // Sin actor es una llamada interna (alta del dueño al registrar el negocio):
+    // de confianza. Con actor, un ADMIN no puede conceder el rol de dueño.
+    if (actor && !puedeAsignarRol(actor.role, data.role)) {
+      throw new ForbiddenException(
+        "No tienes permiso para asignar el rol de dueño"
+      );
+    }
+
     const existing = await this.membershipRepository.findOne({
       where: { userId: data.userId, businessId: data.businessId, active: true },
     });
@@ -61,7 +77,7 @@ export class MembershipsService {
       const membershipRepo = manager.getRepository(Membership);
       const membership = membershipRepo.create({
         ...data,
-        acceptedAt: new Date(),
+        acceptedAt: requiereAceptacion ? null : new Date(),
       });
       const saved = await membershipRepo.save(membership);
 
@@ -95,6 +111,43 @@ export class MembershipsService {
     });
   }
 
+  /**
+   * El invitado acepta su membresía. Solo puede aceptarla él mismo; aceptar es
+   * lo que la vuelve efectiva (hasta entonces no aparece en su token). Es
+   * idempotente: aceptar una ya aceptada no hace nada.
+   */
+  async accept(membershipId: string, userId: string): Promise<Membership> {
+    const membership = await this.membershipRepository.findOne({
+      where: { id: membershipId },
+    });
+    if (!membership || membership.userId !== userId) {
+      throw new NotFoundException("Invitación no encontrada");
+    }
+    if (membership.acceptedAt) {
+      return membership;
+    }
+
+    const aceptada = await this.dataSource.transaction(async (manager) => {
+      const membershipRepo = manager.getRepository(Membership);
+      membership.acceptedAt = new Date();
+      const saved = await membershipRepo.save(membership);
+
+      await this.logAction(
+        userId,
+        "MEMBERSHIP_ACCEPTED",
+        membership.businessId,
+        { membershipId, role: membership.role },
+        manager
+      );
+      return saved;
+    });
+
+    // Su token actual no incluye este negocio; al subir la versión, el siguiente
+    // refresco lo trae ya con la membresía aceptada.
+    await this.tokenVersionStore.bumpVersion(userId);
+    return aceptada;
+  }
+
   /** Cambia el rol de una membresía; solo un Super Admin puede tocar al dueño. */
   async updateRole(
     membershipId: string,
@@ -106,6 +159,12 @@ export class MembershipsService {
     if (membership.role === Role.OWNER && actor.role !== Role.SUPER_ADMIN) {
       throw new ForbiddenException(
         "Solo un Super Admin puede cambiar el rol del dueño"
+      );
+    }
+
+    if (!puedeAsignarRol(actor.role, newRole)) {
+      throw new ForbiddenException(
+        "No tienes permiso para asignar el rol de dueño"
       );
     }
 
@@ -204,8 +263,10 @@ export class MembershipsService {
         );
       }
     }
+    // Solo miembros que ya aceptaron: una invitación pendiente no forma parte
+    // del equipo (no debe recibir sus avisos ni contar como staff).
     const memberships = await this.membershipRepository.find({
-      where: { businessId, active: true },
+      where: { businessId, active: true, acceptedAt: Not(IsNull()) },
       relations: ["user"],
     });
     return memberships.map((membership) => ({

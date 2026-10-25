@@ -1,5 +1,4 @@
 import {
-  IsEmail,
   IsString,
   MinLength,
   MaxLength,
@@ -13,10 +12,11 @@ import {
 } from "@beautyspot/shared-constants";
 import { EsFechaDeNacimiento } from "@beautyspot/nest-common";
 import { EsContrasenaValida } from "./contrasena.decorator";
+import { EsEmailNormalizado } from "./email.decorator";
 
 /** Datos para registrar una cuenta nueva. */
 export class RegisterDto {
-  @IsEmail({}, { message: "El email no tiene un formato válido" })
+  @EsEmailNormalizado("El email no tiene un formato válido")
   email!: string;
 
   @EsContrasenaValida()

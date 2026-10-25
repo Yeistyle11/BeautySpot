@@ -61,8 +61,6 @@ export const emptyEditForm = {
   name: "",
   email: "",
   phone: "",
-  newPassword: "",
-  confirmPassword: "",
   role: "" as string,
   active: true,
   professionalId: "",
