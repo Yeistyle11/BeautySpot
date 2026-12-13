@@ -5,7 +5,8 @@
 FROM node:26.12.1-alpine AS builder
 WORKDIR /app
 COPY . .
-RUN npm install --legacy-peer-deps
+# npm ci: las versiones exactas del lockfile, las mismas que validó CI.
+RUN npm ci --legacy-peer-deps
 # turbo construye el servicio y, por dependsOn ^build, sus paquetes compartidos.
 RUN npx turbo run build --filter=@beautyspot/auth-service
 

@@ -214,7 +214,8 @@ docker build -f apps/frontend/Dockerfile \
   -t "beautyspot-frontend:$VERSION" .
 ```
 
-Las nueve hacen cada una su `npm install` completo, así que en un servidor de
+Las nueve hacen cada una su `npm ci` completo (las versiones exactas del lockfile,
+las mismas que validó CI), así que en un servidor de
 2 vCPU tardan del orden de una hora; construirlas de una en una, como el bucle,
 evita que el build del frontend se quede sin memoria.
 

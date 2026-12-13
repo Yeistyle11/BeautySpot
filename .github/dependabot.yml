@@ -1,0 +1,31 @@
+# Actualizaciones automáticas en forma de PR. Las de seguridad llegan en cuanto
+# se publica el aviso; el resto, agrupadas una vez por semana para no abrir un
+# PR por paquete. Los PR los valida el mismo CI que cualquier otro.
+version: 2
+updates:
+  # Un solo lockfile en la raíz: los workspaces se actualizan desde aquí.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      menores:
+        update-types: [minor, patch]
+    # Los saltos mayores (typeorm 1.x, nodemailer 10.x…) piden migrar código:
+    # se hacen a mano, no desde un PR automático.
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: "chore(dependencias)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(ci)"
+
+# Sin el ecosistema docker: la versión de Node se fija a la vez en .nvmrc y en
+# las 9 imágenes, y Dependabot solo cambiaría las imágenes.

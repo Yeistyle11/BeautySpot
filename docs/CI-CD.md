@@ -34,9 +34,17 @@ cada commit de la rama principal conserve su propio run concluido.
 
 ### `quality`
 
-Node de `.nvmrc`, `npm install --legacy-peer-deps`, y después Prettier, build de turbo, ESLint
-y TypeScript. Es el job que bloquea `docker-build`: si el código no compila, no tiene
+Node de `.nvmrc` y `npm ci --legacy-peer-deps`, que instala exactamente el lockfile y
+falla si no casa con los `package.json`. Después, `npm audit --omit=dev
+--audit-level=critical`, Prettier, build de turbo, ESLint y TypeScript. Es el job que bloquea `docker-build`: si el código no compila, no tiene
 sentido construir imágenes.
+
+El workflow declara `permissions: contents: read`: el `GITHUB_TOKEN` solo lee el
+repositorio. `.github/dependabot.yml` abre PR semanales con las versiones menores y
+de parche de npm (agrupadas) y de las actions. Los saltos mayores se hacen a mano.
+Node no entra porque va fijado a la vez en `.nvmrc` y en las imágenes. Los avisos
+de seguridad llegan en cuanto se publican si «Dependabot security updates» está
+activado en los ajustes del repositorio.
 
 ### `test`
 

@@ -14,6 +14,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# El workflow solo lee el repositorio. Sin esto el GITHUB_TOKEN recibe los
+# permisos por defecto de la organización, que pueden incluir escritura.
+permissions:
+  contents: read
+
 jobs:
   # ─── Calidad estática: formato, lint, tipos y build ──────────────────────
   quality:
@@ -29,8 +34,15 @@ jobs:
           node-version-file: .nvmrc
           cache: "npm"
 
+      # Instala exactamente el lockfile: si no casa con los package.json, falla
+      # aquí y no en una imagen construida con otras versiones.
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
+
+      - name: Vulnerabilidades en dependencias de producción
+        # Corta en las críticas. Las altas que quedan solo se arreglan con un
+        # salto de versión mayor (QA-REMEDIATION-PLAN, BS-172).
+        run: npm audit --omit=dev --audit-level=critical
 
       - name: Prettier check
         run: npm run format:check
@@ -111,7 +123,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: Build shared packages
         run: npm run build --workspace packages/shared-types --workspace packages/shared-utils --workspace packages/event-types --workspace packages/shared-constants --workspace packages/database --workspace packages/nest-common
@@ -150,7 +162,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       # Imprescindible: ts-jest type-checa los *.int-test.ts, y aunque el
       # moduleNameMapper resuelve @beautyspot/* a los fuentes en ejecución, los

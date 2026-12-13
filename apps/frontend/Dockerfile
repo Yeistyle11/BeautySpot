@@ -12,7 +12,8 @@ ARG NEXT_PUBLIC_IMAGE_HOSTS=
 ENV GATEWAY_URL=$GATEWAY_URL     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL     NEXT_PUBLIC_IMAGE_HOSTS=$NEXT_PUBLIC_IMAGE_HOSTS
 WORKDIR /app
 COPY . .
-RUN npm install --legacy-peer-deps
+# npm ci: las versiones exactas del lockfile, las mismas que validó CI.
+RUN npm ci --legacy-peer-deps
 RUN npx turbo run build --filter=@beautyspot/frontend
 
 FROM node:26.12.1-alpine
