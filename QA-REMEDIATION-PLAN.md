@@ -1985,10 +1985,10 @@ Grupos por causa raíz:
 | BS-130 | Media   | G11   | Pagos        | Cobrar dos veces la misma cita responde 500                    | XS       | ✅     |
 | BS-131 | Media   | G11   | Pagos        | Canje de puntos: saga sin compensación duradera                | M        | ⬜     |
 | BS-132 | Media   | G11   | Pagos        | Dinero en coma flotante; faltan CHECK de dominio               | S        | ⬜     |
-| BS-133 | Alta    | G12   | Común        | La caché guarda el valor de respaldo (zona, política, horario) | S        | ⬜     |
-| BS-134 | Alta    | G12   | Facturas     | Factura con serie e IVA por defecto si core no responde        | XS       | ⬜     |
+| BS-133 | Alta    | G12   | Común        | La caché guarda el valor de respaldo (zona, política, horario) | S        | ✅     |
+| BS-134 | Alta    | G12   | Facturas     | Factura con serie e IVA por defecto si core no responde        | XS       | ✅     |
 | BS-135 | Alta    | G12   | Avisos       | Avisos perdidos y marcados como procesados                     | S        | ✅     |
-| BS-136 | Media   | G12   | Común        | `pedirONulo` en lecturas que cambian el dato guardado          | S        | ⬜     |
+| BS-136 | Media   | G12   | Común        | `pedirONulo` en lecturas que cambian el dato guardado          | S        | ✅     |
 | BS-137 | Crítica | G13   | Gateway      | Cualquier cliente abre el circuit breaker de un servicio       | S        | ✅     |
 | BS-138 | Alta    | G13   | Común        | `InternalHttpClient` convierte todo 4xx en 503                 | S        | ✅     |
 | BS-139 | Media   | G13   | Gateway      | Timeouts internos que no caben en el del gateway               | M        | ⬜     |
@@ -2058,6 +2058,8 @@ Grupos por causa raíz:
 | BS-168 | La vuelta atrás es a las imágenes de la versión anterior, que se quedan en el servidor; las migraciones no se revierten              |
 | BS-172 | typeorm se queda en 0.3: sus avisos (glob, minimatch) solo afectan a rutas de la configuración, no a datos del usuario               |
 | BS-174 | Infraestructura fijada a parche (Postgres 16.16, Redis 7.4.12, RabbitMQ 3.13.7); RabbitMQ 4 se hace con Docker a mano                |
+| BS-133 | El respaldo se usa pero no se cachea; huso, política y horario siguen fallando en abierto mientras core no responda                  |
+| BS-136 | Cierre de caja sin nombres y ficha sin cumpleaños se aceptan: lo primero se resuelve al leer, lo segundo en la siguiente reserva     |
 | BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                           |
 
 ## Pendiente de decidir
@@ -2115,6 +2117,29 @@ Grupos por causa raíz:
 - **Tests de integración:** `transiciones-concurrentes` (booking) y
   `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
   han ejecutado: Docker no estaba levantado.
+
+### G12 · Degradación (BS-133, BS-134, BS-136) ✅
+
+- **Caché (BS-133):** `sinCachear(valor)` (nest-common) hace que `remember`
+  entregue un respaldo sin guardarlo. Lo usan el huso del negocio
+  (`ZonaDelNegocioService`), la política de reserva y el horario (booking): un
+  fallo de core ya no deja una hora el día equivocado ni diez minutos sin límite
+  de horario. Solo se cachea lo que core respondió de verdad.
+- **Facturas (BS-134):** `datosFiscalesDe` usa `pedir`: sin core, `POST
+/invoices` responde 503 antes de reservar número.
+- **Lecturas (BS-136):**
+  - La búsqueda de citas con `search` responde 503 sin core, en vez de buscar
+    solo por servicio.
+  - `FichasDelUsuarioService` falla ante una respuesta que no es una lista.
+  - El worker de capacidad usa `pedir` y registra el fallo; cada pasada repasa
+    siete días, así que el hueco se rellena en la siguiente.
+  - Los nombres de negocio en auth registran el fallo antes de seguir sin
+    ellos.
+  - El error de red del cliente interno conserva su `cause`.
+  - `INTERNAL_API_SECRET` ya se validaba al arrancar (`REQUISITOS_COMUNES` de
+    la fábrica y el `main.ts` del gateway): no cambia.
+  - El cierre de caja sin nombres y la ficha sin cumpleaños se aceptan (ver
+    decisiones).
 
 ### G17 · Operación (BS-164…BS-171, BS-173, BS-174 ✅, BS-172 🟨)
 
