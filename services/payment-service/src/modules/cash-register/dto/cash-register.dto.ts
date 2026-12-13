@@ -1,4 +1,11 @@
-import { IsNumber, IsString, IsOptional, IsEnum, Min } from "class-validator";
+import {
+  IsNumber,
+  IsString,
+  IsOptional,
+  IsEnum,
+  IsPositive,
+  Min,
+} from "class-validator";
 import { CashMovementType } from "@beautyspot/shared-types";
 
 /** Datos para abrir una sesión de caja: saldo inicial, sede y notas opcionales. */
@@ -29,7 +36,7 @@ export class RegisterMovementDto {
   @IsEnum(CashMovementType) type!: CashMovementType;
   /** El sentido lo da `type`; el importe siempre se escribe en positivo. */
   @IsNumber()
-  @Min(0, { message: "El monto del movimiento no puede ser negativo" })
+  @IsPositive({ message: "El monto del movimiento tiene que ser mayor que 0" })
   amount!: number;
   @IsString() concept!: string;
 }

@@ -20,6 +20,8 @@ export type MetodoDeCobro = PaymentMethod | typeof METODO_MIXTO;
 export enum PaymentStatus {
   PENDING = "PENDING",
   COMPLETED = "COMPLETED",
+  /** Se devolvió una parte; sigue vivo por el resto y admite más devoluciones. */
+  PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED",
   REFUNDED = "REFUNDED",
   CANCELLED = "CANCELLED",
 }

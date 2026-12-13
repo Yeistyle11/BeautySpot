@@ -11,7 +11,7 @@ import { PoliticaDeReservaService } from "./politica-de-reserva.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { Repository, In } from "typeorm";
 import { DataSource } from "typeorm";
-import { ServiceUnavailableException } from "@nestjs/common";
+import { ConflictException, ServiceUnavailableException } from "@nestjs/common";
 import { AppointmentsService } from "./appointments.service";
 import { AvailabilityQueryService } from "./availability-query.service";
 import { Appointment } from "../../entities/appointment.entity";
@@ -883,6 +883,61 @@ describe("AppointmentsService", () => {
     });
   });
 
+  describe("transiciones concurrentes", () => {
+    /** La cita la cambió otro entre la lectura y la escritura. */
+    const yaCambiada = () =>
+      (mockDataSource.transaction as jest.Mock).mockImplementationOnce(
+        async (a: any, b?: any) => {
+          const callback = typeof a === "function" ? a : b;
+          mockManager = {
+            update: jest.fn().mockResolvedValue({ affected: 0 }),
+          } as any;
+          return callback(mockManager);
+        }
+      );
+
+    it.each([
+      [
+        "confirm",
+        AppointmentStatus.PENDING,
+        (s: AppointmentsService) => s.confirm("appt-123", "business-123"),
+      ],
+      [
+        "complete",
+        AppointmentStatus.CONFIRMED,
+        (s: AppointmentsService) => s.complete("appt-123", "business-123"),
+      ],
+      [
+        "markNoShow",
+        AppointmentStatus.CONFIRMED,
+        (s: AppointmentsService) => s.markNoShow("appt-123", "business-123"),
+      ],
+      [
+        "cancel",
+        AppointmentStatus.CONFIRMED,
+        (s: AppointmentsService) =>
+          s.cancel("appt-123", "business-123", {
+            tipo: CancelReason.NEGOCIO_CANCELA,
+          }),
+      ],
+    ])(
+      "%s responde 409 y no encola el evento si la cita ya cambió",
+      async (_nombre, estado, accion) => {
+        mockApptRepo.findOne.mockResolvedValue({
+          ...mockAppointment,
+          status: estado,
+          // Ya pasada: completar y no asistió lo exigen; confirmar no.
+          date: _nombre === "confirm" ? "2099-01-01" : "2020-01-01",
+          generateId: () => {},
+        } as any);
+        yaCambiada();
+
+        await expect(accion(service)).rejects.toThrow(ConflictException);
+        expect(mockOutbox.enqueue).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   describe("startService", () => {
     it("debería iniciar una cita confirmada", async () => {
       const confirmedAppt = {
@@ -895,8 +950,13 @@ describe("AppointmentsService", () => {
 
       await service.startService("appt-123", "business-123");
 
-      expect(mockApptRepo.update).toHaveBeenCalledWith(
-        { id: "appt-123", businessId: "business-123" },
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Appointment,
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         {
           status: AppointmentStatus.IN_PROGRESS,
           startedAt: expect.any(Date),
@@ -916,7 +976,8 @@ describe("AppointmentsService", () => {
 
       await service.startService("appt-123", "business-123");
 
-      expect(mockApptRepo.update).toHaveBeenCalledWith(
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Appointment,
         expect.anything(),
         expect.objectContaining({ startedAt: empezada })
       );
@@ -991,7 +1052,11 @@ describe("AppointmentsService", () => {
 
       expect(mockManager.update).toHaveBeenCalledWith(
         Appointment,
-        { id: "appt-123", businessId: "business-123" },
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         expect.objectContaining({ completedAt: expect.any(Date) })
       );
     });
@@ -1123,7 +1188,11 @@ describe("AppointmentsService", () => {
 
       expect(mockManager.update).toHaveBeenCalledWith(
         Appointment,
-        { id: "appt-123", businessId: "business-123" },
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         expect.objectContaining({
           cancelReasonType: CancelReason.PROFESIONAL_NO_DISPONIBLE,
           cancelReason: "Baja médica",
@@ -1374,7 +1443,11 @@ describe("AppointmentsService", () => {
       // de los servicios de la cita (60 min) y sin tocar el estado.
       expect(capturedManager.update).toHaveBeenCalledWith(
         Appointment,
-        { id: "appt-123", businessId: "business-123" },
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         {
           date: FECHA_SIGUIENTE,
           startTime: "15:00",

@@ -21,7 +21,7 @@ import { PaymentSplitEntity } from "./payment-split.entity";
  */
 @Index("uq_payments_cita_viva", ["businessId", "appointmentId"], {
   unique: true,
-  where: `"appointment_id" IS NOT NULL AND status IN ('PENDING', 'COMPLETED')`,
+  where: `"appointment_id" IS NOT NULL AND status IN ('PENDING', 'COMPLETED', 'PARTIALLY_REFUNDED')`,
 })
 /**
  * Un cobro enviado dos veces se guarda una: el identificador lo pone quien

@@ -38,8 +38,6 @@ export class CashRegisterService {
   constructor(
     @InjectRepository(CashSessionEntity)
     private readonly sessionRepo: Repository<CashSessionEntity>,
-    @InjectRepository(CashMovementEntity)
-    private readonly movementRepo: Repository<CashMovementEntity>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly outbox: OutboxService,
@@ -168,24 +166,30 @@ export class CashRegisterService {
     registeredBy: string,
     dto: RegisterMovementDto
   ): Promise<CashMovementEntity> {
-    const session = await this.sessionRepo.findOne({
-      where: { id: sessionId, businessId },
-    });
-    if (!session) throw new NotFoundException("Sesión de caja no encontrada");
-    if (session.closedAt)
-      throw new BadRequestException(
-        "No se pueden registrar movimientos en una sesión cerrada"
-      );
+    // Bajo el mismo bloqueo que el cierre: o el movimiento entra antes y el
+    // arqueo lo cuenta, o el cierre va antes y el movimiento se rechaza.
+    return this.dataSource.transaction(async (manager) => {
+      const session = await manager.getRepository(CashSessionEntity).findOne({
+        where: { id: sessionId, businessId },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!session) throw new NotFoundException("Sesión de caja no encontrada");
+      if (session.closedAt)
+        throw new BadRequestException(
+          "No se pueden registrar movimientos en una sesión cerrada"
+        );
 
-    return this.movementRepo.save(
-      this.movementRepo.create({
-        cashSessionId: sessionId,
-        type: dto.type,
-        amount: dto.amount,
-        concept: dto.concept,
-        registeredBy,
-      })
-    );
+      const movimientos = manager.getRepository(CashMovementEntity);
+      return movimientos.save(
+        movimientos.create({
+          cashSessionId: sessionId,
+          type: dto.type,
+          amount: dto.amount,
+          concept: dto.concept,
+          registeredBy,
+        })
+      );
+    });
   }
 
   /** Devuelve el detalle de una sesión con sus movimientos y el total esperado. */

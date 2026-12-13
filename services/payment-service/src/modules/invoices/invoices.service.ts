@@ -28,6 +28,7 @@ import {
   PaymentStatus,
 } from "@beautyspot/shared-types";
 import { PaymentEntity } from "../payments/payment.entity";
+import { pendienteDeDevolver } from "../payments/payments.service";
 import { IVA } from "@beautyspot/shared-constants";
 import { CreateInvoiceDto } from "./dto/invoice.dto";
 import { PdfService } from "./pdf/pdf.service";
@@ -232,7 +233,11 @@ export class InvoicesService {
       where: { id: paymentId, businessId },
     });
     if (!cobro) throw new NotFoundException("Cobro no encontrado");
-    if (cobro.status !== PaymentStatus.COMPLETED) {
+    // Del devuelto en parte se factura lo que se quedó el negocio.
+    if (
+      cobro.status !== PaymentStatus.COMPLETED &&
+      cobro.status !== PaymentStatus.PARTIALLY_REFUNDED
+    ) {
       throw new BadRequestException(
         "Solo se factura un cobro completado: este está " + cobro.status
       );
@@ -253,7 +258,7 @@ export class InvoicesService {
       throw new ConflictException("Ese cobro ya tiene una factura");
     }
 
-    const total = Number(cobro.amount);
+    const total = pendienteDeDevolver(cobro);
     const lineas = await this.lineasDelCobro(businessId, cobro, total);
 
     // La base de cada línea se redondea, y el impuesto se calcula por

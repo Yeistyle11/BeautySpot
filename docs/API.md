@@ -669,6 +669,11 @@ atendió— y el listado acepta `?vencidas=true`, que devuelve las pendientes y
 confirmadas cuya hora pasó. `resumen-por-estado` las cuenta bajo la clave
 `VENCIDAS`, que no es un estado de la cita sino el cruce de esos dos.
 
+Cada cambio de estado (confirmar, empezar, completar, cancelar, no presentado,
+reagendar) se escribe condicionado al estado que tenía la cita. Si otra petición
+la cambió mientras tanto —un doble clic, completar y cancelar a la vez— responde
+**409** y no emite su evento.
+
 Solo se cancela lo que sigue vivo: `PENDING`, `CONFIRMED` o `IN_PROGRESS`. Una
 cita atendida, ya cancelada o marcada como **no presentado** responde 400 —el
 no-show es el registro que sostiene la política de plantones, y cancelarla
@@ -838,6 +843,16 @@ abierta: cerrada la caja el arqueo ya está firmado, así que a partir de ahí l
 vía es `POST /:id/refund`. El movimiento de caja se ajusta en la misma
 transacción, y un cambio de importe emite `payment.payment.corrected` con la
 diferencia y el día del cobro original, para que las métricas no se descuadren.
+
+`POST /:id/refund` devuelve un cobro `COMPLETED` o `PARTIALLY_REFUNDED`, entero
+o en parte, dentro de los 30 días. Sin `refundAmount` devuelve todo lo que queda;
+con él, nunca más de lo que queda (**400**). Las devoluciones se acumulan en
+`refundAmount`: el cobro queda `PARTIALLY_REFUNDED` mientras falte algo y
+`REFUNDED` al cubrirlo. Del cajón sale como mucho el efectivo que entró, menos
+lo que ya salió en devoluciones anteriores. Una cita cancelada o no asistida no
+se cobra (**400**), y un segundo cobro de la misma cita que choca con el primero
+responde **409**. Un cobro devuelto en parte se factura por lo que se quedó el
+negocio.
 
 `GET /cobradas` acepta `appointmentIds` (lista separada por comas, máximo 100) y
 responde con los identificadores que ya tienen cobro. Booking no sabe de pagos,

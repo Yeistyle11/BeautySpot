@@ -6,10 +6,12 @@ import { PaymentEntity } from "./payment.entity";
 import {
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Logger,
 } from "@nestjs/common";
 import {
+  AppointmentStatus,
   METODO_MIXTO,
   PaymentMethod,
   PaymentStatus,
@@ -81,7 +83,17 @@ describe("PaymentsService", () => {
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     mockManager = {
-      getRepository: jest.fn().mockReturnValue(mockManagerRepo),
+      // El cobro que se corrige o se devuelve se relee dentro de la
+      // transacción, bloqueado: los tests lo siguen preparando en mockRepo.
+      getRepository: jest.fn((entidad: unknown) =>
+        entidad === PaymentEntity
+          ? {
+              ...mockManagerRepo,
+              findOne: (opciones: unknown) =>
+                mockRepo.findOne(opciones as never),
+            }
+          : mockManagerRepo
+      ),
     };
     mockDataSource = {
       transaction: jest.fn(async (fn: (m: any) => Promise<any>) =>
@@ -263,6 +275,23 @@ describe("PaymentsService", () => {
           registeredBy: "user-123",
         })
       ).rejects.toMatchObject({ code: "23505" });
+    });
+
+    it("responde 409 cuando otro cobro de la misma cita ganó la carrera", async () => {
+      mockRepo.create.mockReturnValue(mockPayment);
+      mockManagerRepo.save.mockRejectedValue({
+        code: "23505",
+        constraint: "uq_payments_cita_viva",
+      });
+
+      await expect(
+        service.create("business-123", {
+          clientId: "client-123",
+          amount: 99000,
+          method: PaymentMethod.CARD,
+          registeredBy: "user-123",
+        })
+      ).rejects.toThrow(ConflictException);
     });
 
     it("anota el efectivo como entrada en la caja abierta", async () => {
@@ -534,6 +563,22 @@ describe("PaymentsService", () => {
         await expect(service.create("business-123", conCita)).rejects.toThrow(
           BadRequestException
         );
+      });
+
+      it.each([
+        [AppointmentStatus.CANCELLED, "La cita está cancelada"],
+        [AppointmentStatus.NO_SHOW, "El cliente no asistió a la cita"],
+      ])("no cobra una cita %s", async (estado, mensaje) => {
+        mockHttp.pedir.mockResolvedValue({
+          clientId: "client-123",
+          totalAmount: 100,
+          status: estado,
+        });
+
+        await expect(service.create("business-123", conCita)).rejects.toThrow(
+          mensaje
+        );
+        expect(mockDataSource.transaction).not.toHaveBeenCalled();
       });
 
       it("rechaza cobrar dos veces la misma cita", async () => {
@@ -1017,14 +1062,21 @@ describe("PaymentsService", () => {
   });
 
   describe("refundPayment", () => {
-    it("debería reembolsar y encolar el evento en la misma transacción", async () => {
-      const payment1WeekOld = {
+    /** Cobro de 100 hecho hace una semana, con lo ya devuelto que se indique. */
+    const cobroDevolvible = (devuelto: number | null = null) =>
+      ({
         ...mockPayment,
         createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+        refundAmount: devuelto,
+        status:
+          devuelto === null
+            ? PaymentStatus.COMPLETED
+            : PaymentStatus.PARTIALLY_REFUNDED,
         generateId: () => {},
-      } as any;
-      mockRepo.findOne.mockResolvedValue(payment1WeekOld);
-      mockManagerRepo.update.mockResolvedValue({ affected: 1 });
+      }) as any;
+
+    it("una devolución parcial deja el cobro PARTIALLY_REFUNDED y encola su evento", async () => {
+      mockRepo.findOne.mockResolvedValue(cobroDevolvible());
 
       const result = await service.refundPayment(
         "payment-123",
@@ -1037,12 +1089,10 @@ describe("PaymentsService", () => {
       );
 
       expect(mockDataSource.transaction).toHaveBeenCalled();
-      // El UPDATE se condiciona a status COMPLETED para bloquear el doble
-      // reembolso concurrente, y registra qué usuario lo autorizó.
       expect(mockManagerRepo.update).toHaveBeenCalledWith(
-        { id: "payment-123", status: PaymentStatus.COMPLETED },
+        { id: "payment-123", businessId: "business-123" },
         expect.objectContaining({
-          status: PaymentStatus.REFUNDED,
+          status: PaymentStatus.PARTIALLY_REFUNDED,
           refundAmount: 50,
           refundReason: "Solicitud del cliente",
           refundedBy: "user-777",
@@ -1062,45 +1112,111 @@ describe("PaymentsService", () => {
           }),
         })
       );
-      expect(result.status).toBe(PaymentStatus.REFUNDED);
+      expect(result.status).toBe(PaymentStatus.PARTIALLY_REFUNDED);
     });
 
-    it("debería usar monto completo si no se especifica refundAmount", async () => {
-      const payment1WeekOld = {
-        ...mockPayment,
-        createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-        generateId: () => {},
-      } as any;
-      mockRepo.findOne.mockResolvedValue(payment1WeekOld);
-      mockManagerRepo.update.mockResolvedValue({ affected: 1 });
+    it("lee el cobro bloqueado dentro de la transacción", async () => {
+      mockRepo.findOne.mockResolvedValue(cobroDevolvible());
+
+      await service.refundPayment("payment-123", "business-123", {
+        refundedBy: "user-777",
+      });
+
+      expect(mockRepo.findOne).toHaveBeenCalledWith({
+        where: { id: "payment-123", businessId: "business-123" },
+        lock: { mode: "pessimistic_write" },
+      });
+    });
+
+    it("sin importe devuelve todo lo que queda y pasa a REFUNDED", async () => {
+      mockRepo.findOne.mockResolvedValue(cobroDevolvible(30));
 
       await service.refundPayment("payment-123", "business-123", {
         refundedBy: "user-777",
       });
 
       expect(mockManagerRepo.update).toHaveBeenCalledWith(
-        { id: "payment-123", status: PaymentStatus.COMPLETED },
+        expect.anything(),
         expect.objectContaining({
+          status: PaymentStatus.REFUNDED,
+          // Lo acumulado: 30 de antes y 70 de ahora.
           refundAmount: 100,
+        })
+      );
+      // El evento lleva lo devuelto esta vez.
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        mockManager,
+        expect.objectContaining({
+          payload: expect.objectContaining({ refundAmount: 70 }),
         })
       );
     });
 
-    it("rechaza el reembolso si otra transacción ya lo procesó (doble reembolso)", async () => {
-      const recentPayment = {
-        ...mockPayment,
-        createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-        generateId: () => {},
-      } as any;
-      mockRepo.findOne.mockResolvedValue(recentPayment);
-      // El UPDATE condicionado no afecta filas: el pago ya no está COMPLETED.
-      mockManagerRepo.update.mockResolvedValue({ affected: 0 });
+    it("acumula una segunda devolución parcial", async () => {
+      mockRepo.findOne.mockResolvedValue(cobroDevolvible(30));
+
+      const result = await service.refundPayment(
+        "payment-123",
+        "business-123",
+        { refundAmount: 20, refundedBy: "user-777" }
+      );
+
+      expect(result).toMatchObject({
+        status: PaymentStatus.PARTIALLY_REFUNDED,
+        refundAmount: 50,
+      });
+    });
+
+    it("no saca de la caja más efectivo del que entró, sumando devoluciones anteriores", async () => {
+      // 50 en efectivo y 50 con tarjeta; la primera devolución ya sacó los 50
+      // del cajón.
+      mockRepo.findOne.mockResolvedValue({
+        ...cobroDevolvible(50),
+        method: METODO_MIXTO,
+      });
+      mockManagerRepo.find.mockImplementation(async (opciones: any) =>
+        opciones?.where?.type === CashMovementType.OUT
+          ? [{ amount: 50 }]
+          : [
+              { method: PaymentMethod.CASH, amount: 50 },
+              { method: PaymentMethod.CARD, amount: 50 },
+            ]
+      );
+
+      await service.refundPayment("payment-123", "business-123", {
+        refundedBy: "user-777",
+      });
+
+      expect(mockManagerRepo.save).not.toHaveBeenCalled();
+      expect(mockManagerRepo.update).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ status: PaymentStatus.REFUNDED })
+      );
+    });
+
+    it("no devuelve más de lo que queda", async () => {
+      mockRepo.findOne.mockResolvedValue(cobroDevolvible(80));
+
+      await expect(
+        service.refundPayment("payment-123", "business-123", {
+          refundAmount: 30,
+          refundedBy: "user-777",
+        })
+      ).rejects.toThrow("no pasar de lo que queda por devolver ($20)");
+      expect(mockManagerRepo.update).not.toHaveBeenCalled();
+    });
+
+    it("rechaza devolver un cobro ya devuelto entero", async () => {
+      mockRepo.findOne.mockResolvedValue({
+        ...cobroDevolvible(100),
+        status: PaymentStatus.REFUNDED,
+      });
 
       await expect(
         service.refundPayment("payment-123", "business-123", {
           refundedBy: "user-777",
         })
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow("Este cobro ya se devolvió entero");
       expect(mockOutbox.enqueue).not.toHaveBeenCalled();
     });
 
@@ -1198,6 +1314,23 @@ describe("PaymentsService", () => {
       mockManagerRepo.findOneOrFail = jest
         .fn()
         .mockResolvedValue({ ...mockPayment, amount: 30000 });
+    });
+
+    it("no corrige un cobro que una devolución cambió mientras tanto", async () => {
+      // Fuera de la transacción aún estaba completado; ya bloqueado, no.
+      mockRepo.findOne
+        .mockResolvedValueOnce({ ...mockPayment, amount: 300000 } as any)
+        .mockResolvedValueOnce({
+          ...mockPayment,
+          amount: 300000,
+          status: PaymentStatus.PARTIALLY_REFUNDED,
+        } as any);
+
+      await expect(
+        service.correctPayment("payment-123", "business-123", corregir)
+      ).rejects.toThrow("Solo se puede corregir un cobro completado");
+      expect(mockManagerRepo.update).not.toHaveBeenCalled();
+      expect(mockOutbox.enqueue).not.toHaveBeenCalled();
     });
 
     it("corrige el importe y deja escrito quién y por qué", async () => {

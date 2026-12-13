@@ -97,6 +97,12 @@ describe("CashRegisterService", () => {
     // una vez bloqueada, para que ningún cobro se cuele entre la cuenta y el
     // cierre.
     mockMovimientosEnTx = {
+      // Los movimientos manuales se escriben dentro de la transacción; los
+      // tests los preparan en mockMovementRepo.
+      create: jest.fn((datos: unknown) =>
+        mockMovementRepo.create(datos as never)
+      ),
+      save: jest.fn((datos: unknown) => mockMovementRepo.save(datos as never)),
       find: jest.fn(async () => {
         const sesion = await mockSessionRepo.findOne({} as never);
         return (sesion as { movements?: unknown[] } | null)?.movements ?? [];
@@ -653,8 +659,10 @@ describe("CashRegisterService", () => {
         dto
       );
 
+      // Con la sesión bloqueada, igual que el cierre.
       expect(mockSessionRepo.findOne).toHaveBeenCalledWith({
         where: { id: "session-123", businessId: "business-123" },
+        lock: { mode: "pessimistic_write" },
       });
       expect(mockMovementRepo.create).toHaveBeenCalledWith({
         cashSessionId: "session-123",

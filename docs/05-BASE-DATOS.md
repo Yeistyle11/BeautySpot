@@ -475,7 +475,7 @@ Ver el apartado 3.
 | `notes`          | text                 | sí   |                              |
 | `registered_by`  | uuid                 | sí   |                              |
 | `refunded_at`    | timestamptz          | sí   |                              |
-| `refund_amount`  | decimal(10,2)        | sí   |                              |
+| `refund_amount`  | decimal(10,2)        | sí   | Total devuelto, acumulado    |
 | `refund_reason`  | text                 | sí   |                              |
 | `refunded_by`    | varchar(100)         | sí   |                              |
 
@@ -484,8 +484,14 @@ una vez cobrado hay que poder explicar el importe con los números de entonces.
 
 Índices: `(business_id, created_at)` y
 `uq_payments_cita_viva (business_id, appointment_id)` **único y parcial**, con
-`appointment_id IS NOT NULL AND status IN ('PENDING','COMPLETED')`. Impide cobrar
-dos veces la misma cita; parcial para que anular un cobro deje volver a cobrar.
+`appointment_id IS NOT NULL AND status IN ('PENDING','COMPLETED','PARTIALLY_REFUNDED')`.
+Impide cobrar dos veces la misma cita; parcial para que anular un cobro deje
+volver a cobrar. Un cobro devuelto en parte sigue vivo por el resto.
+
+Estados (`CHK_payments_status`): `PENDING`, `COMPLETED`, `PARTIALLY_REFUNDED`,
+`REFUNDED` y `CANCELLED`. Cada devolución suma a `refund_amount`: mientras no
+cubra `amount` el cobro queda `PARTIALLY_REFUNDED` y admite más; al cubrirlo,
+`REFUNDED`. `refund_reason`, `refunded_at` y `refunded_by` son los de la última.
 
 ### `invoices`
 

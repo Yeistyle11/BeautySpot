@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
 } from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
@@ -23,6 +24,7 @@ import { PaymentSplitEntity } from "./payment-split.entity";
 import { CashSessionEntity } from "../cash-register/cash-session.entity";
 import { CashMovementEntity } from "../cash-register/cash-movement.entity";
 import {
+  AppointmentStatus,
   METODO_MIXTO,
   MetodoDeCobro,
   PaymentMethod,
@@ -45,10 +47,40 @@ function redondearAPesos(importe: number): number {
 /** Días desde el pago dentro de los que se admite un reembolso. */
 const REFUND_WINDOW_DAYS = 30;
 
+/**
+ * Estados en que un cobro sigue vivo: cuenta como el cobro de su cita, y
+ * mientras exista esa cita no se vuelve a cobrar.
+ */
+export const ESTADOS_VIVOS: PaymentStatus[] = [
+  PaymentStatus.PENDING,
+  PaymentStatus.COMPLETED,
+  PaymentStatus.PARTIALLY_REFUNDED,
+];
+
+/** Estados desde los que se puede devolver: lo cobrado y aún no devuelto entero. */
+const ESTADOS_DEVOLVIBLES: PaymentStatus[] = [
+  PaymentStatus.COMPLETED,
+  PaymentStatus.PARTIALLY_REFUNDED,
+];
+
+/** Estados de la cita que no se cobran: no se prestó el servicio. */
+const CITAS_NO_COBRABLES: AppointmentStatus[] = [
+  AppointmentStatus.CANCELLED,
+  AppointmentStatus.NO_SHOW,
+];
+
+/** Lo que queda por devolver de un cobro. */
+export function pendienteDeDevolver(payment: PaymentEntity): number {
+  return redondearAPesos(
+    Number(payment.amount) - Number(payment.refundAmount ?? 0)
+  );
+}
+
 /** Datos de cobro de una cita, tal y como los devuelve booking. */
 interface CobroDeCita {
   clientId: string;
   totalAmount: number;
+  status?: AppointmentStatus;
   services?: ServicioDeLaCita[];
 }
 
@@ -167,16 +199,22 @@ export class PaymentsService {
         await this.devolverLosPuntos(businessId, data.clientId, puntosUsados);
       }
 
+      if (!esViolacionDeUnicidad(error)) throw error;
+
       // El segundo envio del mismo intento choca contra el indice: se devuelve
       // el cobro que ya se hizo.
-      const yaCobrado = esViolacionDeUnicidad(error) && data.solicitudId;
-      if (!yaCobrado) throw error;
+      if (data.solicitudId) {
+        const previo = await this.repo.findOne({
+          where: { businessId, solicitudId: data.solicitudId },
+        });
+        if (previo) return previo;
+      }
 
-      const previo = await this.repo.findOne({
-        where: { businessId, solicitudId: data.solicitudId },
-      });
-      if (!previo) throw error;
-      return previo;
+      // Otro cobro de la misma cita que ganó la carrera.
+      if (error.constraint === "uq_payments_cita_viva") {
+        throw new ConflictException("Esta cita ya tiene un pago registrado");
+      }
+      throw error;
     }
   }
 
@@ -311,7 +349,7 @@ export class PaymentsService {
       where: {
         businessId,
         appointmentId: In(appointmentIds),
-        status: In([PaymentStatus.PENDING, PaymentStatus.COMPLETED]),
+        status: In(ESTADOS_VIVOS),
       },
       select: { appointmentId: true },
     });
@@ -402,12 +440,19 @@ export class PaymentsService {
         "La cita no existe o no pertenece a este negocio"
       );
     }
+    if (cita.status && CITAS_NO_COBRABLES.includes(cita.status)) {
+      throw new BadRequestException(
+        cita.status === AppointmentStatus.CANCELLED
+          ? "La cita está cancelada: no se puede cobrar"
+          : "El cliente no asistió a la cita: no se puede cobrar"
+      );
+    }
 
     const yaCobrada = await this.repo.findOne({
       where: {
         businessId,
         appointmentId,
-        status: In([PaymentStatus.PENDING, PaymentStatus.COMPLETED]),
+        status: In(ESTADOS_VIVOS),
       },
     });
     if (yaCobrada) {
@@ -500,9 +545,12 @@ export class PaymentsService {
   ): Promise<void> {
     // Del cajon solo puede salir lo que entro en efectivo: de un cobro
     // repartido se devuelve por caja esa parte, y el resto por donde entro.
-    const enEfectivo = await this.efectivoDelCobro(manager, payment);
+    // Descontando lo que ya salió por caja en devoluciones anteriores.
+    const enEfectivo =
+      (await this.efectivoDelCobro(manager, payment)) -
+      (await this.efectivoYaDevuelto(manager, payment));
     if (enEfectivo <= 0) return;
-    const salida = Math.min(amount, enEfectivo);
+    const salida = redondearAPesos(Math.min(amount, enEfectivo));
 
     const session = await this.cajaAbierta(
       manager,
@@ -524,6 +572,21 @@ export class PaymentsService {
         registeredBy: refundedBy,
       })
     );
+  }
+
+  /** Lo que ya salió del cajón en devoluciones de este cobro. */
+  private async efectivoYaDevuelto(
+    manager: EntityManager,
+    payment: PaymentEntity
+  ): Promise<number> {
+    const salidas = await manager.getRepository(CashMovementEntity).find({
+      where: {
+        paymentId: payment.id,
+        type: CashMovementType.OUT,
+        concept: `Reembolso ${payment.id}`,
+      },
+    });
+    return salidas.reduce((suma, salida) => suma + Number(salida.amount), 0);
   }
 
   /** Lo que entro en efectivo en un cobro, mirando sus lineas. */
@@ -615,7 +678,9 @@ export class PaymentsService {
       .createQueryBuilder("p")
       .leftJoinAndSelect("p.splits", "s")
       .where("p.business_id = :businessId", { businessId })
-      .andWhere("p.status = :status", { status: PaymentStatus.COMPLETED })
+      .andWhere("p.status IN (:...estados)", {
+        estados: [PaymentStatus.COMPLETED, PaymentStatus.PARTIALLY_REFUNDED],
+      })
       .andWhere("p.created_at >= :start AND p.created_at < :end", {
         start,
         end,
@@ -627,7 +692,8 @@ export class PaymentsService {
     let total = 0;
 
     for (const cobro of cobros) {
-      const importe = Number(cobro.amount);
+      // De un cobro devuelto en parte cuenta lo que se quedó el negocio.
+      const importe = pendienteDeDevolver(cobro);
       total += importe;
 
       const lineas = cobro.splits?.length
@@ -663,28 +729,21 @@ export class PaymentsService {
       editedBy: string;
     }
   ): Promise<PaymentEntity> {
-    const payment = await this.findById(id, businessId);
-    if (payment.status !== PaymentStatus.COMPLETED) {
-      throw new BadRequestException(
-        `Solo se puede corregir un cobro completado. Estado actual: ${payment.status}`
-      );
-    }
-    // Esta via corrige un importe y un medio, que es lo que el formulario
-    // ofrece. Un cobro repartido tiene varias partes y varios movimientos de
-    // caja: reescribirlo desde aqui dejaria el arqueo contando otra cosa.
-    if (payment.method === METODO_MIXTO) {
-      throw new BadRequestException(
-        "Un cobro repartido entre varios medios no se corrige: registra una devolución y vuelve a cobrarlo"
-      );
-    }
-
-    const importeAnterior = Number(payment.amount);
-    const importeNuevo = cambios.amount ?? importeAnterior;
-    const metodoNuevo = cambios.method ?? payment.method;
+    const leido = await this.findById(id, businessId);
+    this.exigirCorregible(leido);
     const zona = await this.zonas.de(businessId);
-    const diaDelCobro = fechaDeHoyEn(zona, payment.createdAt);
 
     return this.dataSource.transaction(async (manager) => {
+      // Con la fila bloqueada: una devolución a la vez no puede cambiarla
+      // entre la comprobación y la escritura.
+      const payment = await this.bloquearCobro(manager, id, businessId);
+      this.exigirCorregible(payment);
+
+      const importeAnterior = Number(payment.amount);
+      const importeNuevo = cambios.amount ?? importeAnterior;
+      const metodoNuevo = cambios.method ?? payment.method;
+      const diaDelCobro = fechaDeHoyEn(zona, payment.createdAt);
+
       await this.ajustarCajaDeLaCorreccion(
         manager,
         businessId,
@@ -821,15 +880,20 @@ export class PaymentsService {
     businessId: string,
     options: { reason?: string; refundAmount?: number; refundedBy: string }
   ): Promise<PaymentEntity> {
-    const payment = await this.loadRefundablePayment(id, businessId);
-    this.validateRefundWindow(payment);
-    const finalAmount = this.calculateRefundAmount(
-      payment,
-      options.refundAmount
-    );
     const finalReason = options.reason || "Reembolso solicitado";
 
     return this.dataSource.transaction(async (manager) => {
+      // Con la fila bloqueada, dos devoluciones (o una devolución y una
+      // corrección) se aplican una detrás de otra y la segunda ve lo que dejó
+      // la primera.
+      const payment = await this.bloquearCobro(manager, id, businessId);
+      this.exigirDevolvible(payment);
+      this.validateRefundWindow(payment);
+      const finalAmount = this.calculateRefundAmount(
+        payment,
+        options.refundAmount
+      );
+
       const refunded = await this.applyRefund(manager, payment, {
         amount: finalAmount,
         reason: finalReason,
@@ -845,7 +909,7 @@ export class PaymentsService {
       await this.enqueueRefundEvent(
         manager,
         refunded,
-        payment,
+        refunded,
         finalAmount,
         finalReason,
         businessId
@@ -854,18 +918,51 @@ export class PaymentsService {
     });
   }
 
-  /** Carga el pago y verifica que esté COMPLETED (única situación reembolsable). */
-  private async loadRefundablePayment(
+  /** Lee el cobro dentro de la transacción con bloqueo de escritura; 404 si no es del negocio. */
+  private async bloquearCobro(
+    manager: EntityManager,
     id: string,
     businessId: string
   ): Promise<PaymentEntity> {
-    const payment = await this.findById(id, businessId);
+    const payment = await manager.getRepository(PaymentEntity).findOne({
+      where: { id, businessId },
+      lock: { mode: "pessimistic_write" },
+    });
+    if (!payment) throw new NotFoundException("Pago no encontrado");
+    return payment;
+  }
+
+  /**
+   * Solo se corrige un cobro completado (uno devuelto, aunque sea en parte, ya
+   * no) y de un solo medio: esta via corrige un importe y un medio, que es lo
+   * que el formulario ofrece. Un cobro repartido tiene varias partes y varios
+   * movimientos de caja, y reescribirlo desde aqui dejaria el arqueo contando
+   * otra cosa.
+   */
+  private exigirCorregible(
+    payment: PaymentEntity
+  ): asserts payment is PaymentEntity & { method: PaymentMethod } {
     if (payment.status !== PaymentStatus.COMPLETED) {
       throw new BadRequestException(
-        `Solo se pueden reembolsar pagos completados. Estado actual: ${payment.status}`
+        `Solo se puede corregir un cobro completado. Estado actual: ${payment.status}`
       );
     }
-    return payment;
+    if (payment.method === METODO_MIXTO) {
+      throw new BadRequestException(
+        "Un cobro repartido entre varios medios no se corrige: registra una devolución y vuelve a cobrarlo"
+      );
+    }
+  }
+
+  /** Se devuelve un cobro completado o devuelto en parte. */
+  private exigirDevolvible(payment: PaymentEntity): void {
+    if (!ESTADOS_DEVOLVIBLES.includes(payment.status)) {
+      throw new BadRequestException(
+        payment.status === PaymentStatus.REFUNDED
+          ? "Este cobro ya se devolvió entero"
+          : `Solo se pueden reembolsar pagos completados. Estado actual: ${payment.status}`
+      );
+    }
   }
 
   /** Verifica que el pago siga dentro de la ventana de reembolso. */
@@ -878,51 +975,49 @@ export class PaymentsService {
     }
   }
 
-  /** Resuelve el monto a reembolsar (total por defecto) validando que sea válido. */
+  /** Lo que se devuelve ahora: lo pedido, o todo lo que queda si no se pide nada. */
   private calculateRefundAmount(
     payment: PaymentEntity,
     requested?: number
   ): number {
-    const amount = requested ?? Number(payment.amount);
-    if (amount <= 0 || amount > Number(payment.amount)) {
+    const pendiente = pendienteDeDevolver(payment);
+    const amount = requested ?? pendiente;
+    if (amount <= 0 || amount > pendiente) {
       throw new BadRequestException(
-        `El monto del reembolso debe ser mayor a 0 y menor o igual al monto original ($${payment.amount})`
+        `El monto del reembolso debe ser mayor a 0 y no pasar de lo que queda por devolver ($${pendiente})`
       );
     }
     return amount;
   }
 
-  /** Aplica el reembolso con un UPDATE condicionado al estado, evitando dobles reembolsos. */
+  /**
+   * Acumula la devolución en el cobro. Pasa a REFUNDED cuando ya se devolvió
+   * todo y a PARTIALLY_REFUNDED mientras quede algo. Motivo, fecha y autor son
+   * los de la última devolución; el detalle de cada una queda en su evento y,
+   * si salió efectivo, en su movimiento de caja.
+   */
   private async applyRefund(
     manager: EntityManager,
     payment: PaymentEntity,
     data: { amount: number; reason: string; refundedBy: string }
   ): Promise<PaymentEntity> {
-    const refundedAt = new Date();
-    // El WHERE sobre status = COMPLETED es la guarda anti doble-reembolso: si
-    // otra transacción ya cambió el estado, este UPDATE no toca ninguna fila.
-    const result = await manager.getRepository(PaymentEntity).update(
-      { id: payment.id, status: PaymentStatus.COMPLETED },
-      {
-        status: PaymentStatus.REFUNDED,
-        refundedAt,
-        refundAmount: data.amount,
-        refundReason: data.reason,
-        refundedBy: data.refundedBy,
-      }
+    const total = redondearAPesos(
+      Number(payment.refundAmount ?? 0) + data.amount
     );
-
-    if (!result.affected) {
-      throw new BadRequestException("El pago ya fue reembolsado");
-    }
-
-    return Object.assign(payment, {
-      status: PaymentStatus.REFUNDED,
-      refundedAt,
-      refundAmount: data.amount,
+    const cambios = {
+      status:
+        total >= Number(payment.amount)
+          ? PaymentStatus.REFUNDED
+          : PaymentStatus.PARTIALLY_REFUNDED,
+      refundedAt: new Date(),
+      refundAmount: total,
       refundReason: data.reason,
       refundedBy: data.refundedBy,
-    });
+    };
+    await manager
+      .getRepository(PaymentEntity)
+      .update({ id: payment.id, businessId: payment.businessId }, cambios);
+    return Object.assign(payment, cambios);
   }
 
   /** Encola el evento PAYMENT_REFUND_PROCESSED dentro de la transacción del reembolso. */

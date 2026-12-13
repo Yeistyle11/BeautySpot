@@ -64,7 +64,6 @@ describe("Integración: el arqueo de caja cuadra", () => {
 
     caja = new CashRegisterService(
       sesiones,
-      movimientos,
       dataSource,
       outbox,
       // El nombre del cliente es un dato de apoyo del listado: sin core, los

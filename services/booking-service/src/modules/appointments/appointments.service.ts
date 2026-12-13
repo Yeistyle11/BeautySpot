@@ -2,12 +2,14 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
 } from "@nestjs/common";
 import { InjectRepository, InjectDataSource } from "@nestjs/typeorm";
 import {
   Repository,
   DataSource,
+  EntityManager,
   ILike,
   In,
   LessThan,
@@ -76,6 +78,18 @@ const ESTADOS_REAGENDABLES: AppointmentStatus[] = [
  * cita atendida, ya cancelada o marcada como plantón no se deshace cancelándola
  * después, y el contador de plantones de la ficha se queda como está.
  */
+/** La pendiente entra: una cita vencida sin confirmar también se atiende. */
+const ESTADOS_COMPLETABLES: AppointmentStatus[] = [
+  AppointmentStatus.PENDING,
+  AppointmentStatus.CONFIRMED,
+  AppointmentStatus.IN_PROGRESS,
+];
+
+const ESTADOS_DE_NO_ASISTENCIA: AppointmentStatus[] = [
+  AppointmentStatus.PENDING,
+  AppointmentStatus.CONFIRMED,
+];
+
 const ESTADOS_CANCELABLES: AppointmentStatus[] = [
   AppointmentStatus.PENDING,
   AppointmentStatus.CONFIRMED,
@@ -104,6 +118,31 @@ interface LineaDeCita extends ServicioResuelto {
  * se arma en un solo sitio. `cambios` lleva lo que el evento sabe mejor que la
  * fila, como la fecha nueva de un reagendado, que todavia no esta escrita.
  */
+/**
+ * Cambia la cita solo si sigue en uno de los estados `desde`. El estado va en el
+ * WHERE: dos cambios a la vez (un doble clic, cancelar y completar) se
+ * serializan en el bloqueo de la fila y el segundo no encuentra nada que
+ * cambiar. Entonces responde 409 y quien llama no encola su evento.
+ */
+async function transicionar(
+  manager: EntityManager,
+  id: string,
+  businessId: string,
+  desde: AppointmentStatus[],
+  cambios: Partial<Appointment>
+): Promise<void> {
+  const { affected } = await manager.update(
+    Appointment,
+    { id, businessId, status: In(desde) },
+    cambios
+  );
+  if (!affected) {
+    throw new ConflictException(
+      "La cita cambió mientras tanto: recarga y vuelve a intentarlo"
+    );
+  }
+}
+
 function cuerpoDeCita(
   appt: Appointment,
   businessId: string,
@@ -529,11 +568,9 @@ export class AppointmentsService {
       );
     }
     await this.dataSource.transaction(async (manager) => {
-      await manager.update(
-        Appointment,
-        { id, businessId },
-        { status: AppointmentStatus.CONFIRMED }
-      );
+      await transicionar(manager, id, businessId, [AppointmentStatus.PENDING], {
+        status: AppointmentStatus.CONFIRMED,
+      });
       await this.outbox.enqueue(manager, {
         eventType: EventNames.BOOKING_APPOINTMENT_CONFIRMED,
         aggregateType: "appointment",
@@ -551,13 +588,12 @@ export class AppointmentsService {
         "Solo se puede iniciar una cita confirmada"
       );
     }
-    await this.apptRepo.update(
-      { id, businessId },
-      {
+    await this.dataSource.transaction((manager) =>
+      transicionar(manager, id, businessId, [AppointmentStatus.CONFIRMED], {
         status: AppointmentStatus.IN_PROGRESS,
         // Reiniciar una cita no debe perder la hora a la que empezó de verdad.
         startedAt: appt.startedAt ?? new Date(),
-      }
+      })
     );
     return this.findById(id, businessId);
   }
@@ -565,12 +601,7 @@ export class AppointmentsService {
   /** Da la cita por atendida y suma los puntos de fidelidad al cliente. */
   async complete(id: string, businessId: string): Promise<Appointment> {
     const appt = await this.findById(id, businessId);
-    // La pendiente entra: una cita vencida sin confirmar tambien se atiende.
-    if (
-      appt.status !== AppointmentStatus.PENDING &&
-      appt.status !== AppointmentStatus.CONFIRMED &&
-      appt.status !== AppointmentStatus.IN_PROGRESS
-    ) {
+    if (!ESTADOS_COMPLETABLES.includes(appt.status)) {
       throw new BadRequestException(
         "Solo se puede completar una cita pendiente, confirmada o en progreso"
       );
@@ -587,15 +618,11 @@ export class AppointmentsService {
       appt.totalAmount * PROPORCION_PUNTOS_FIDELIDAD
     );
     await this.dataSource.transaction(async (manager) => {
-      await manager.update(
-        Appointment,
-        { id, businessId },
-        {
-          status: AppointmentStatus.COMPLETED,
-          pointsEarned,
-          completedAt: appt.completedAt ?? new Date(),
-        }
-      );
+      await transicionar(manager, id, businessId, ESTADOS_COMPLETABLES, {
+        status: AppointmentStatus.COMPLETED,
+        pointsEarned,
+        completedAt: appt.completedAt ?? new Date(),
+      });
       await this.outbox.enqueue(manager, {
         eventType: EventNames.BOOKING_APPOINTMENT_COMPLETED,
         aggregateType: "appointment",
@@ -642,17 +669,13 @@ export class AppointmentsService {
     const cancelledAt = new Date();
 
     await this.dataSource.transaction(async (manager) => {
-      await manager.update(
-        Appointment,
-        { id, businessId },
-        {
-          status: AppointmentStatus.CANCELLED,
-          cancelReason: motivo.nota ?? null,
-          cancelReasonType: motivo.tipo,
-          cancelledBy: motivo.canceladaPor ?? null,
-          cancelledAt,
-        }
-      );
+      await transicionar(manager, id, businessId, ESTADOS_CANCELABLES, {
+        status: AppointmentStatus.CANCELLED,
+        cancelReason: motivo.nota ?? null,
+        cancelReasonType: motivo.tipo,
+        cancelledBy: motivo.canceladaPor ?? null,
+        cancelledAt,
+      });
       await this.outbox.enqueue(manager, {
         eventType: EventNames.BOOKING_APPOINTMENT_CANCELLED,
         aggregateType: "appointment",
@@ -673,10 +696,7 @@ export class AppointmentsService {
 
   async markNoShow(id: string, businessId: string): Promise<Appointment> {
     const appt = await this.findById(id, businessId);
-    if (
-      appt.status !== AppointmentStatus.PENDING &&
-      appt.status !== AppointmentStatus.CONFIRMED
-    ) {
+    if (!ESTADOS_DE_NO_ASISTENCIA.includes(appt.status)) {
       throw new BadRequestException(
         "Solo se puede marcar no-show en citas pendientes o confirmadas"
       );
@@ -690,11 +710,9 @@ export class AppointmentsService {
       );
     }
     await this.dataSource.transaction(async (manager) => {
-      await manager.update(
-        Appointment,
-        { id, businessId },
-        { status: AppointmentStatus.NO_SHOW }
-      );
+      await transicionar(manager, id, businessId, ESTADOS_DE_NO_ASISTENCIA, {
+        status: AppointmentStatus.NO_SHOW,
+      });
       await this.outbox.enqueue(manager, {
         eventType: EventNames.BOOKING_APPOINTMENT_NO_SHOWED,
         aggregateType: "appointment",
@@ -792,16 +810,12 @@ export class AppointmentsService {
           );
 
         // El estado no se toca: una cita confirmada sigue confirmada al moverla.
-        await manager.update(
-          Appointment,
-          { id, businessId },
-          {
-            date: newDate,
-            startTime: newStartTime,
-            endTime: finGuardado,
-            ocupadoHasta: ocupadoHastaGuardado,
-          }
-        );
+        await transicionar(manager, id, businessId, ESTADOS_REAGENDABLES, {
+          date: newDate,
+          startTime: newStartTime,
+          endTime: finGuardado,
+          ocupadoHasta: ocupadoHastaGuardado,
+        });
 
         await this.outbox.enqueue(manager, {
           eventType: EventNames.BOOKING_APPOINTMENT_RESCHEDULED,

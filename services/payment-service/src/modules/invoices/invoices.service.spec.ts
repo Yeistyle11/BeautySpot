@@ -727,6 +727,22 @@ describe("InvoicesService", () => {
       );
     });
 
+    it("de un cobro devuelto en parte factura lo que se quedó el negocio", async () => {
+      mockPaymentRepo.findOne.mockResolvedValue({
+        ...cobro,
+        status: "PARTIALLY_REFUNDED",
+        refundAmount: 19000,
+      } as never);
+      mockHttp.pedirONulo.mockResolvedValue(null);
+
+      const factura = await service.create("business-123", {
+        paymentId: "pay-1",
+      });
+
+      expect(factura.total).toBe(100000);
+      expect(factura.subtotal + factura.tax).toBe(100000);
+    });
+
     it("no factura un cobro que no está completado", async () => {
       mockPaymentRepo.findOne.mockResolvedValue({
         ...cobro,
