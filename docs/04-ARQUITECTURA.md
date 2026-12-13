@@ -496,15 +496,15 @@ integracion, en el **5434**.
 
 ### 8.2 Reglas de propiedad de datos
 
-| Servicio     | Es dueno de                                                      | De fuera consume                                                                                                           |
-| ------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Auth         | `users`, `memberships`, tokens de correo y reset, `audit_logs`   | Nada                                                                                                                       |
-| Core         | El negocio y todo lo que cuelga: sedes, equipo, catalogo, fichas | Eventos de booking (cita atendida, no-show) y de payment (canje de puntos)                                                 |
-| Booking      | `appointments`, sus lineas, jornadas y bloqueos                  | `core.professional.created` y los cambios del negocio, que le invalidan la cache; catalogo, horario y huso por API interna |
-| Payment      | `payments`, facturas, series y caja                              | Cita y cliente por API interna                                                                                             |
-| Notification | `notifications` y preferencias                                   | Eventos de auth, booking, core, payment y marketplace                                                                      |
-| Marketplace  | Perfiles publicos, `reviews`, votos y denuncias                  | `core.business.updated`; el resto se sincroniza por API interna                                                            |
-| Analytics    | Las cinco tablas de metricas                                     | Eventos de booking, core, payment y marketplace                                                                            |
+| Servicio     | Es dueno de                                                      | De fuera consume                                                                                                                   |
+| ------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Auth         | `users`, `memberships`, tokens de correo y reset, `audit_logs`   | Nada                                                                                                                               |
+| Core         | El negocio y todo lo que cuelga: sedes, equipo, catalogo, fichas | Eventos de booking (cita atendida, no-show) y de payment (canje de puntos)                                                         |
+| Booking      | `appointments`, sus lineas, jornadas y bloqueos                  | `core.professional.created` y los cambios del negocio, que le invalidan la cache; catalogo, horario y huso por API interna         |
+| Payment      | `payments`, facturas, series y caja                              | Cita y cliente por API interna                                                                                                     |
+| Notification | `notifications` y preferencias                                   | Eventos de auth, booking, core, payment y marketplace                                                                              |
+| Marketplace  | Perfiles publicos, `reviews`, votos y denuncias                  | `core.business.updated` y `core.professional.created`/`updated`, que crean, actualizan y dan de baja los perfiles de profesionales |
+| Analytics    | Las cinco tablas de metricas                                     | Eventos de booking, core, payment y marketplace                                                                                    |
 
 ### 8.3 No compartir base de datos
 

@@ -3,7 +3,7 @@ import { getRepositoryToken } from "@nestjs/typeorm";
 import { BusinessUpdatedEvent } from "@beautyspot/event-types";
 import { BusinessProfileEntity } from "../../entities/business-profile.entity";
 import { ReviewEntity } from "../../entities/review.entity";
-import { ProfessionalProfileEntity } from "../../entities/professional-profile.entity";
+import { ProfessionalProfilesService } from "../professional-profiles/professional-profiles.service";
 import { BusinessProfilesService } from "../business-profiles/business-profiles.service";
 import { MarketplaceEventListeners } from "./marketplace-event-listeners.service";
 
@@ -22,8 +22,8 @@ describe("MarketplaceEventListeners", () => {
   let update: jest.Mock;
   /** Reasignación de reseñas al fusionar dos fichas. */
   const actualizarResenas = jest.fn().mockResolvedValue({ affected: 2 });
-  /** Copia de nombre y foto en el perfil del profesional. */
-  const actualizarProfesional = jest.fn();
+  /** Alta o cambio del perfil del profesional. */
+  const sincronizar = jest.fn().mockResolvedValue(undefined);
   const invalidarCache = jest.fn().mockResolvedValue(undefined);
 
   beforeEach(async () => {
@@ -45,8 +45,8 @@ describe("MarketplaceEventListeners", () => {
           useValue: { update: actualizarResenas },
         },
         {
-          provide: getRepositoryToken(ProfessionalProfileEntity),
-          useValue: { update: actualizarProfesional },
+          provide: ProfessionalProfilesService,
+          useValue: { sincronizar },
         },
       ],
     }).compile();
@@ -137,24 +137,31 @@ describe("MarketplaceEventListeners", () => {
 
     beforeEach(() => invalidarCache.mockClear());
 
-    it("copia nombre y foto al perfil del escaparate", async () => {
-      actualizarProfesional.mockResolvedValue({ affected: 1 });
-
+    it("sincroniza el perfil del escaparate e invalida la caché", async () => {
       await listeners.handleProfessionalUpdated(actualizado);
 
-      expect(actualizarProfesional).toHaveBeenCalledWith(
-        { professionalId: "pro-1", businessId: BUSINESS_ID },
-        { name: "Ana", photo: "/media/negocios/n/profesional/a.webp" }
-      );
+      expect(sincronizar).toHaveBeenCalledWith(actualizado.payload);
       expect(invalidarCache).toHaveBeenCalledWith(BUSINESS_ID);
     });
+  });
 
-    it("no hace nada si el profesional no tiene perfil", async () => {
-      actualizarProfesional.mockResolvedValue({ affected: 0 });
+  // Sin consumir el alta, el escaparate no tenía perfiles de profesionales.
+  it("abre el perfil del profesional nuevo", async () => {
+    const payload = {
+      professionalId: "pro-2",
+      businessId: BUSINESS_ID,
+      name: "Luis",
+      specialties: ["Barba"],
+    };
 
-      await listeners.handleProfessionalUpdated(actualizado);
-
-      expect(invalidarCache).not.toHaveBeenCalled();
+    await listeners.handleProfessionalCreated({
+      eventId: "evt-3",
+      eventType: "core.professional.created",
+      timestamp: new Date(),
+      correlationId: "corr-3",
+      payload,
     });
+
+    expect(sincronizar).toHaveBeenCalledWith(payload);
   });
 });

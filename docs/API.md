@@ -1098,14 +1098,12 @@ marcar cuáles ya valoró, sin arrastrar un historial que crece con cada visita.
 
 ### Internos
 
-| Método | Ruta                                                   | Descripción                       |
-| ------ | ------------------------------------------------------ | --------------------------------- |
-| POST   | `/internal/business-profiles/sync`                     | Sincroniza el perfil desde core   |
-| GET    | `/internal/business-profiles/id/:id`                   | Perfil por id                     |
-| POST   | `/internal/professional-profiles/sync`                 | Sincroniza profesional desde core |
-| POST   | `/internal/professional-profiles/deactivate`           | Desactiva profesional             |
-| GET    | `/internal/professional-profiles/business/:businessId` | Profesionales de un negocio       |
-| GET    | `/internal/professional-profiles/:id`                  | Profesional por id                |
+| Método | Ruta                                                   | Descripción                     |
+| ------ | ------------------------------------------------------ | ------------------------------- |
+| POST   | `/internal/business-profiles/sync`                     | Sincroniza el perfil desde core |
+| GET    | `/internal/business-profiles/id/:id`                   | Perfil por id                   |
+| GET    | `/internal/professional-profiles/business/:businessId` | Profesionales de un negocio     |
+| GET    | `/internal/professional-profiles/:id`                  | Profesional por id              |
 
 ---
 

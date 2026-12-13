@@ -1,7 +1,6 @@
 import {
   IsString,
   IsOptional,
-  IsNumber,
   IsArray,
   IsUrl,
   IsBoolean,
@@ -13,18 +12,6 @@ class PortfolioItemDto {
   @IsUrl() url!: string;
   @IsOptional() @IsString() title?: string;
   @IsOptional() @IsString() category?: string;
-}
-
-/** Datos que el core envía para sincronizar el perfil de un profesional. */
-export class SyncProfessionalDto {
-  @IsString() professionalId!: string;
-  @IsString() businessId!: string;
-  @IsString() name!: string;
-
-  @IsOptional() @IsString() photo?: string;
-  @IsOptional() @IsString() bio?: string;
-  @IsOptional() @IsArray() @IsString({ each: true }) specialties?: string[];
-  @IsOptional() @IsNumber() yearsExp?: number;
 }
 
 /** Campos del perfil que el negocio puede editar: tagline, portafolio, redes y visibilidad. */

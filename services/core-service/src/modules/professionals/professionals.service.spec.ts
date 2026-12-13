@@ -461,6 +461,28 @@ describe("ProfessionalsService", () => {
       );
     });
 
+    // Sin el evento, el escaparate seguía mostrando al profesional dado de baja.
+    it("publica la baja para que el escaparate lo oculte", async () => {
+      mockRepo.findOne
+        .mockResolvedValueOnce(mockProfessional)
+        .mockResolvedValueOnce({ ...mockProfessional, active: false } as never);
+      mockRepo.update.mockResolvedValue({ affected: 1 } as any);
+
+      await service.remove("prof-123", "business-123");
+
+      expect(mockOutboxSpec.enqueue).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: "core.professional.updated",
+          payload: expect.objectContaining({
+            professionalId: "prof-123",
+            businessId: "business-123",
+            active: false,
+          }),
+        })
+      );
+    });
+
     it("debería lanzar NotFoundException si el profesional no existe", async () => {
       mockRepo.findOne.mockResolvedValue(null);
 
@@ -605,12 +627,13 @@ describe("ProfessionalsService", () => {
         expect.anything(),
         expect.objectContaining({
           eventType: "core.professional.updated",
-          payload: {
+          payload: expect.objectContaining({
             professionalId: "prof-123",
             businessId: NEGOCIO,
             name: mockProfessional.name,
             photo: OTRA_FOTO,
-          },
+            active: mockProfessional.active,
+          }),
         })
       );
       expect(mockImages.descartar).toHaveBeenCalledWith([FOTO], NEGOCIO);

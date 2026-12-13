@@ -6,12 +6,13 @@ import {
   BusinessUpdatedEvent,
   ClientMergedEvent,
   EventNames,
+  ProfessionalCreatedEvent,
   ProfessionalUpdatedEvent,
 } from "@beautyspot/event-types";
 import { BusinessProfileEntity } from "../../entities/business-profile.entity";
 import { BusinessProfilesService } from "../business-profiles/business-profiles.service";
 import { ReviewEntity } from "../../entities/review.entity";
-import { ProfessionalProfileEntity } from "../../entities/professional-profile.entity";
+import { ProfessionalProfilesService } from "../professional-profiles/professional-profiles.service";
 import { suscripcion } from "@beautyspot/nest-common";
 
 /**
@@ -44,8 +45,7 @@ export class MarketplaceEventListeners {
     private readonly profiles: BusinessProfilesService,
     @InjectRepository(ReviewEntity)
     private readonly reviewRepo: Repository<ReviewEntity>,
-    @InjectRepository(ProfessionalProfileEntity)
-    private readonly professionalRepo: Repository<ProfessionalProfileEntity>
+    private readonly professionals: ProfessionalProfilesService
   ) {}
 
   /**
@@ -84,22 +84,29 @@ export class MarketplaceEventListeners {
     );
   }
 
-  /** Copia nombre y foto del profesional a su perfil del escaparate, si lo tiene. */
+  /** Un profesional nuevo en core: se le abre su perfil en el escaparate. */
+  @RabbitSubscribe(
+    suscripcion("marketplace", EventNames.CORE_PROFESSIONAL_CREATED)
+  )
+  async handleProfessionalCreated(
+    event: ProfessionalCreatedEvent
+  ): Promise<void> {
+    await this.professionals.sincronizar(event.payload);
+    await this.profiles.invalidarCache(event.payload.businessId);
+  }
+
+  /**
+   * Nombre, foto y si sigue activo. Crea el perfil si no existía: los
+   * profesionales anteriores a la sincronía lo reciben en su primera edición.
+   */
   @RabbitSubscribe(
     suscripcion("marketplace", EventNames.CORE_PROFESSIONAL_UPDATED)
   )
   async handleProfessionalUpdated(
     event: ProfessionalUpdatedEvent
   ): Promise<void> {
-    const { professionalId, businessId, name, photo } = event.payload;
-
-    const { affected } = await this.professionalRepo.update(
-      { professionalId, businessId },
-      { name, photo }
-    );
-    if (!affected) return;
-
-    await this.profiles.invalidarCache(businessId);
+    await this.professionals.sincronizar(event.payload);
+    await this.profiles.invalidarCache(event.payload.businessId);
   }
 
   /**

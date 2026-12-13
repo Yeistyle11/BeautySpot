@@ -1,7 +1,6 @@
-import { Controller, Get, Post, Put, Param, Body } from "@nestjs/common";
+import { Controller, Get, Put, Param, Body } from "@nestjs/common";
 import { ProfessionalProfilesService } from "./professional-profiles.service";
 import {
-  SyncProfessionalDto,
   UpdateProfessionalProfileDto,
   ToggleProfessionalVisibilityDto,
 } from "./dto/professional-profile.dto";
@@ -39,23 +38,11 @@ export class ProfessionalProfilesController {
   }
 }
 
-/** Endpoints internos con los que el core sincroniza los perfiles de profesionales. */
+/** Lecturas internas de los perfiles de profesionales. */
 @Internal()
 @Controller("internal/professional-profiles")
 export class InternalProfessionalProfilesController {
   constructor(private readonly service: ProfessionalProfilesService) {}
-
-  /** Crea o actualiza el perfil de un profesional con los datos del core. */
-  @Post("sync")
-  async syncFromCore(@Body() dto: SyncProfessionalDto) {
-    return this.service.syncFromCore(dto);
-  }
-
-  /** Desactiva el perfil de un profesional dado de baja en el core. */
-  @Post("deactivate")
-  async deactivateFromCore(@Body() dto: { professionalId: string }) {
-    return this.service.deactivateFromCore(dto.professionalId);
-  }
 
   /** Lista los profesionales de un negocio (uso interno). */
   @Get("business/:businessId")

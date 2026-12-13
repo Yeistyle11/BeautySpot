@@ -17,7 +17,7 @@ import {
   EventNames,
   type ProfessionalUpdatedPayload,
 } from "@beautyspot/event-types";
-import { Repository, DataSource } from "typeorm";
+import { Repository, DataSource, EntityManager } from "typeorm";
 import { Professional } from "../../entities/professional.entity";
 import { CategoriesService } from "../categories/categories.service";
 import { ProfessionalService } from "../../entities/professional-service.entity";
@@ -115,19 +115,7 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
       const guardado = await repo.findOne({ where: { id, businessId } });
       if (!guardado) throw new NotFoundException("Profesional no encontrado");
 
-      const payload: ProfessionalUpdatedPayload = {
-        professionalId: id,
-        businessId,
-        name: guardado.name,
-        photo: guardado.photo ?? null,
-      };
-      await this.outbox.enqueue(manager, {
-        eventType: EventNames.CORE_PROFESSIONAL_UPDATED,
-        aggregateType: "professional",
-        aggregateId: id,
-        payload: { ...payload },
-      });
-
+      await this.publicarFicha(manager, guardado, businessId);
       return guardado;
     });
 
@@ -136,6 +124,42 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
       businessId
     );
     return actualizado;
+  }
+
+  /**
+   * Publica la ficha tal como queda, con si sigue activo: el escaparate crea,
+   * actualiza u oculta el perfil a partir de este evento.
+   */
+  private async publicarFicha(
+    manager: EntityManager,
+    profesional: Professional,
+    businessId: string
+  ): Promise<void> {
+    const payload: ProfessionalUpdatedPayload = {
+      professionalId: profesional.id,
+      businessId,
+      name: profesional.name,
+      photo: profesional.photo ?? null,
+      active: profesional.active,
+      specialties: profesional.specialties ?? [],
+    };
+    await this.outbox.enqueue(manager, {
+      eventType: EventNames.CORE_PROFESSIONAL_UPDATED,
+      aggregateType: "professional",
+      aggregateId: profesional.id,
+      payload: { ...payload },
+    });
+  }
+
+  /** Da de baja al profesional y lo publica, para que deje de verse en el escaparate. */
+  override async deactivate(id: string, businessId: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Professional);
+      await repo.update({ id, businessId }, { active: false });
+      const guardado = await repo.findOne({ where: { id, businessId } });
+      if (!guardado) throw new NotFoundException("Profesional no encontrado");
+      await this.publicarFicha(manager, guardado, businessId);
+    });
   }
 
   /** Asigna un servicio a un profesional, con precio/duración propios opcionales. */

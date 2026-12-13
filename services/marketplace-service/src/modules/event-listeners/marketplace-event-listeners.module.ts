@@ -5,21 +5,18 @@ import { RabbitMQModule } from "@golevelup/nestjs-rabbitmq";
 
 import { BusinessProfileEntity } from "../../entities/business-profile.entity";
 import { ReviewEntity } from "../../entities/review.entity";
-import { ProfessionalProfileEntity } from "../../entities/professional-profile.entity";
 import { MarketplaceEventListeners } from "./marketplace-event-listeners.service";
 import { BusinessProfilesModule } from "../business-profiles/business-profiles.module";
+import { ProfessionalProfilesModule } from "../professional-profiles/professional-profiles.module";
 import { opcionesDeRabbitMQ } from "@beautyspot/nest-common";
 
 @Module({
   imports: [
-    // Las reseñas de la ficha absorbida se reasignan al fusionar dos clientes, y
-    // el perfil de un profesional copia su nombre y su foto de core.
-    TypeOrmModule.forFeature([
-      BusinessProfileEntity,
-      ReviewEntity,
-      ProfessionalProfileEntity,
-    ]),
+    // Las reseñas de la ficha absorbida se reasignan al fusionar dos clientes.
+    TypeOrmModule.forFeature([BusinessProfileEntity, ReviewEntity]),
     BusinessProfilesModule,
+    // Los perfiles de profesionales los crea y actualiza el bus.
+    ProfessionalProfilesModule,
     RabbitMQModule.forRootAsync({
       inject: [ConfigService],
       useFactory: opcionesDeRabbitMQ,

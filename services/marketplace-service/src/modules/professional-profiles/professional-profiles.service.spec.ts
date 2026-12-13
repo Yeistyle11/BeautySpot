@@ -71,92 +71,93 @@ describe("ProfessionalProfilesService", () => {
     );
   });
 
-  describe("syncFromCore", () => {
-    it("debería crear un nuevo perfil profesional", async () => {
-      const dto = {
-        professionalId: "prof-123",
-        businessId: "business-123",
-        name: "Juan Pérez",
-        photo: "photo.jpg",
-        bio: "Especialista en cortes",
-        specialties: ["Cortes", "Barba"],
-        yearsExp: 5,
-      };
+  describe("sincronizar", () => {
+    const ficha = {
+      professionalId: "prof-123",
+      businessId: "business-123",
+      name: "Juan Pérez",
+      photo: "photo.jpg",
+      specialties: ["Cortes", "Barba"],
+    };
 
+    it("crea el perfil con un slug a partir del nombre", async () => {
       mockRepo.findOne.mockResolvedValue(null);
-      mockRepo.create.mockReturnValue(mockProfessionalProfile);
-      mockRepo.save.mockResolvedValue(mockProfessionalProfile);
+      mockRepo.create.mockImplementation((x: any) => x);
+      mockRepo.save.mockImplementation(async (x: any) => x);
 
-      const result = await service.syncFromCore(dto);
+      await service.sincronizar(ficha);
 
       expect(mockRepo.findOne).toHaveBeenCalledWith({
-        where: { professionalId: dto.professionalId },
+        where: { professionalId: "prof-123", businessId: "business-123" },
       });
-      expect(mockRepo.create).toHaveBeenCalledWith({
-        ...dto,
-        slug: "juan-perez",
-        specialties: dto.specialties || [],
-        yearsExp: dto.yearsExp || 0,
-      });
-      expect(mockRepo.save).toHaveBeenCalledWith(mockProfessionalProfile);
-      expect(result).toEqual(mockProfessionalProfile);
-    });
-
-    it("debería actualizar un perfil existente", async () => {
-      const dto = {
-        professionalId: "prof-123",
-        businessId: "business-123",
-        name: "Juan Pérez Actualizado",
-        photo: "new-photo.jpg",
-      };
-
-      mockRepo.findOne.mockResolvedValue(mockProfessionalProfile);
-      mockRepo.save.mockResolvedValue(mockProfessionalProfile);
-
-      const result = await service.syncFromCore(dto);
-
-      expect(mockProfessionalProfile.name).toBe(dto.name);
-      expect(mockProfessionalProfile.photo).toBe(dto.photo);
-      expect(mockRepo.save).toHaveBeenCalledWith(mockProfessionalProfile);
-      expect(result).toEqual(mockProfessionalProfile);
-    });
-
-    it("debería mantener valores existentes si no se proporcionan", async () => {
-      const dto = {
-        professionalId: "prof-123",
-        businessId: "business-123",
-        name: "Juan Pérez",
-      };
-
-      const freshProfile = {
-        ...mockProfessionalProfile,
-        photo: "photo.jpg",
-        bio: "Especialista en cortes modernos",
-        specialties: ["Cortes", "Barba"],
-        generateId: () => {},
-      } as any;
-
-      mockRepo.findOne.mockResolvedValue(freshProfile);
-      mockRepo.save.mockResolvedValue(freshProfile);
-
-      await service.syncFromCore(dto);
-
-      expect(freshProfile.photo).toBe("photo.jpg");
-      expect(freshProfile.bio).toBe("Especialista en cortes modernos");
-      expect(freshProfile.specialties).toEqual(["Cortes", "Barba"]);
-    });
-  });
-
-  describe("deactivateFromCore", () => {
-    it("debería desactivar un profesional", async () => {
-      mockRepo.update.mockResolvedValue({ affected: 1 } as any);
-
-      await service.deactivateFromCore("prof-123");
-
-      expect(mockRepo.update).toHaveBeenCalledWith(
-        { professionalId: "prof-123" },
-        { active: false, visibleOnProfile: false }
+      expect(mockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ ...ficha, slug: "juan-perez" })
       );
+    });
+
+    it("actualiza el existente sin perder lo que el evento no trae", async () => {
+      const existente = {
+        ...mockProfessionalProfile,
+        photo: "vieja.jpg",
+        specialties: ["Cortes"],
+        tagline: "El mejor fade",
+      } as any;
+      mockRepo.findOne.mockResolvedValue(existente);
+      mockRepo.save.mockImplementation(async (x: any) => x);
+
+      await service.sincronizar({
+        professionalId: "prof-123",
+        businessId: "business-123",
+        name: "Juan P.",
+      });
+
+      expect(existente).toMatchObject({
+        name: "Juan P.",
+        photo: "vieja.jpg",
+        specialties: ["Cortes"],
+        tagline: "El mejor fade",
+      });
+      expect(mockRepo.create).not.toHaveBeenCalled();
+    });
+
+    it("la baja lo saca del escaparate y la vuelta lo recupera", async () => {
+      const existente = { ...mockProfessionalProfile, active: true } as any;
+      mockRepo.findOne.mockResolvedValue(existente);
+      mockRepo.save.mockImplementation(async (x: any) => x);
+
+      await service.sincronizar({ ...ficha, active: false });
+      expect(existente.active).toBe(false);
+
+      await service.sincronizar({ ...ficha, active: true });
+      expect(existente.active).toBe(true);
+    });
+
+    it("no abre perfil para un profesional que llega dado de baja", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+
+      await service.sincronizar({ ...ficha, active: false });
+
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    // El alta y la primera edición pueden llegar a la vez por colas distintas.
+    it("si otro evento lo creó a la vez, actualiza ese", async () => {
+      const existente = { ...mockProfessionalProfile } as any;
+      mockRepo.findOne
+        .mockResolvedValueOnce(null) // primera pasada
+        .mockResolvedValueOnce(null) // slug libre
+        .mockResolvedValueOnce(existente); // segunda pasada
+      mockRepo.create.mockImplementation((x: any) => x);
+      mockRepo.save
+        .mockRejectedValueOnce(
+          Object.assign(new Error("dup"), { code: "23505" })
+        )
+        .mockImplementation(async (x: any) => x);
+
+      await service.sincronizar({ ...ficha, name: "Juan" });
+
+      expect(mockRepo.save).toHaveBeenLastCalledWith(existente);
+      expect(existente.name).toBe("Juan");
     });
   });
 
