@@ -24,6 +24,15 @@ export { crearValidationPipe } from "./pipes/validacion.pipe";
 export { InternalSecretGuard } from "./guards/internal-secret.guard";
 export { EventBusService } from "./modules/event-bus/event-bus.service";
 export { EventBusModule } from "./modules/event-bus/event-bus.module";
+export type { OpcionesDeEmision } from "./modules/event-bus/event-bus.service";
+export {
+  opcionesDeRabbitMQ,
+  suscripcion,
+  reintentarMasTarde,
+  ESPERA_ENTRE_REINTENTOS_MS,
+  MAXIMO_DE_REINTENTOS,
+  CABECERA_DE_REINTENTOS,
+} from "./modules/event-bus/suscripciones";
 export { OutboxService } from "./modules/outbox/outbox.service";
 export type { OutboxMessageInput } from "./modules/outbox/outbox.service";
 export { OutboxRelayWorker } from "./modules/outbox/outbox-relay.worker";

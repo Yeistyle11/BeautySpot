@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
 import { ConfigService } from "@nestjs/config";
-import { ProcessedEventsStore } from "@beautyspot/nest-common";
+import { ProcessedEventsStore, suscripcion } from "@beautyspot/nest-common";
 import { ocultarCorreo } from "@beautyspot/shared-utils";
 import {
   BusinessCreatedEvent,
@@ -10,9 +10,6 @@ import {
   EmailVerificationRequestedEvent,
   RegistroDuplicadoEvent,
   EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import { EmailService } from "../emails/email.service";
 import { DataEnricherService } from "../data-enricher/data-enricher.service";
@@ -38,12 +35,7 @@ export class CuentaListeners {
    * Al crearse una cuenta, encola su bienvenida: la de quien viene a reservar,
    * o la de equipo si la dio de alta un negocio.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_USER_REGISTERED,
-    queue: nombreDeCola("notification", EventNames.AUTH_USER_REGISTERED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("notification", EventNames.AUTH_USER_REGISTERED))
   async handleUserRegistered(event: UserRegisteredEvent) {
     this.logger.log(
       `Usuario registrado: ${ocultarCorreo(event.payload.email)}`
@@ -93,12 +85,9 @@ export class CuentaListeners {
    * Al dar de alta un negocio, da la bienvenida a su dueño con los pasos para
    * dejarlo listo. El evento solo trae su id: el correo se pide a auth.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_BUSINESS_CREATED,
-    queue: nombreDeCola("notification", EventNames.CORE_BUSINESS_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.CORE_BUSINESS_CREATED)
+  )
   async handleBusinessCreated(event: BusinessCreatedEvent) {
     const { businessId, name, ownerId } = event.payload;
     this.logger.log(`Negocio dado de alta: ${businessId}`);
@@ -135,12 +124,9 @@ export class CuentaListeners {
    * correo. El alta responde lo mismo exista o no, así que este correo es lo
    * único que distingue los dos casos, y lo recibe el dueño del buzón.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_REGISTRO_DUPLICADO,
-    queue: nombreDeCola("notification", EventNames.AUTH_REGISTRO_DUPLICADO),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_REGISTRO_DUPLICADO)
+  )
   async handleRegistroDuplicado(event: RegistroDuplicadoEvent) {
     const { email, name } = event.payload;
 
@@ -173,15 +159,9 @@ export class CuentaListeners {
   }
 
   /** Ante una solicitud de reset, arma el enlace con vencimiento y encola el correo. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_PASSWORD_RESET_REQUESTED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.AUTH_PASSWORD_RESET_REQUESTED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_PASSWORD_RESET_REQUESTED)
+  )
   async handlePasswordResetRequested(event: PasswordResetRequestedEvent) {
     const { email, name, resetToken, expiresAt } = event.payload;
 
@@ -219,15 +199,9 @@ export class CuentaListeners {
   }
 
   /** Ante un alta o un reenvío, arma el enlace de confirmación y encola el correo. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED)
+  )
   async handleEmailVerificationRequested(
     event: EmailVerificationRequestedEvent
   ) {

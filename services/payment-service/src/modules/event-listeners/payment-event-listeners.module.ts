@@ -2,24 +2,18 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { ConfigService } from "@nestjs/config";
 import { RabbitMQModule } from "@golevelup/nestjs-rabbitmq";
-import { EVENTS_EXCHANGE, DEAD_LETTER_EXCHANGE } from "@beautyspot/event-types";
+
 import { PaymentEntity } from "../payments/payment.entity";
 import { InvoiceEntity } from "../invoices/invoice.entity";
 import { PaymentEventListeners } from "./payment-event-listeners.service";
+import { opcionesDeRabbitMQ } from "@beautyspot/nest-common";
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([PaymentEntity, InvoiceEntity]),
     RabbitMQModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        exchanges: [
-          { name: EVENTS_EXCHANGE, type: "topic" },
-          { name: DEAD_LETTER_EXCHANGE, type: "topic" },
-        ],
-        uri: config.get<string>("RABBITMQ_URL") ?? "amqp://localhost:5672",
-        connectionInitOptions: { wait: false },
-      }),
+      useFactory: opcionesDeRabbitMQ,
     }),
   ],
   providers: [PaymentEventListeners],

@@ -1,0 +1,25 @@
+{
+  "name": "@beautyspot/dlq",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Inspecciona y reprocesa la cola de eventos fallidos de RabbitMQ",
+  "scripts": {
+    "dlq": "ts-node src/index.ts",
+    "test": "jest",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@beautyspot/event-types": "*",
+    "amqplib": "^0.10.5"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.8",
+    "@types/jest": "^29.5.11",
+    "@types/node": "^26.6.5",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.5",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.3"
+  }
+}

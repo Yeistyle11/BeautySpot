@@ -42,6 +42,9 @@ export interface EntornoDeListeners {
  * Monta los cuatro listeners contra los mismos dobles, con `AvisosService`
  * real.
  */
+/** El EntityManager de la transacción que marca el evento como procesado. */
+export const MANAGER_DE_LA_MARCA = { soy: "el manager de once" };
+
 export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
   const emails = {
     queueWelcomeEmail: jest
@@ -102,9 +105,14 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
     enrichAppointmentParticipants: jest
       .fn()
       .mockResolvedValue(DATOS_ENRIQUECIDOS),
-    enrichClientEmail: jest.fn().mockResolvedValue("juan@example.com"),
-    enrichClientName: jest.fn().mockResolvedValue("Juan Cliente"),
-    enrichClientUserId: jest.fn().mockResolvedValue("user-cliente"),
+    enrichClientAndBusiness: jest.fn().mockResolvedValue({
+      clientName: "Juan Cliente",
+      clientEmail: "juan@example.com",
+      clientUserId: "user-cliente",
+      businessName: "EliteBarbers",
+      businessAddress: "Calle 123",
+      businessPhone: "+57 300 123 4567",
+    }),
     enrichUserContact: jest
       .fn()
       .mockResolvedValue({ email: "dueno@example.com", name: "Yeison García" }),
@@ -120,7 +128,7 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
   // El equipo del negocio se resuelve contra auth-service; aquí basta con un
   // dueño para comprobar que el aviso también le llega a él.
   const http = {
-    pedirONulo: jest
+    pedir: jest
       .fn()
       .mockResolvedValue([{ userId: "user-dueno", role: "OWNER" }]),
   } as unknown as jest.Mocked<InternalHttpClient>;
@@ -151,8 +159,12 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
         provide: ProcessedEventsStore,
         useValue: {
           once: jest.fn(
-            async (_e: unknown, _h: string, trabajo: () => Promise<void>) => {
-              await trabajo();
+            async (
+              _e: unknown,
+              _h: string,
+              trabajo: (manager: unknown) => Promise<void>
+            ) => {
+              await trabajo(MANAGER_DE_LA_MARCA);
               return true;
             }
           ),

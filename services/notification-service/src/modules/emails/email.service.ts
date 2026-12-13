@@ -38,6 +38,17 @@ interface QueueEmailInput {
 }
 
 /** Lo que devuelve encolar: el trabajo y el asunto con que saldrá. */
+/**
+ * El correo no tiene a quién ir: un cliente sin correo en su ficha. No se
+ * arregla reintentando.
+ */
+export class CorreoSinDestinatario extends Error {
+  constructor(plantilla: string) {
+    super(`sin destinatario para ${plantilla}`);
+    this.name = "CorreoSinDestinatario";
+  }
+}
+
 export interface CorreoEncolado {
   jobId: string;
   subject: string;
@@ -161,6 +172,7 @@ export class EmailService {
 
   /** Encola el correo en BullMQ para que el worker lo envíe de forma asíncrona. */
   private async queueEmail(input: QueueEmailInput): Promise<CorreoEncolado> {
+    if (!input.to?.trim()) throw new CorreoSinDestinatario(input.template);
     const context = {
       ...input.data,
       subject: input.subject,

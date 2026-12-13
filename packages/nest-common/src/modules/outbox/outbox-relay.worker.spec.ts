@@ -23,6 +23,10 @@ describe("OutboxRelayWorker", () => {
       setLock: jest.fn().mockReturnThis(),
       setOnLocked: jest.fn().mockReturnThis(),
       getMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      whereInIds: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 0 }),
     };
     mockRepo = {
       createQueryBuilder: jest.fn(() => mockQb),
@@ -39,6 +43,8 @@ describe("OutboxRelayWorker", () => {
         fn(mockManager)
       ),
       getRepository: jest.fn().mockReturnValue(mockRepo),
+      // La purga: query() de un DELETE devuelve [filas, afectadas].
+      query: jest.fn().mockResolvedValue([[], 0]),
     };
     mockEventBus = {
       emit: jest.fn().mockResolvedValue(undefined),
@@ -99,22 +105,52 @@ describe("OutboxRelayWorker", () => {
       expect(mockRepo.update).not.toHaveBeenCalled();
     });
 
-    it("incrementa attempts al reclamar la tanda", async () => {
+    it("al reclamar la tanda suma un intento y la aparta con un plazo", async () => {
+      jest.setSystemTime(new Date("2026-12-13T10:00:00Z"));
       const msg = makeMessage({ id: "msg-1", attempts: 0 });
-      mockQb.getMany.mockResolvedValue([msg]);
+      mockQb.getMany.mockResolvedValueOnce([msg]).mockResolvedValue([]);
+      // Que falle, para que el plazo no lo pise el desenlace.
+      mockEventBus.emit.mockRejectedValue(new Error("x"));
 
       await worker.poll();
 
       // Un solo UPDATE para toda la tanda: guardar fila a fila alargaba la
       // transacción que mantiene el bloqueo del lote.
-      expect(mockRepo.increment).toHaveBeenCalledTimes(1);
-      expect(mockRepo.increment).toHaveBeenCalledWith(
-        expect.anything(),
-        "attempts",
-        1
-      );
+      expect(mockQb.execute).toHaveBeenCalledTimes(1);
+      expect(mockQb.whereInIds).toHaveBeenCalledWith(["msg-1"]);
+      const [cambios] = mockQb.set.mock.calls[0];
+      expect(cambios.attempts()).toBe("attempts + 1");
+      expect(cambios.nextAttemptAt).toEqual(new Date("2026-12-13T10:02:00Z"));
       expect(mockRepo.save).not.toHaveBeenCalled();
       expect(msg.attempts).toBe(1);
+    });
+
+    it("solo reclama el pendiente más antiguo de cada agregado", async () => {
+      await worker.poll();
+
+      const condiciones = mockQb.andWhere.mock.calls.map(([c]: [string]) => c);
+      expect(condiciones).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(
+            /NOT EXISTS[\s\S]*aggregate_id = o\.aggregate_id[\s\S]*created_at < o\.created_at/
+          ),
+        ])
+      );
+    });
+
+    it("publica con el momento en que se escribió el evento", async () => {
+      const escrito = new Date("2026-12-01T08:00:00Z");
+      mockQb.getMany
+        .mockResolvedValueOnce([makeMessage({ createdAt: escrito })])
+        .mockResolvedValue([]);
+
+      await worker.poll();
+
+      expect(mockEventBus.emit).toHaveBeenCalledWith(
+        "payment.registered",
+        { amount: 100 },
+        { eventId: "msg-1", correlationId: "agg-1", timestamp: escrito }
+      );
     });
 
     it("publica la tanda con varias emisiones en vuelo", async () => {
@@ -161,7 +197,7 @@ describe("OutboxRelayWorker", () => {
       expect(mockEventBus.emit).toHaveBeenCalledWith(
         "payment.registered",
         { amount: 100 },
-        { eventId: "msg-1", correlationId: "agg-1" }
+        { eventId: "msg-1", correlationId: "agg-1", timestamp: msg.createdAt }
       );
       expect(cambiosDe("msg-1")).toEqual(
         expect.objectContaining({
@@ -218,22 +254,36 @@ describe("OutboxRelayWorker", () => {
       expect(criterio.id.value).toEqual(["a", "b"]);
     });
 
-    it("purga los mensajes ya publicados pasada la retención", async () => {
+    it("purga en lotes los publicados y los muertos pasada la retención", async () => {
+      jest.setSystemTime(new Date("2026-12-13T00:00:00Z"));
       mockQb.getMany.mockResolvedValue([]);
-      mockRepo.delete.mockResolvedValue({ affected: 12 });
+      mockDataSource.query
+        .mockResolvedValueOnce([[], 5000])
+        .mockResolvedValueOnce([[], 12])
+        .mockResolvedValueOnce([[], 3]);
 
       // La purga es mantenimiento y no corre en cada sondeo.
       for (let i = 0; i <= 300; i++) await worker.poll();
 
-      expect(mockRepo.delete).toHaveBeenCalledTimes(1);
-      const [criterio] = mockRepo.delete.mock.calls[0];
-      expect(criterio.status).toBe(OutboxStatus.PROCESSED);
-      expect(criterio.processedAt).toBeDefined();
+      expect(mockDataSource.query).toHaveBeenCalledTimes(3);
+      const [
+        [sqlPublicados, [limitePublicados, lote]],
+        ,
+        [sqlMuertos, [limiteMuertos]],
+      ] = mockDataSource.query.mock.calls;
+      expect(sqlPublicados).toContain(
+        "status = 'PROCESSED' AND processed_at < $1"
+      );
+      expect(lote).toBe(5000);
+      // 7 días por defecto para los publicados, el triple para los muertos.
+      expect(limitePublicados).toEqual(new Date("2026-12-06T00:00:00Z"));
+      expect(sqlMuertos).toContain("status = 'DEAD' AND created_at < $1");
+      expect(limiteMuertos).toEqual(new Date("2026-11-22T00:00:00Z"));
     });
 
     it("sigue publicando aunque la purga falle", async () => {
       mockQb.getMany.mockResolvedValue([makeMessage({ id: "m", attempts: 0 })]);
-      mockRepo.delete.mockRejectedValue(new Error("sin permisos"));
+      mockDataSource.query.mockRejectedValue(new Error("sin permisos"));
 
       for (let i = 0; i <= 300; i++) await worker.poll();
 

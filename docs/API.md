@@ -260,17 +260,17 @@ hace más de 120 años.
 
 ### Usuarios y personal — `/api/v1/auth/users`
 
-| Método | Ruta                  | Roles                     | Descripción                         |
-| ------ | --------------------- | ------------------------- | ----------------------------------- |
-| GET    | `/me`                 | Autenticado               | Perfil propio                       |
-| PATCH  | `/me`                 | Autenticado               | Actualiza el perfil propio          |
-| GET    | `/memberships`        | Autenticado               | Membresías del usuario              |
-| GET    | `/business`           | OWNER, ADMIN, SUPER_ADMIN | Lista el personal del negocio       |
-| GET    | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Detalle de un miembro               |
-| POST   | `/staff`              | OWNER, ADMIN, SUPER_ADMIN | Crea un miembro del personal        |
-| PATCH  | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Actualiza un miembro                |
+| Método | Ruta                  | Roles                     | Descripción                                                   |
+| ------ | --------------------- | ------------------------- | ------------------------------------------------------------- |
+| GET    | `/me`                 | Autenticado               | Perfil propio                                                 |
+| PATCH  | `/me`                 | Autenticado               | Actualiza el perfil propio                                    |
+| GET    | `/memberships`        | Autenticado               | Membresías del usuario                                        |
+| GET    | `/business`           | OWNER, ADMIN, SUPER_ADMIN | Lista el personal del negocio                                 |
+| GET    | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Detalle de un miembro                                         |
+| POST   | `/staff`              | OWNER, ADMIN, SUPER_ADMIN | Crea un miembro del personal                                  |
+| PATCH  | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Actualiza un miembro                                          |
 | POST   | `/:id/reset-password` | OWNER, ADMIN, SUPER_ADMIN | Envía al miembro un enlace para que restablezca su contraseña |
-| PATCH  | `/:id/status`         | OWNER, ADMIN, SUPER_ADMIN | Activa o desactiva un miembro       |
+| PATCH  | `/:id/status`         | OWNER, ADMIN, SUPER_ADMIN | Activa o desactiva un miembro                                 |
 
 `POST /:id/reset-password` no recibe cuerpo: el admin no fija la contraseña, solo
 dispara el correo de recuperación al titular (el mismo flujo que «olvidé mi
@@ -289,13 +289,13 @@ la que cambia de fecha vuelve a poder recibir la felicitación de ese año.
 
 ### Membresías — `/api/v1/auth/memberships`
 
-| Método | Ruta                    | Roles                     | Descripción                   |
-| ------ | ----------------------- | ------------------------- | ----------------------------- |
+| Método | Ruta                    | Roles                     | Descripción                                      |
+| ------ | ----------------------- | ------------------------- | ------------------------------------------------ |
 | POST   | `/`                     | OWNER, ADMIN, SUPER_ADMIN | Invita a un usuario (queda pendiente de aceptar) |
-| POST   | `/:id/accept`           | Autenticado               | El invitado acepta su membresía |
-| PATCH  | `/:id/role`             | OWNER, SUPER_ADMIN        | Cambia el rol de la membresía |
-| DELETE | `/:id`                  | OWNER, SUPER_ADMIN        | Desactiva la membresía        |
-| GET    | `/business/:businessId` | OWNER, ADMIN, SUPER_ADMIN | Membresías de un negocio (solo aceptadas) |
+| POST   | `/:id/accept`           | Autenticado               | El invitado acepta su membresía                  |
+| PATCH  | `/:id/role`             | OWNER, SUPER_ADMIN        | Cambia el rol de la membresía                    |
+| DELETE | `/:id`                  | OWNER, SUPER_ADMIN        | Desactiva la membresía                           |
+| GET    | `/business/:businessId` | OWNER, ADMIN, SUPER_ADMIN | Membresías de un negocio (solo aceptadas)        |
 
 `POST /` crea la membresía **pendiente** (`acceptedAt: null`): no concede acceso
 ni aparece en el token del invitado hasta que él mismo la acepta con

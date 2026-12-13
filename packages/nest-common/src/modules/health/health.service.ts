@@ -48,7 +48,7 @@ export class HealthService {
 
     if (this.eventBus) {
       checks.rabbitmq = await this.comprobar("rabbitmq", async () => {
-        if (!this.eventBus!.isConnected()) {
+        if (!(await this.eventBus!.comprobarConexion())) {
           throw new Error("Sin canal abierto contra RabbitMQ");
         }
       });

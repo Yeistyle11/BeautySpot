@@ -2,7 +2,10 @@ import { EmailService } from "../emails/email.service";
 import { DataEnricherService } from "../data-enricher/data-enricher.service";
 import { InternalHttpClient } from "@beautyspot/nest-common";
 import { ClienteListeners } from "./cliente.listeners";
-import { crearEntornoDeListeners } from "./listeners.fixtures";
+import {
+  crearEntornoDeListeners,
+  MANAGER_DE_LA_MARCA,
+} from "./listeners.fixtures";
 
 describe("ClienteListeners", () => {
   let listeners: ClienteListeners;
@@ -46,7 +49,8 @@ describe("ClienteListeners", () => {
           userId: "user-dueno",
           businessId: "business-123",
           type: "REVIEW_RECEIVED",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 
@@ -59,12 +63,13 @@ describe("ClienteListeners", () => {
       expect(mockNotifications.create).toHaveBeenCalledWith(
         expect.objectContaining({
           message: expect.stringContaining("1 estrella."),
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 
     it("no avisa a quien no gestiona el negocio", async () => {
-      mockHttp.pedirONulo.mockResolvedValue([
+      mockHttp.pedir.mockResolvedValue([
         { userId: "user-pro", role: "PROFESSIONAL" },
       ] as never);
 
@@ -104,7 +109,8 @@ describe("ClienteListeners", () => {
           userId: "user-cliente",
           businessId: "business-123",
           type: "BIRTHDAY",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 
@@ -119,7 +125,10 @@ describe("ClienteListeners", () => {
     });
 
     it("no deja aviso en la aplicación a quien no tiene cuenta", async () => {
-      mockDataEnricher.enrichClientUserId.mockResolvedValue(null);
+      mockDataEnricher.enrichClientAndBusiness.mockResolvedValue({
+        ...(await mockDataEnricher.enrichClientAndBusiness("", "")),
+        clientUserId: null,
+      });
 
       await listeners.handleClientBirthday(mockClientBirthdayEvent);
 

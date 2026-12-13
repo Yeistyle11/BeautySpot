@@ -4,10 +4,10 @@ import { DataEnricherService } from "./data-enricher.service";
 
 describe("DataEnricherService", () => {
   let service: DataEnricherService;
-  let mockHttp: { pedirONulo: jest.Mock };
+  let mockHttp: { pedir: jest.Mock };
 
   beforeEach(async () => {
-    mockHttp = { pedirONulo: jest.fn() };
+    mockHttp = { pedir: jest.fn() };
 
     const module = await Test.createTestingModule({
       providers: [
@@ -24,23 +24,13 @@ describe("DataEnricherService", () => {
   });
 
   describe("enrichAppointmentParticipants", () => {
-    it("resuelve el nombre del cliente para los correos", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
-        client: { name: "Juan", email: "juan@test.com", userId: "user-1" },
-        professional: null,
-        business: null,
-      });
-
-      await expect(service.enrichClientName("client-1")).resolves.toBe("Juan");
-    });
-
     it("debería resolver datos de client, professional y business", async () => {
       const mockResponse = {
         client: { name: "Juan", email: "juan@test.com", userId: "user-1" },
         professional: { name: "Ana" },
         business: { name: "Professional", address: "Calle 1", phone: "123" },
       };
-      mockHttp.pedirONulo.mockResolvedValue(mockResponse);
+      mockHttp.pedir.mockResolvedValue(mockResponse);
 
       const result = await service.enrichAppointmentParticipants(
         "client-1",
@@ -59,14 +49,14 @@ describe("DataEnricherService", () => {
         // Sin huso resuelto, el de por defecto.
         businessTimezone: "America/Bogota",
       });
-      expect(mockHttp.pedirONulo).toHaveBeenCalledWith(
+      expect(mockHttp.pedir).toHaveBeenCalledWith(
         "core",
         expect.stringContaining("/internal/profiles/resolve")
       );
     });
 
     it("debería usar fallbacks cuando core-service responde con nulls", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
+      mockHttp.pedir.mockResolvedValue({
         client: null,
         professional: null,
         business: null,
@@ -84,61 +74,74 @@ describe("DataEnricherService", () => {
       expect(result.businessName).toBe("BeautySpot");
     });
 
-    it("debería usar fallbacks cuando core-service no responde", async () => {
-      mockHttp.pedirONulo.mockResolvedValue(null);
+    // Sin core no se sabe a quién escribir: avisar con datos de relleno
+    // sería dar el aviso por enviado sin que llegue a nadie.
+    it("lanza si core no responde, para que el evento se reintente", async () => {
+      mockHttp.pedir.mockRejectedValue(new Error("core-service respondió 503"));
 
-      const result = await service.enrichAppointmentParticipants(
-        "client-1",
-        "prof-1",
-        "biz-1"
-      );
-
-      expect(result.clientName).toBe("Cliente");
-      expect(result.businessName).toBe("BeautySpot");
-    });
-
-    it("debería usar fallbacks cuando core-service responde con error HTTP", async () => {
-      mockHttp.pedirONulo.mockResolvedValue(null);
-
-      const result = await service.enrichAppointmentParticipants(
-        "client-1",
-        "prof-1",
-        "biz-1"
-      );
-
-      expect(result.clientName).toBe("Cliente");
+      await expect(
+        service.enrichAppointmentParticipants("client-1", "prof-1", "biz-1")
+      ).rejects.toThrow("503");
     });
   });
 
-  describe("enrichClientEmail", () => {
-    it("debería retornar el email del cliente", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
+  describe("enrichClientAndBusiness", () => {
+    it("resuelve cliente y negocio en una sola consulta", async () => {
+      mockHttp.pedir.mockResolvedValue({
         client: { name: "Juan", email: "juan@test.com", userId: "user-1" },
         professional: null,
-        business: null,
+        business: { name: "Elite", address: "Av 2", phone: "555" },
       });
 
-      const result = await service.enrichClientEmail("client-1");
-
-      expect(result).toBe("juan@test.com");
+      await expect(
+        service.enrichClientAndBusiness("client-1", "biz-1")
+      ).resolves.toEqual({
+        clientName: "Juan",
+        clientEmail: "juan@test.com",
+        clientUserId: "user-1",
+        businessName: "Elite",
+        businessAddress: "Av 2",
+        businessPhone: "555",
+      });
+      expect(mockHttp.pedir).toHaveBeenCalledTimes(1);
+      expect(mockHttp.pedir.mock.calls[0][1]).toContain("clientId=client-1");
+      expect(mockHttp.pedir.mock.calls[0][1]).toContain("businessId=biz-1");
     });
 
-    it("debería retornar string vacío si el cliente no se encuentra", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
+    it("con una ficha que ya no existe, usa los de reserva", async () => {
+      mockHttp.pedir.mockResolvedValue({
         client: null,
         professional: null,
         business: null,
       });
 
-      const result = await service.enrichClientEmail("nonexistent");
+      const datos = await service.enrichClientAndBusiness("x", "biz-1");
 
-      expect(result).toBe("");
+      expect(datos.clientEmail).toBe("");
+      expect(datos.clientUserId).toBeNull();
+      expect(datos.clientName).toBe("Cliente");
+    });
+  });
+
+  describe("enrichUserContact", () => {
+    it("pide el contacto a auth con el 404 como nulo", async () => {
+      mockHttp.pedir.mockResolvedValue({ email: "a@b.co", name: "Ana" });
+
+      await expect(service.enrichUserContact("user-1")).resolves.toEqual({
+        email: "a@b.co",
+        name: "Ana",
+      });
+      expect(mockHttp.pedir).toHaveBeenCalledWith(
+        "auth",
+        "/internal/users/user-1/contacto",
+        { noEncontradoComoNulo: true }
+      );
     });
   });
 
   describe("enrichBusinessData", () => {
     it("debería retornar los datos del negocio", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
+      mockHttp.pedir.mockResolvedValue({
         client: null,
         professional: null,
         business: { name: "Elite", address: "Av 2", phone: "555" },

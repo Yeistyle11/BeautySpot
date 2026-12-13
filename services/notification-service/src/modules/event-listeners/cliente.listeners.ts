@@ -1,14 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
-import { ProcessedEventsStore } from "@beautyspot/nest-common";
+import { ProcessedEventsStore, suscripcion } from "@beautyspot/nest-common";
 import { NotificationType } from "@beautyspot/shared-types";
 import {
   ReviewCreatedEvent,
   ClientBirthdayEvent,
   EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import { EmailService } from "../emails/email.service";
 import { DataEnricherService } from "../data-enricher/data-enricher.service";
@@ -33,12 +30,9 @@ export class ClienteListeners {
    * Avisa al negocio de que le han dejado una resena, solo dentro de la
    * aplicacion.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.MARKETPLACE_REVIEW_CREATED,
-    queue: nombreDeCola("notification", EventNames.MARKETPLACE_REVIEW_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.MARKETPLACE_REVIEW_CREATED)
+  )
   async handleReviewCreated(event: ReviewCreatedEvent) {
     const { reviewId, businessId, rating, comment } = event.payload;
 
@@ -48,7 +42,7 @@ export class ClienteListeners {
       await this.processedEvents.once(
         event,
         "notification:reseña",
-        async () => {
+        async (manager) => {
           await this.avisos.avisarAlNegocio(
             businessId,
             NotificationType.REVIEW_RECEIVED,
@@ -56,7 +50,8 @@ export class ClienteListeners {
             `Tu negocio recibió una reseña de ${rating} ${
               rating === 1 ? "estrella" : "estrellas"
             }.`,
-            { reviewId, rating, comment }
+            { reviewId, rating, comment },
+            manager
           );
         }
       );
@@ -69,12 +64,7 @@ export class ClienteListeners {
    * Felicita al cliente el dia de su cumpleanos, por correo y dentro de la
    * aplicacion. El correo sale aunque no tenga cuenta.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_CLIENT_BIRTHDAY,
-    queue: nombreDeCola("notification", EventNames.CORE_CLIENT_BIRTHDAY),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("notification", EventNames.CORE_CLIENT_BIRTHDAY))
   async handleClientBirthday(event: ClientBirthdayEvent) {
     const { clientId, businessId, name, email, year } = event.payload;
 
@@ -84,12 +74,25 @@ export class ClienteListeners {
       await this.processedEvents.once(
         event,
         "notification:cumpleaños",
-        async () => {
-          const [businessData, clientUserId] = await Promise.all([
-            this.dataEnricher.enrichBusinessData(businessId),
-            this.dataEnricher.enrichClientUserId(clientId),
-          ]);
+        async (manager) => {
+          const { clientUserId, ...businessData } =
+            await this.dataEnricher.enrichClientAndBusiness(
+              clientId,
+              businessId
+            );
 
+          await this.avisos.avisarEnLaApp(
+            clientUserId,
+            businessId,
+            NotificationType.BIRTHDAY,
+            "¡Feliz cumpleaños!",
+            `En ${businessData.businessName} te deseamos un feliz día.`,
+            { clientId, year },
+            manager
+          );
+
+          // El correo va al final: si algo falla antes, el reintento no lo
+          // manda dos veces.
           if (email) {
             const { jobId, subject } =
               await this.emailService.queueBirthdayGreeting(email, {
@@ -106,15 +109,6 @@ export class ClienteListeners {
               subject
             );
           }
-
-          await this.avisos.avisarEnLaApp(
-            clientUserId,
-            businessId,
-            NotificationType.BIRTHDAY,
-            "¡Feliz cumpleaños!",
-            `En ${businessData.businessName} te deseamos un feliz día.`,
-            { clientId, year }
-          );
         }
       );
     } catch (error) {

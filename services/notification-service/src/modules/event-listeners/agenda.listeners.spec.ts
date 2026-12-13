@@ -1,10 +1,11 @@
-import { EmailService } from "../emails/email.service";
+import { CorreoSinDestinatario, EmailService } from "../emails/email.service";
 import { DataEnricherService } from "../data-enricher/data-enricher.service";
 import { InternalHttpClient } from "@beautyspot/nest-common";
 import { AgendaListeners } from "./agenda.listeners";
 import {
   crearEntornoDeListeners,
   DATOS_ENRIQUECIDOS,
+  MANAGER_DE_LA_MARCA,
 } from "./listeners.fixtures";
 
 describe("AgendaListeners", () => {
@@ -93,7 +94,8 @@ describe("AgendaListeners", () => {
           userId: "user-cliente",
           businessId: "business-123",
           type: "APPOINTMENT_CONFIRMED",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 
@@ -206,18 +208,37 @@ describe("AgendaListeners", () => {
       ).rejects.toThrow();
     });
 
-    // El correo depende de la cola y del proveedor de envío; la notificación
-    // dentro de la aplicación, no.
-    it("deja la notificación aunque falle el encolado del correo", async () => {
+    // La notificación se escribe en la transacción de la marca de procesado:
+    // si el correo no se encola, el evento falla, se deshace todo y el
+    // reintento la vuelve a escribir una sola vez.
+    it("si el correo no se encola, falla para reintentarse entero", async () => {
       mockEmailService.queueAppointmentConfirmation.mockRejectedValue(
         new Error("Redis caído")
       );
 
-      await listeners.handleAppointmentConfirmed(mockAppointmentConfirmedEvent);
+      await expect(
+        listeners.handleAppointmentConfirmed(mockAppointmentConfirmedEvent)
+      ).rejects.toThrow("Redis caído");
 
       expect(mockNotifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({ type: "APPOINTMENT_CONFIRMED" })
+        expect.objectContaining({ type: "APPOINTMENT_CONFIRMED" }),
+        MANAGER_DE_LA_MARCA
       );
+    });
+
+    it("sin correo del cliente, avisa en la app y no lo intenta", async () => {
+      mockDataEnricher.enrichAppointmentParticipants.mockResolvedValueOnce({
+        ...DATOS_ENRIQUECIDOS,
+        clientEmail: "",
+      });
+      mockEmailService.queueAppointmentConfirmation.mockRejectedValueOnce(
+        new CorreoSinDestinatario("appointment-confirmed")
+      );
+
+      await expect(
+        listeners.handleAppointmentConfirmed(mockAppointmentConfirmedEvent)
+      ).resolves.toBeUndefined();
+      expect(mockNotifications.create).toHaveBeenCalled();
     });
   });
 
@@ -246,7 +267,8 @@ describe("AgendaListeners", () => {
         expect.objectContaining({
           userId: "user-cliente",
           type: "APPOINTMENT_CREATED",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 
@@ -259,12 +281,13 @@ describe("AgendaListeners", () => {
         expect.objectContaining({
           userId: "user-dueno",
           type: "APPOINTMENT_CREATED",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 
     it("no avisa a quien no gestiona la agenda", async () => {
-      mockHttp.pedirONulo.mockResolvedValue([
+      mockHttp.pedir.mockResolvedValue([
         { userId: "user-pro", role: "PROFESSIONAL" },
       ] as never);
 
@@ -299,16 +322,22 @@ describe("AgendaListeners", () => {
       ).not.toHaveBeenCalled();
     });
 
-    it("deja el aviso in-app aunque el correo falle", async () => {
+    it("si el correo no se encola, falla para reintentarse entero", async () => {
       mockEmailService.queueAppointmentCreated.mockRejectedValue(
-        new Error("SMTP caído")
+        new Error("Redis caído")
       );
 
-      await listeners.handleAppointmentCreated(mockAppointmentCreatedEvent);
+      await expect(
+        listeners.handleAppointmentCreated(mockAppointmentCreatedEvent)
+      ).rejects.toThrow("Redis caído");
+    });
 
-      expect(mockNotifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: "user-cliente" })
-      );
+    it("si auth no da el equipo, falla para reintentarse", async () => {
+      mockHttp.pedir.mockRejectedValueOnce(new Error("auth caído"));
+
+      await expect(
+        listeners.handleAppointmentCreated(mockAppointmentCreatedEvent)
+      ).rejects.toThrow("auth caído");
     });
   });
 
@@ -418,7 +447,8 @@ describe("AgendaListeners", () => {
           userId: "user-cliente",
           type: "APPOINTMENT_RESCHEDULED",
           message: expect.stringContaining("10 de ago de 2026"),
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
       expect(mockNotifications.create).not.toHaveBeenCalledWith(
         expect.objectContaining({
@@ -436,7 +466,8 @@ describe("AgendaListeners", () => {
         expect.objectContaining({
           userId: "user-dueno",
           type: "APPOINTMENT_RESCHEDULED",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
   });
@@ -581,7 +612,8 @@ describe("AgendaListeners", () => {
         expect.objectContaining({
           userId: "user-cliente",
           type: "APPOINTMENT_COMPLETED",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 

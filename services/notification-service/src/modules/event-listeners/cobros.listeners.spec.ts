@@ -2,7 +2,10 @@ import { METODO_MIXTO, PaymentMethod } from "@beautyspot/shared-types";
 import { EmailService } from "../emails/email.service";
 import { DataEnricherService } from "../data-enricher/data-enricher.service";
 import { CobrosListeners } from "./cobros.listeners";
-import { crearEntornoDeListeners } from "./listeners.fixtures";
+import {
+  crearEntornoDeListeners,
+  MANAGER_DE_LA_MARCA,
+} from "./listeners.fixtures";
 
 describe("CobrosListeners", () => {
   let listeners: CobrosListeners;
@@ -72,7 +75,10 @@ describe("CobrosListeners", () => {
 
     // Las facturas se ven desde la cuenta: al invitado no se le ofrece el enlace.
     it("solo enlaza a las facturas a quien tiene cuenta", async () => {
-      mockDataEnricher.enrichClientUserId.mockResolvedValue(null);
+      mockDataEnricher.enrichClientAndBusiness.mockResolvedValue({
+        ...(await mockDataEnricher.enrichClientAndBusiness("", "")),
+        clientUserId: null,
+      });
 
       await listeners.handleInvoiceGenerated(mockInvoiceGeneratedEvent);
 
@@ -85,10 +91,10 @@ describe("CobrosListeners", () => {
     it("debería enriquecer datos del cliente y negocio", async () => {
       await listeners.handleInvoiceGenerated(mockInvoiceGeneratedEvent);
 
-      expect(mockDataEnricher.enrichClientEmail).toHaveBeenCalledWith(
-        "client-123"
-      );
-      expect(mockDataEnricher.enrichBusinessData).toHaveBeenCalledWith(
+      // Cliente y negocio en una sola consulta a core.
+      expect(mockDataEnricher.enrichClientAndBusiness).toHaveBeenCalledTimes(1);
+      expect(mockDataEnricher.enrichClientAndBusiness).toHaveBeenCalledWith(
+        "client-123",
         "business-123"
       );
       expect(mockEmailService.queueInvoice).toHaveBeenCalledWith(
@@ -101,8 +107,10 @@ describe("CobrosListeners", () => {
       );
     });
 
-    it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
-      mockDataEnricher.enrichClientEmail.mockRejectedValue(new Error("Error"));
+    it("si core no responde, propaga el error para reintentarse", async () => {
+      mockDataEnricher.enrichClientAndBusiness.mockRejectedValue(
+        new Error("core caído")
+      );
 
       await expect(
         listeners.handleInvoiceGenerated(mockInvoiceGeneratedEvent)
@@ -220,12 +228,15 @@ describe("CobrosListeners", () => {
         expect.objectContaining({
           userId: "user-cliente",
           type: "PAYMENT_REGISTERED",
-        })
+        }),
+        MANAGER_DE_LA_MARCA
       );
     });
 
-    it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
-      mockDataEnricher.enrichClientEmail.mockRejectedValue(new Error("Error"));
+    it("si core no responde, propaga el error para reintentarse", async () => {
+      mockDataEnricher.enrichClientAndBusiness.mockRejectedValue(
+        new Error("core caído")
+      );
 
       await expect(
         listeners.handlePaymentRegistered(mockPaymentRegisteredEvent)

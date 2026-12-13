@@ -440,9 +440,21 @@ export const DEAD_LETTER_EXCHANGE = "beautyspot.dlx";
 
 /**
  * Cola terminal donde se acumulan los eventos fallidos. No se reencolan desde
- * aquí: se revisan y se reprocesan a mano.
+ * aquí: se revisan y se reprocesan con `tools/dlq`.
  */
 export const DEAD_LETTER_QUEUE = "beautyspot.dlx.dead";
+
+/**
+ * Exchange por el que un consumidor aparca un evento que falló para volver a
+ * intentarlo más tarde. La routing key es el nombre de su cola.
+ */
+export const REINTENTOS_EXCHANGE = "beautyspot.reintentos";
+
+/**
+ * Cola donde esperan los eventos aparcados. Al caducar vuelven, por el exchange
+ * por defecto, a la cola del consumidor que los aparcó.
+ */
+export const COLA_DE_ESPERA = "beautyspot.reintentos.espera";
 
 /**
  * Nombre de la cola de un consumidor: una por servicio y evento, de modo que

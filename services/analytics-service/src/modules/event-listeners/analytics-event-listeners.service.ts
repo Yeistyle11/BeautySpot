@@ -14,11 +14,8 @@ import {
   ReviewCreatedEvent,
   EventNames,
   IBaseEvent,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
-import { ProcessedEventsStore } from "@beautyspot/nest-common";
+import { ProcessedEventsStore, suscripcion } from "@beautyspot/nest-common";
 import { MetricsService } from "../metrics/metrics.service";
 import { NegocioMetricsService } from "../metrics/negocio-metrics.service";
 import { ZonaDelNegocioService } from "@beautyspot/nest-common";
@@ -61,12 +58,9 @@ export class AnalyticsEventListeners {
    * Cuenta la cita en su fecha, para el negocio y para el profesional; los
    * ingresos los anota el pago.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_CREATED,
-    queue: nombreDeCola("analytics", EventNames.BOOKING_APPOINTMENT_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.BOOKING_APPOINTMENT_CREATED)
+  )
   async handleAppointmentCreated(
     event: AppointmentCreatedEvent
   ): Promise<void> {
@@ -94,12 +88,9 @@ export class AnalyticsEventListeners {
    * La confirmacion no mueve ninguna metrica; se escucha para dejar constancia
    * del cambio de estado en el log.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_CONFIRMED,
-    queue: nombreDeCola("analytics", EventNames.BOOKING_APPOINTMENT_CONFIRMED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.BOOKING_APPOINTMENT_CONFIRMED)
+  )
   async handleAppointmentConfirmed(
     event: AppointmentConfirmedEvent
   ): Promise<void> {
@@ -110,12 +101,9 @@ export class AnalyticsEventListeners {
    * Cuenta la cita completada en su fecha y anota el ingreso al profesional,
    * que es lo que ordena el ranking.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_COMPLETED,
-    queue: nombreDeCola("analytics", EventNames.BOOKING_APPOINTMENT_COMPLETED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.BOOKING_APPOINTMENT_COMPLETED)
+  )
   async handleAppointmentCompleted(
     event: AppointmentCompletedEvent
   ): Promise<void> {
@@ -178,12 +166,9 @@ export class AnalyticsEventListeners {
   }
 
   /** Cuenta la cita cancelada en el día y en las métricas del profesional. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_CANCELLED,
-    queue: nombreDeCola("analytics", EventNames.BOOKING_APPOINTMENT_CANCELLED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.BOOKING_APPOINTMENT_CANCELLED)
+  )
   async handleAppointmentCancelled(
     event: AppointmentCancelledEvent
   ): Promise<void> {
@@ -201,12 +186,9 @@ export class AnalyticsEventListeners {
   }
 
   /** Cuenta el no-show en el día y en las métricas del profesional. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_NO_SHOWED,
-    queue: nombreDeCola("analytics", EventNames.BOOKING_APPOINTMENT_NO_SHOWED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.BOOKING_APPOINTMENT_NO_SHOWED)
+  )
   async handleAppointmentNoShowed(
     event: AppointmentNoShowedEvent
   ): Promise<void> {
@@ -224,12 +206,7 @@ export class AnalyticsEventListeners {
   }
 
   /** Cuenta el alta de cliente como cliente nuevo del día. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_CLIENT_CREATED,
-    queue: nombreDeCola("analytics", EventNames.CORE_CLIENT_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("analytics", EventNames.CORE_CLIENT_CREATED))
   async handleClientCreated(event: ClientCreatedEvent): Promise<void> {
     // Nuevos y recurrentes se cuentan por visita atendida, no por alta de
     // ficha: aqui solo queda la traza.
@@ -237,12 +214,9 @@ export class AnalyticsEventListeners {
   }
 
   /** Suma el importe del pago a los ingresos del día, y cuenta la venta. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.PAYMENT_PAYMENT_REGISTERED,
-    queue: nombreDeCola("analytics", EventNames.PAYMENT_PAYMENT_REGISTERED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.PAYMENT_PAYMENT_REGISTERED)
+  )
   async handlePaymentRegistered(event: PaymentRegisteredEvent): Promise<void> {
     this.logger.log(`Pago registrado: ${event.payload.paymentId}`);
     // La propina no entra: no es ingreso del negocio, sino dinero que pasa por
@@ -260,12 +234,9 @@ export class AnalyticsEventListeners {
   }
 
   /** Ajusta los ingresos del día del cobro cuando este se corrige. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.PAYMENT_PAYMENT_CORRECTED,
-    queue: nombreDeCola("analytics", EventNames.PAYMENT_PAYMENT_CORRECTED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.PAYMENT_PAYMENT_CORRECTED)
+  )
   async handlePaymentCorrected(event: PaymentCorrectedEvent): Promise<void> {
     this.logger.log(`Pago corregido: ${event.payload.paymentId}`);
     const { businessId, date, difference } = event.payload;
@@ -282,12 +253,9 @@ export class AnalyticsEventListeners {
   }
 
   /** Fija la valoracion del profesional en la metrica del dia. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.MARKETPLACE_REVIEW_CREATED,
-    queue: nombreDeCola("analytics", EventNames.MARKETPLACE_REVIEW_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.MARKETPLACE_REVIEW_CREATED)
+  )
   async handleReviewCreated(event: ReviewCreatedEvent): Promise<void> {
     this.logger.log(`Reseña creada: ${event.payload.reviewId}`);
     const { businessId, professionalId, rating } = event.payload;
@@ -305,7 +273,8 @@ export class AnalyticsEventListeners {
 
   /**
    * Aplica el evento una sola vez; si falla, registra el motivo y lo relanza
-   * para que acabe en la cola de fallidos.
+   * para que se reintente y, agotados los reintentos, acabe en la cola de
+   * fallidos.
    */
   private async aplicar(
     event: IBaseEvent<unknown>,
@@ -338,12 +307,7 @@ export class AnalyticsEventListeners {
    * una fila por cliente y negocio: las dos se suman en la del superviviente y
    * las fechas se estiran a la primera y la última de ambas.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_CLIENT_MERGED,
-    queue: nombreDeCola("analytics", EventNames.CORE_CLIENT_MERGED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("analytics", EventNames.CORE_CLIENT_MERGED))
   async handleClientMerged(event: ClientMergedEvent): Promise<void> {
     const { businessId, supervivienteId, absorbidoId } = event.payload;
 

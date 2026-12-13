@@ -1,15 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
-import { ProcessedEventsStore } from "@beautyspot/nest-common";
+import { ProcessedEventsStore, suscripcion } from "@beautyspot/nest-common";
 import {
   AppointmentCompletedEvent,
   AppointmentNoShowedEvent,
   PointsRedeemedEvent,
   UserProfileUpdatedEvent,
   EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import { ClientsService } from "../clients/clients.service";
 
@@ -24,12 +21,7 @@ export class CoreEventListeners {
   ) {}
 
   /** Copia a todas las fichas de la cuenta los datos de su perfil. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_USER_PROFILE_UPDATED,
-    queue: nombreDeCola("core", EventNames.AUTH_USER_PROFILE_UPDATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("core", EventNames.AUTH_USER_PROFILE_UPDATED))
   async handleUserProfileUpdated(
     event: UserProfileUpdatedEvent
   ): Promise<void> {
@@ -46,12 +38,9 @@ export class CoreEventListeners {
    * Acredita al cliente los puntos que la cita atendida genero, dentro de
    * `once` y compartiendo transaccion con la marca de procesado.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_COMPLETED,
-    queue: nombreDeCola("core", EventNames.BOOKING_APPOINTMENT_COMPLETED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("core", EventNames.BOOKING_APPOINTMENT_COMPLETED)
+  )
   async handleAppointmentCompleted(
     event: AppointmentCompletedEvent
   ): Promise<void> {
@@ -87,12 +76,7 @@ export class CoreEventListeners {
    * `/internal/clients/:id/puntos/reservar` antes de registrarse: el descuento
    * decide el importe, y hacerlo aquí dejaría gastarlo dos veces.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.PAYMENT_POINTS_REDEEMED,
-    queue: nombreDeCola("core", EventNames.PAYMENT_POINTS_REDEEMED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("core", EventNames.PAYMENT_POINTS_REDEEMED))
   async handlePointsRedeemed(event: PointsRedeemedEvent): Promise<void> {
     const { paymentId, clientId, points } = event.payload;
 
@@ -102,12 +86,9 @@ export class CoreEventListeners {
   }
 
   /** Suma una falta al cliente que no se presentó. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_NO_SHOWED,
-    queue: nombreDeCola("core", EventNames.BOOKING_APPOINTMENT_NO_SHOWED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("core", EventNames.BOOKING_APPOINTMENT_NO_SHOWED)
+  )
   async handleAppointmentNoShowed(
     event: AppointmentNoShowedEvent
   ): Promise<void> {

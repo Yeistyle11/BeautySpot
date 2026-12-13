@@ -2,15 +2,10 @@ import { Injectable, Logger } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
-import {
-  ClientMergedEvent,
-  EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
-} from "@beautyspot/event-types";
+import { ClientMergedEvent, EventNames } from "@beautyspot/event-types";
 import { PaymentEntity } from "../payments/payment.entity";
 import { InvoiceEntity } from "../invoices/invoice.entity";
+import { suscripcion } from "@beautyspot/nest-common";
 
 /** Escucha los eventos de otros servicios que mueven cobros y facturas. */
 @Injectable()
@@ -29,12 +24,7 @@ export class PaymentEventListeners {
    * pasan a la ficha buena, para que el dinero que esa persona dejó no cuelgue
    * de una ficha que ya no se lista.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_CLIENT_MERGED,
-    queue: nombreDeCola("payment", EventNames.CORE_CLIENT_MERGED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("payment", EventNames.CORE_CLIENT_MERGED))
   async handleClientMerged(event: ClientMergedEvent): Promise<void> {
     const { businessId, supervivienteId, absorbidoId } = event.payload;
 

@@ -1,15 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
-import { ProcessedEventsStore } from "@beautyspot/nest-common";
+import { ProcessedEventsStore, suscripcion } from "@beautyspot/nest-common";
 import { NotificationType, PaymentMethod } from "@beautyspot/shared-types";
 import {
   InvoiceGeneratedEvent,
   PaymentRegisteredEvent,
   PaymentRegisteredPayload,
   EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import { EmailService } from "../emails/email.service";
 import { DataEnricherService } from "../data-enricher/data-enricher.service";
@@ -54,12 +51,9 @@ export class CobrosListeners {
   ) {}
 
   /** Al generarse una factura, encola su envío por correo al cliente. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.PAYMENT_INVOICE_GENERATED,
-    queue: nombreDeCola("notification", EventNames.PAYMENT_INVOICE_GENERATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.PAYMENT_INVOICE_GENERATED)
+  )
   async handleInvoiceGenerated(event: InvoiceGeneratedEvent) {
     const {
       invoiceId,
@@ -79,13 +73,11 @@ export class CobrosListeners {
         event,
         "notification:factura",
         async () => {
-          const [clientEmail, clientName, businessData, clientUserId] =
-            await Promise.all([
-              this.dataEnricher.enrichClientEmail(clientId),
-              this.dataEnricher.enrichClientName(clientId),
-              this.dataEnricher.enrichBusinessData(businessId),
-              this.dataEnricher.enrichClientUserId(clientId),
-            ]);
+          const { clientEmail, clientName, clientUserId, ...businessData } =
+            await this.dataEnricher.enrichClientAndBusiness(
+              clientId,
+              businessId
+            );
 
           const { jobId, subject } = await this.emailService.queueInvoice(
             clientEmail,
@@ -128,78 +120,79 @@ export class CobrosListeners {
   }
 
   /** Ante un pago en efectivo o transferencia, encola el recibo por correo. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.PAYMENT_PAYMENT_REGISTERED,
-    queue: nombreDeCola("notification", EventNames.PAYMENT_PAYMENT_REGISTERED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.PAYMENT_PAYMENT_REGISTERED)
+  )
   async handlePaymentRegistered(event: PaymentRegisteredEvent) {
     this.logger.log(`Pago registrado: ${event.payload.paymentId}`);
 
     try {
-      await this.processedEvents.once(event, "notification:pago", async () => {
-        const { clientId, businessId, paymentId, amount, services, date } =
-          event.payload;
-        const [clientEmail, businessData, clientUserId] = await Promise.all([
-          this.dataEnricher.enrichClientEmail(clientId),
-          this.dataEnricher.enrichBusinessData(businessId),
-          this.dataEnricher.enrichClientUserId(clientId),
-        ]);
+      await this.processedEvents.once(
+        event,
+        "notification:pago",
+        async (manager) => {
+          const { clientId, businessId, paymentId, amount, services, date } =
+            event.payload;
+          const { clientEmail, clientName, clientUserId, ...businessData } =
+            await this.dataEnricher.enrichClientAndBusiness(
+              clientId,
+              businessId
+            );
 
-        await this.avisos.avisarEnLaApp(
-          clientUserId,
-          businessId,
-          NotificationType.PAYMENT_REGISTERED,
-          "Pago registrado",
-          `${businessData.businessName} registró tu pago de ${amount}.`,
-          { paymentId, amount }
-        );
-
-        // El recibo por correo solo tiene sentido en los métodos sin
-        // comprobante propio; con datáfono lo da el propio terminal.
-        if (llevaRecibo(event.payload)) {
-          const clientName = await this.dataEnricher.enrichClientName(clientId);
-          await this.avisos.intentarCorreo(
-            "recibo",
-            async () => {
-              const { jobId, subject } = await this.emailService.queueInvoice(
-                clientEmail,
-                {
-                  clientName,
-                  esRecibo: true,
-                  invoiceNumber: `REC-${paymentId.slice(0, 8).toUpperCase()}`,
-                  amount,
-                  // El dia del cobro que trae el evento, ya en el huso del
-                  // negocio; el del servidor solo si el evento no lo dice.
-                  invoiceDate: date ?? new Date().toISOString().split("T")[0],
-                  businessName: businessData.businessName,
-                  businessAddress: businessData.businessAddress,
-                  businessPhone: businessData.businessPhone,
-                  conCuenta: !!clientUserId,
-                  // Un cobro suelto no tiene cita detrás, y entonces lo
-                  // único cierto que se puede imprimir es el importe.
-                  services: services?.length
-                    ? services.map((s) => ({ name: s.name, price: s.price }))
-                    : [{ name: "Servicio", price: amount }],
-                }
-              );
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
-                clientEmail,
-                "invoice-generated",
-                subject
-              );
-            },
-            {
-              userId: clientUserId,
-              businessId,
-              type: NotificationType.PAYMENT_REGISTERED,
-            }
+          await this.avisos.avisarEnLaApp(
+            clientUserId,
+            businessId,
+            NotificationType.PAYMENT_REGISTERED,
+            "Pago registrado",
+            `${businessData.businessName} registró tu pago de ${amount}.`,
+            { paymentId, amount },
+            manager
           );
+
+          // El recibo por correo solo tiene sentido en los métodos sin
+          // comprobante propio; con datáfono lo da el propio terminal.
+          if (llevaRecibo(event.payload)) {
+            await this.avisos.intentarCorreo(
+              "recibo",
+              async () => {
+                const { jobId, subject } = await this.emailService.queueInvoice(
+                  clientEmail,
+                  {
+                    clientName,
+                    esRecibo: true,
+                    invoiceNumber: `REC-${paymentId.slice(0, 8).toUpperCase()}`,
+                    amount,
+                    // El dia del cobro que trae el evento, ya en el huso del
+                    // negocio; el del servidor solo si el evento no lo dice.
+                    invoiceDate: date ?? new Date().toISOString().split("T")[0],
+                    businessName: businessData.businessName,
+                    businessAddress: businessData.businessAddress,
+                    businessPhone: businessData.businessPhone,
+                    conCuenta: !!clientUserId,
+                    // Un cobro suelto no tiene cita detrás, y entonces lo
+                    // único cierto que se puede imprimir es el importe.
+                    services: services?.length
+                      ? services.map((s) => ({ name: s.name, price: s.price }))
+                      : [{ name: "Servicio", price: amount }],
+                  }
+                );
+
+                await this.avisos.emitEmailQueuedEvent(
+                  jobId,
+                  clientEmail,
+                  "invoice-generated",
+                  subject
+                );
+              },
+              {
+                userId: clientUserId,
+                businessId,
+                type: NotificationType.PAYMENT_REGISTERED,
+              }
+            );
+          }
         }
-      });
+      );
     } catch (error) {
       this.avisos.logError("pago", error);
     }
