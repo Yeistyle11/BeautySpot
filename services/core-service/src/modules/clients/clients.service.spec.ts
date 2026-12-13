@@ -912,6 +912,15 @@ describe("ClientsService", () => {
       expect(pudo).toBe(false);
     });
 
+    // Sus puntos ya están en la superviviente: canjearlos aquí los gastaría dos veces.
+    it("no canjea en una ficha fusionada", async () => {
+      const qb = updateQueQueda(0);
+
+      await service.redeemLoyaltyPoints("client-456", "business-123", 10);
+
+      expect(qb.andWhere).toHaveBeenCalledWith("merged_into_id IS NULL");
+    });
+
     it("acota el UPDATE al negocio, no solo al cliente", async () => {
       const qb = updateQueQueda(1);
 
@@ -1107,6 +1116,13 @@ describe("ClientsService", () => {
           return Promise.resolve(ficha({ id: ABSORBIDO, ...absorbido }));
         return Promise.resolve(null);
       });
+      // La relectura bloqueada dentro de la transacción.
+      mockRepo.find.mockImplementation(() =>
+        Promise.resolve([
+          ficha({ id: SUPERVIVIENTE, ...superviviente }),
+          ficha({ id: ABSORBIDO, ...absorbido }),
+        ])
+      );
       mockRepo.save.mockImplementation((c: any) => Promise.resolve(c));
       mockRepo.update.mockResolvedValue({ affected: 1 } as never);
     };
@@ -1169,6 +1185,61 @@ describe("ClientsService", () => {
         piel: "Mixta",
         formula: "6.0 + 20 vol",
       });
+    });
+
+    // A solo con teléfono y B solo con correo: la superviviente se queda los
+    // dos, y el índice único por negocio no admite el mismo contacto en dos
+    // fichas ni un instante.
+    it("vacía el contacto de la absorbida antes de guardar la superviviente", async () => {
+      conFichas(
+        { email: null, phone: "+573001112233" },
+        { email: "ana@correo.co", phone: null }
+      );
+      const orden: string[] = [];
+      mockRepo.update.mockImplementation(async () => {
+        orden.push("absorbida");
+        return { affected: 1 } as never;
+      });
+      mockRepo.save.mockImplementation(async (c: any) => {
+        orden.push("superviviente");
+        return c;
+      });
+
+      await service.fusionar("business-123", SUPERVIVIENTE, ABSORBIDO);
+
+      expect(orden).toEqual(["absorbida", "superviviente"]);
+      expect(mockRepo.update).toHaveBeenCalledWith(
+        { id: ABSORBIDO, businessId: "business-123" },
+        expect.objectContaining({ email: null, phone: null, loyaltyPoints: 0 })
+      );
+      expect(guardada()).toMatchObject({
+        email: "ana@correo.co",
+        phone: "+573001112233",
+      });
+    });
+
+    it("bloquea las dos fichas antes de combinarlas", async () => {
+      conFichas({}, {});
+
+      await service.fusionar("business-123", SUPERVIVIENTE, ABSORBIDO);
+
+      expect(mockRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({ lock: { mode: "pessimistic_write" } })
+      );
+    });
+
+    // Entre la primera lectura y el bloqueo otra petición pudo fusionarla.
+    it("revalida con las fichas bloqueadas", async () => {
+      conFichas({}, {});
+      mockRepo.find.mockResolvedValue([
+        ficha({ id: SUPERVIVIENTE }),
+        ficha({ id: ABSORBIDO, mergedIntoId: "otra" }),
+      ]);
+
+      await expect(
+        service.fusionar("business-123", SUPERVIVIENTE, ABSORBIDO)
+      ).rejects.toThrow("Esa ficha ya se fusionó con otra");
+      expect(mockRepo.save).not.toHaveBeenCalled();
     });
 
     it("marca la absorbida y la retira de la cartera", async () => {
