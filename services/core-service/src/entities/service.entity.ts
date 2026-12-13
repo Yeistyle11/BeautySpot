@@ -5,6 +5,9 @@ import { ServiceCategoryEntity } from "./service-category.entity";
 
 /** Servicio ofertado por un negocio: precio, duración y categoría. */
 @Entity("services")
+@Index("idx_services_categoria", ["categoryId"], {
+  where: `"category_id" IS NOT NULL`,
+})
 @Index(["businessId", "category"])
 @Index(["businessId", "active"])
 // La ventana de procesado es una pareja y cabe dentro de la duración.

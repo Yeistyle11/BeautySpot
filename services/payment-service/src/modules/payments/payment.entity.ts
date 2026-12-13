@@ -14,6 +14,7 @@ import { PaymentSplitEntity } from "./payment-split.entity";
 
 /** Pago manual de un cliente (opcionalmente ligado a una cita), con sus datos de devolución. */
 @Entity("payments")
+@Index("idx_payments_cliente", ["clientId"])
 @Index(["businessId", "createdAt"])
 /**
  * Una cita no se cobra dos veces. El indice solo mira los cobros vivos, asi

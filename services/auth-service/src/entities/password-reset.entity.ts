@@ -1,10 +1,11 @@
 import { Exclude } from "class-transformer";
-import { Entity, Column, JoinColumn, ManyToOne } from "typeorm";
+import { Entity, Column, JoinColumn, ManyToOne, Index } from "typeorm";
 import { BaseEntity } from "@beautyspot/database";
 import { User } from "./user.entity";
 
 /** Token de recuperación de contraseña (solo su hash), con vencimiento y marca de uso. */
 @Entity("password_resets")
+@Index("idx_password_resets_usuario", ["userId"])
 export class PasswordReset extends BaseEntity {
   @Column({ type: "uuid", name: "user_id" })
   userId!: string;

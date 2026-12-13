@@ -9,6 +9,11 @@ import { AppointmentServiceEntity } from "./appointment-service.entity";
 
 /** Cita: reserva de un cliente con un profesional en una fecha/hora, su estado y los servicios incluidos. */
 @Entity("appointments")
+// Las citas sin cerrar: contadores de vencidas y de pestañas, sin recorrer el historial.
+@Index("idx_appointments_abiertas", ["businessId", "date", "startTime"], {
+  where: `"status" IN ('PENDING', 'CONFIRMED')`,
+})
+@Index("idx_appointments_negocio_estado", ["businessId", "status"])
 @Index(["businessId", "date"])
 @Index(["professionalId", "date"])
 @Index(["businessId", "professionalId", "date", "startTime"])

@@ -6,6 +6,12 @@ import { ProfessionalCategoryEntity } from "./category.entity";
 
 /** Profesional del negocio: perfil, especialidades, categoría y valoración media. */
 @Entity("professionals")
+@Index("idx_professionals_sede", ["branchId"], {
+  where: `"branch_id" IS NOT NULL`,
+})
+@Index("idx_professionals_categoria", ["categoryId"], {
+  where: `"category_id" IS NOT NULL`,
+})
 @Index(["businessId", "active"])
 export class Professional extends TenantEntity {
   @Column({ type: "uuid", name: "branch_id", nullable: true })
