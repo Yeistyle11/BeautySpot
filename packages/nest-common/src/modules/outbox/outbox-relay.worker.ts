@@ -22,6 +22,8 @@ const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const SONDEOS_ENTRE_PURGAS = 300;
 /** Lotes como mucho en un sondeo, para no monopolizar el pool con un atasco. */
 const MAXIMO_LOTES_POR_SONDEO = 20;
+/** Lo más que se espera al sondeo en curso al parar: menos que los 30 s de Docker. */
+const ESPERA_MAXIMA_AL_PARAR_MS = 20_000;
 /** Espera tras el primer fallo; se dobla en cada intento hasta el tope. */
 const RETRASO_BASE_MS = 5000;
 const RETRASO_MAXIMO_MS = 5 * 60 * 1000;
@@ -58,6 +60,8 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
   private readonly enabled: boolean;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  private sondeoEnCurso: Promise<void> | null = null;
+  private deteniendo = false;
   private sondeosDesdePurga = 0;
 
   constructor(
@@ -110,10 +114,33 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * Deja terminar el sondeo en curso antes de que se cierren la base y el
+   * broker: cortarlo a medias deja eventos reclamados sin anotar, que se
+   * publicarían dos veces. No espera más que ESPERA_MAXIMA_AL_PARAR_MS, para
+   * caber en el margen que da Docker antes de matar el proceso.
+   */
   async onModuleDestroy(): Promise<void> {
+    this.deteniendo = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (!this.sondeoEnCurso) return;
+
+    let plazo: ReturnType<typeof setTimeout> | undefined;
+    const agotado = new Promise<"agotado">((resolver) => {
+      plazo = setTimeout(() => resolver("agotado"), ESPERA_MAXIMA_AL_PARAR_MS);
+    });
+    const fin = await Promise.race([
+      this.sondeoEnCurso.then(() => "terminado" as const),
+      agotado,
+    ]);
+    clearTimeout(plazo);
+    if (fin === "agotado") {
+      this.logger.warn(
+        "El sondeo del outbox no terminó a tiempo; lo que quede reclamado se reintenta al volver"
+      );
     }
   }
 
@@ -123,24 +150,30 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
    * varios ciclos en vez de retener las conexiones en uno solo.
    */
   async poll(): Promise<void> {
-    if (this.running) return;
+    if (this.running || this.deteniendo) return;
     this.running = true;
-    try {
-      await this.purgarSiToca();
-
-      for (let lote = 0; lote < MAXIMO_LOTES_POR_SONDEO; lote++) {
-        const claimed = await this.claimBatch();
-        if (claimed.length === 0) return;
-        await this.publicarEnParalelo(claimed);
-        if (claimed.length < this.batchSize) return;
-      }
-
-      this.logger.warn(
-        `El sondeo agotó sus ${MAXIMO_LOTES_POR_SONDEO} lotes; el resto se publica en el siguiente ciclo`
-      );
-    } finally {
+    this.sondeoEnCurso = this.sondear().finally(() => {
       this.running = false;
+      this.sondeoEnCurso = null;
+    });
+    return this.sondeoEnCurso;
+  }
+
+  private async sondear(): Promise<void> {
+    await this.purgarSiToca();
+
+    for (let lote = 0; lote < MAXIMO_LOTES_POR_SONDEO; lote++) {
+      // Al parar se termina el lote que se tiene, pero no se reclama otro.
+      if (this.deteniendo) return;
+      const claimed = await this.claimBatch();
+      if (claimed.length === 0) return;
+      await this.publicarEnParalelo(claimed);
+      if (claimed.length < this.batchSize) return;
     }
+
+    this.logger.warn(
+      `El sondeo agotó sus ${MAXIMO_LOTES_POR_SONDEO} lotes; el resto se publica en el siguiente ciclo`
+    );
   }
 
   /**

@@ -447,5 +447,58 @@ describe("OutboxRelayWorker", () => {
       worker.onModuleInit();
       await expect(worker.onModuleDestroy()).resolves.not.toThrow();
     });
+
+    describe("al parar", () => {
+      /** Un sondeo que no termina hasta que la prueba lo suelta. */
+      function sondeoRetenido() {
+        let soltar!: () => void;
+        const retenido = new Promise<never[]>((resolver) => {
+          soltar = () => resolver([]);
+        });
+        const reclamar = jest
+          .spyOn(worker as never, "claimBatch" as never)
+          .mockReturnValue(retenido as never);
+        jest
+          .spyOn(worker as never, "purgarSiToca" as never)
+          .mockResolvedValue(undefined as never);
+        return { soltar, reclamar };
+      }
+
+      it("espera a que termine el sondeo en curso", async () => {
+        const { soltar } = sondeoRetenido();
+        const sondeo = worker.poll();
+
+        let parado = false;
+        const parar = worker.onModuleDestroy().then(() => {
+          parado = true;
+        });
+        await Promise.resolve();
+        expect(parado).toBe(false);
+
+        soltar();
+        await sondeo;
+        await parar;
+        expect(parado).toBe(true);
+      });
+
+      it("no espera más que su plazo", async () => {
+        sondeoRetenido();
+        void worker.poll();
+
+        const parar = worker.onModuleDestroy();
+        await jest.advanceTimersByTimeAsync(20_000);
+
+        await expect(parar).resolves.toBeUndefined();
+      });
+
+      it("ya parado no empieza otro sondeo", async () => {
+        const { reclamar } = sondeoRetenido();
+        await worker.onModuleDestroy();
+
+        await worker.poll();
+
+        expect(reclamar).not.toHaveBeenCalled();
+      });
+    });
   });
 });
