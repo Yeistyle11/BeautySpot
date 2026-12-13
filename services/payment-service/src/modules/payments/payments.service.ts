@@ -37,7 +37,11 @@ import {
 } from "@beautyspot/shared-types";
 import { esViolacionDeUnicidad, OutboxService } from "@beautyspot/nest-common";
 import { paginarQueryBuilder, PaginateParams } from "@beautyspot/database";
-import { EventNames, ServicioDeLaCita } from "@beautyspot/event-types";
+import {
+  EventNames,
+  RefundProcessedPayload,
+  ServicioDeLaCita,
+} from "@beautyspot/event-types";
 import { VALOR_DEL_PUNTO } from "@beautyspot/shared-constants";
 
 /** Redondea a céntimos, que es la escala con la que se guarda el dinero. */
@@ -893,6 +897,7 @@ export class PaymentsService {
     options: { reason?: string; refundAmount?: number; refundedBy: string }
   ): Promise<PaymentEntity> {
     const finalReason = options.reason || "Reembolso solicitado";
+    const zona = await this.zonas.de(businessId);
 
     return this.dataSource.transaction(async (manager) => {
       // Con la fila bloqueada, dos devoluciones (o una devolución y una
@@ -918,14 +923,12 @@ export class PaymentsService {
         finalAmount,
         options.refundedBy
       );
-      await this.enqueueRefundEvent(
-        manager,
-        refunded,
-        refunded,
-        finalAmount,
-        finalReason,
-        businessId
-      );
+      await this.enqueueRefundEvent(manager, refunded, {
+        refundAmount: finalAmount,
+        reason: finalReason,
+        businessId,
+        date: fechaDeHoyEn(zona, payment.createdAt),
+      });
       return refunded;
     });
   }
@@ -1035,26 +1038,30 @@ export class PaymentsService {
   /** Encola el evento PAYMENT_REFUND_PROCESSED dentro de la transacción del reembolso. */
   private async enqueueRefundEvent(
     manager: EntityManager,
-    refundedPayment: PaymentEntity,
-    originalPayment: PaymentEntity,
-    refundAmount: number,
-    reason: string,
-    businessId: string
+    cobro: PaymentEntity,
+    devolucion: {
+      refundAmount: number;
+      reason: string;
+      businessId: string;
+      date: string;
+    }
   ): Promise<void> {
+    const payload: RefundProcessedPayload = {
+      paymentId: cobro.id,
+      businessId: devolucion.businessId,
+      clientId: cobro.clientId,
+      appointmentId: cobro.appointmentId,
+      originalAmount: Number(cobro.amount),
+      refundAmount: devolucion.refundAmount,
+      reason: devolucion.reason,
+      refundedAt: cobro.refundedAt,
+      date: devolucion.date,
+    };
     await this.outbox.enqueue(manager, {
       eventType: EventNames.PAYMENT_REFUND_PROCESSED,
       aggregateType: "payment",
-      aggregateId: refundedPayment.id,
-      payload: {
-        paymentId: refundedPayment.id,
-        businessId,
-        clientId: originalPayment.clientId,
-        appointmentId: originalPayment.appointmentId,
-        originalAmount: Number(originalPayment.amount),
-        refundAmount,
-        reason,
-        refundedAt: refundedPayment.refundedAt,
-      },
+      aggregateId: cobro.id,
+      payload: { ...payload },
     });
   }
 }

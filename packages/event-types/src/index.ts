@@ -341,6 +341,30 @@ export interface PaymentCorrectedPayload {
 
 export type PaymentCorrectedEvent = IBaseEvent<PaymentCorrectedPayload>;
 
+/**
+ * Devolución, total o parcial, de un cobro. Cada devolución es un evento con
+ * su importe; el cobro acumula lo devuelto.
+ */
+export interface RefundProcessedPayload {
+  paymentId: string;
+  businessId: string;
+  clientId: string;
+  appointmentId?: string | null;
+  /** Lo cobrado por los servicios, sin la propina. */
+  originalAmount: number;
+  /** Lo que devuelve esta devolución, no el acumulado. */
+  refundAmount: number;
+  reason: string;
+  refundedAt: Date | string | null;
+  /**
+   * Día del cobro devuelto, en el huso del negocio (`YYYY-MM-DD`): los
+   * ingresos se restan del día en que se sumaron, no del de la devolución.
+   */
+  date: string;
+}
+
+export type RefundProcessedEvent = IBaseEvent<RefundProcessedPayload>;
+
 /** Puntos que un cobro gastó de la ficha del cliente. */
 export interface PointsRedeemedPayload {
   paymentId: string;

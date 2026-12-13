@@ -7,8 +7,10 @@ import {
   AppointmentCompletedEvent,
   AppointmentCancelledEvent,
   AppointmentNoShowedEvent,
+  AppointmentRescheduledEvent,
   PaymentRegisteredEvent,
   PaymentCorrectedEvent,
+  RefundProcessedEvent,
   ClientCreatedEvent,
   ClientMergedEvent,
   ReviewCreatedEvent,
@@ -24,7 +26,8 @@ import { ClientMetricEntity } from "../../entities/client-metric.entity";
 
 /**
  * Acumula las metricas diarias y por profesional a partir de los eventos de
- * dominio, en la fecha de la cita salvo los ingresos, que van en la del cobro.
+ * dominio, en la fecha de la cita salvo los ingresos, que van en la del cobro
+ * (también los que se restan al devolverlo).
  */
 @Injectable()
 export class AnalyticsEventListeners {
@@ -205,6 +208,43 @@ export class AnalyticsEventListeners {
     );
   }
 
+  /**
+   * Mueve la cita de su día anterior al nuevo, para el negocio y para el
+   * profesional. Solo se reagendan citas pendientes o confirmadas, así que lo
+   * único que cuentan es el total de citas.
+   */
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.BOOKING_APPOINTMENT_RESCHEDULED)
+  )
+  async handleAppointmentRescheduled(
+    event: AppointmentRescheduledEvent
+  ): Promise<void> {
+    const { businessId, professionalId, date, previousDate } = event.payload;
+    this.logger.log(`Cita reagendada: ${event.payload.appointmentId}`);
+    if (date === previousDate) return;
+
+    await this.aplicar(event, "cita reagendada", async (manager) => {
+      for (const [dia, delta] of [
+        [previousDate, -1],
+        [date, 1],
+      ] as const) {
+        await this.metricsService.incrementDailyMetric(
+          businessId,
+          dia,
+          { totalAppointments: delta },
+          manager
+        );
+        await this.metricsService.incrementProfessionalMetric(
+          businessId,
+          professionalId,
+          dia,
+          { appointments: delta },
+          manager
+        );
+      }
+    });
+  }
+
   /** Cuenta el alta de cliente como cliente nuevo del día. */
   @RabbitSubscribe(suscripcion("analytics", EventNames.CORE_CLIENT_CREATED))
   async handleClientCreated(event: ClientCreatedEvent): Promise<void> {
@@ -247,6 +287,28 @@ export class AnalyticsEventListeners {
         businessId,
         date,
         { totalRevenue: difference },
+        manager
+      )
+    );
+  }
+
+  /**
+   * Resta lo devuelto de los ingresos del día del cobro, que es donde se
+   * sumó. La venta sigue contada: se hizo, y la devolución no la deshace.
+   */
+  @RabbitSubscribe(
+    suscripcion("analytics", EventNames.PAYMENT_REFUND_PROCESSED)
+  )
+  async handleRefundProcessed(event: RefundProcessedEvent): Promise<void> {
+    this.logger.log(`Devolución de pago: ${event.payload.paymentId}`);
+    const { businessId, refundAmount } = event.payload;
+    // Un evento publicado antes de llevar el día cae en el de la devolución.
+    const dia = await this.diaDelEvento(businessId, event, event.payload.date);
+    await this.aplicar(event, "devolución", (manager) =>
+      this.metricsService.incrementDailyMetric(
+        businessId,
+        dia,
+        { totalRevenue: -refundAmount },
         manager
       )
     );

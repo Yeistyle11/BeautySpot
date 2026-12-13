@@ -492,6 +492,110 @@ describe("AnalyticsEventListeners", () => {
     });
   });
 
+  describe("handleRefundProcessed", () => {
+    const devolucion = (extra: Record<string, unknown> = {}) =>
+      ({
+        eventType: "payment.refund.processed",
+        timestamp: new Date("2026-12-10T15:00:00Z"),
+        eventId: "evt-dev",
+        correlationId: "pay-1",
+        payload: {
+          paymentId: "pay-1",
+          businessId: "biz-123",
+          clientId: "cli-1",
+          originalAmount: 100000,
+          refundAmount: 40000,
+          reason: "Servicio incompleto",
+          refundedAt: "2026-12-10T15:00:00Z",
+          date: "2026-12-01",
+          ...extra,
+        },
+      }) as any;
+
+    // Un reembolso del 100 % seguía sumando en los ingresos.
+    it("resta lo devuelto en el día del cobro, sin descontar la venta", async () => {
+      await service.handleRefundProcessed(devolucion());
+
+      expect(mockMetricsService.incrementDailyMetric).toHaveBeenCalledWith(
+        "biz-123",
+        "2026-12-01",
+        { totalRevenue: -40000 },
+        managerFalso
+      );
+    });
+
+    it("sin día en la carga, se fecha con el instante del evento", async () => {
+      await service.handleRefundProcessed(devolucion({ date: undefined }));
+
+      expect(mockMetricsService.incrementDailyMetric).toHaveBeenCalledWith(
+        "biz-123",
+        "2026-12-10",
+        { totalRevenue: -40000 },
+        managerFalso
+      );
+    });
+  });
+
+  describe("handleAppointmentRescheduled", () => {
+    const reagendada = (date: string, previousDate: string) =>
+      ({
+        eventType: "booking.appointment.rescheduled",
+        timestamp: new Date(),
+        eventId: "evt-re",
+        correlationId: "apt-1",
+        payload: {
+          appointmentId: "apt-1",
+          businessId: "biz-123",
+          professionalId: "prof-1",
+          clientId: "cli-1",
+          date,
+          startTime: "10:00",
+          previousDate,
+          previousStartTime: "15:00",
+        },
+      }) as any;
+
+    // Una cita movida de día inflaba el viejo y dejaba el nuevo sin ella.
+    it("mueve la cita del día viejo al nuevo, para el negocio y el profesional", async () => {
+      await service.handleAppointmentRescheduled(
+        reagendada("2026-12-20", "2026-12-18")
+      );
+
+      const diarias = mockMetricsService.incrementDailyMetric.mock.calls;
+      expect(diarias).toEqual([
+        ["biz-123", "2026-12-18", { totalAppointments: -1 }, managerFalso],
+        ["biz-123", "2026-12-20", { totalAppointments: 1 }, managerFalso],
+      ]);
+      expect(mockMetricsService.incrementProfessionalMetric.mock.calls).toEqual(
+        [
+          [
+            "biz-123",
+            "prof-1",
+            "2026-12-18",
+            { appointments: -1 },
+            managerFalso,
+          ],
+          [
+            "biz-123",
+            "prof-1",
+            "2026-12-20",
+            { appointments: 1 },
+            managerFalso,
+          ],
+        ]
+      );
+    });
+
+    it("cambiar solo la hora no mueve nada", async () => {
+      await service.handleAppointmentRescheduled(
+        reagendada("2026-12-18", "2026-12-18")
+      );
+
+      expect(mockMetricsService.incrementDailyMetric).not.toHaveBeenCalled();
+      expect(mockProcessedEvents.once).not.toHaveBeenCalled();
+    });
+  });
+
   describe("handleReviewCreated", () => {
     it("debería setear el rating del profesional (SET absoluto, no increment)", async () => {
       const event = {

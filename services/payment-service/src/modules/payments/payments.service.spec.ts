@@ -1151,6 +1151,31 @@ describe("PaymentsService", () => {
       expect(result.status).toBe(PaymentStatus.PARTIALLY_REFUNDED);
     });
 
+    // Analytics resta la devolución del día en que sumó el cobro.
+    it("publica la devolución con el día del cobro, no el de hoy", async () => {
+      // Tres días atrás, dentro de la ventana de devolución.
+      const cobradoEl = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const diaDelCobro = cobradoEl.toLocaleDateString("en-CA", {
+        timeZone: "America/Bogota",
+      });
+      mockRepo.findOne.mockResolvedValue({
+        ...cobroDevolvible(),
+        createdAt: cobradoEl,
+      });
+
+      await service.refundPayment("payment-123", "business-123", {
+        refundAmount: 50,
+        refundedBy: "user-777",
+      });
+
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        mockManager,
+        expect.objectContaining({
+          payload: expect.objectContaining({ date: diaDelCobro }),
+        })
+      );
+    });
+
     it("lee el cobro bloqueado dentro de la transacción", async () => {
       mockRepo.findOne.mockResolvedValue(cobroDevolvible());
 

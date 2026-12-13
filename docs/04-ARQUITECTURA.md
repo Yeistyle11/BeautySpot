@@ -399,7 +399,8 @@ de los que hoy circulan 30.
 | `core.business.updated`             | Core             | Marketplace, Booking                     |
 | `core.business-hours.updated`       | Core             | Booking                                  |
 | `core.business-config.updated`      | Core             | Booking                                  |
-| `core.professional.created`         | Core             | Booking                                  |
+| `core.professional.created`         | Core             | Booking, Marketplace                     |
+| `core.professional.updated`         | Core             | Marketplace                              |
 | `core.service.created`              | nadie            | —                                        |
 | `core.service.updated`              | nadie            | —                                        |
 | `core.client.created`               | Core             | Analytics                                |
@@ -410,13 +411,13 @@ de los que hoy circulan 30.
 | `booking.appointment.cancelled`     | Booking          | Notification, Analytics                  |
 | `booking.appointment.completed`     | Booking          | Notification, Analytics, Core            |
 | `booking.appointment.no-showed`     | Booking          | Analytics, Core                          |
-| `booking.appointment.rescheduled`   | Booking          | Notification                             |
+| `booking.appointment.rescheduled`   | Booking          | Notification, Analytics                  |
 | `booking.appointment.reminder-due`  | Booking (sondeo) | Notification                             |
 | `payment.payment.registered`        | Payment          | Notification, Analytics                  |
 | `payment.payment.corrected`         | Payment          | Analytics                                |
 | `payment.invoice.generated`         | Payment          | Notification                             |
 | `payment.points.redeemed`           | Payment          | Core                                     |
-| `payment.refund.processed`          | Payment          | —                                        |
+| `payment.refund.processed`          | Payment          | Analytics                                |
 | `payment.cash.session.closed`       | Payment          | —                                        |
 | `marketplace.review.created`        | Marketplace      | Notification, Analytics                  |
 | `marketplace.review.updated`        | nadie            | —                                        |
