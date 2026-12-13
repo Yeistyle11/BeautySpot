@@ -206,6 +206,20 @@ describe("InternalHttpClient", () => {
     });
   });
 
+  describe("servicio caído", () => {
+    it("conserva la causa del fallo de red", async () => {
+      const causa = new TypeError("fetch failed");
+      fetchMock.mockRejectedValue(causa);
+
+      const error = await clienteCon()
+        .pedir("core", "/internal/x")
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ServiceUnavailableException);
+      expect((error as Error).cause).toBe(causa);
+    });
+  });
+
   describe("rotación del secreto interno", () => {
     const rechazoDelSecreto = () =>
       respuesta(

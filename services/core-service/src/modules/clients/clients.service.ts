@@ -197,7 +197,11 @@ export class ClientsService extends TenantCrudService<Client> {
     });
   }
 
-  /** Fecha de nacimiento de la cuenta, o null si no la tiene o auth no responde. */
+  /**
+   * Fecha de nacimiento de la cuenta, o null si no la tiene o auth no responde.
+   * Una reserva no se rechaza por un cumpleaños: si auth falla, la ficha se
+   * guarda sin él y `completarNacimiento` lo pone en la siguiente reserva.
+   */
   private async nacimientoDeLaCuenta(userId: string): Promise<string | null> {
     const cuenta = await this.http.pedirONulo<{ birthDate?: string | null }>(
       "auth",

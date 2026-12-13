@@ -1,4 +1,8 @@
-import { InternalHttpClient, RedisCacheService } from "@beautyspot/nest-common";
+import {
+  InternalHttpClient,
+  RedisCacheService,
+  SinCachear,
+} from "@beautyspot/nest-common";
 import { HorarioDelNegocioService } from "./horario-del-negocio.service";
 
 const NEGOCIO = "11111111-1111-4111-8111-111111111111";
@@ -13,13 +17,13 @@ const semanal = (tramos: { openTime: string; closeTime: string }[]) => ({
 });
 
 describe("HorarioDelNegocioService", () => {
-  let http: { pedirONulo: jest.Mock };
+  let http: { pedir: jest.Mock };
   let cache: { remember: jest.Mock; invalidarEtiqueta: jest.Mock };
   let service: HorarioDelNegocioService;
 
   beforeEach(() => {
     http = {
-      pedirONulo: jest.fn().mockResolvedValue(
+      pedir: jest.fn().mockResolvedValue(
         semanal([
           { openTime: "09:00", closeTime: "13:00" },
           { openTime: "15:00", closeTime: "19:00" },
@@ -33,6 +37,7 @@ describe("HorarioDelNegocioService", () => {
       remember: jest.fn(async (clave: string, _ttl: number, cargar) => {
         if (guardado.has(clave)) return guardado.get(clave);
         const valor = await cargar();
+        if (valor instanceof SinCachear) return valor.valor;
         guardado.set(clave, valor);
         return valor;
       }),
@@ -59,26 +64,26 @@ describe("HorarioDelNegocioService", () => {
     await service.tramosDelDia(NEGOCIO, MIERCOLES);
     await service.tramosDelDia(NEGOCIO, MIERCOLES);
 
-    expect(http.pedirONulo).toHaveBeenCalledTimes(1);
+    expect(http.pedir).toHaveBeenCalledTimes(1);
   });
 
   it("pregunta una vez por cada fecha, que puede ser especial", async () => {
     await service.tramosDelDia(NEGOCIO, MIERCOLES);
     await service.tramosDelDia(NEGOCIO, JUEVES);
 
-    expect(http.pedirONulo).toHaveBeenCalledTimes(2);
+    expect(http.pedir).toHaveBeenCalledTimes(2);
   });
 
   // Vacío es "cerrado ese día", y quien lo consume no ofrece nada.
   it("devuelve lista vacía para un día sin tramos", async () => {
-    http.pedirONulo.mockResolvedValue(semanal([]));
+    http.pedir.mockResolvedValue(semanal([]));
 
     await expect(service.tramosDelDia(NEGOCIO, MIERCOLES)).resolves.toEqual([]);
   });
 
   // Un festivo declarado cierra aunque ese día de la semana se abra.
   it("cierra el día declarado como especial y cerrado", async () => {
-    http.pedirONulo.mockResolvedValue({
+    http.pedir.mockResolvedValue({
       tramos: [],
       origen: "especial",
       configurado: true,
@@ -89,7 +94,7 @@ describe("HorarioDelNegocioService", () => {
   });
 
   it("aplica el horario propio del día especial", async () => {
-    http.pedirONulo.mockResolvedValue({
+    http.pedir.mockResolvedValue({
       tramos: [{ openTime: "09:00", closeTime: "14:00" }],
       origen: "especial",
       configurado: true,
@@ -105,7 +110,7 @@ describe("HorarioDelNegocioService", () => {
   // restringiera, todos los negocios que nunca tocaron Ajustes se quedarían sin
   // poder vender.
   it("devuelve null si el negocio no ha configurado ningún horario", async () => {
-    http.pedirONulo.mockResolvedValue({
+    http.pedir.mockResolvedValue({
       tramos: [],
       origen: "semanal",
       configurado: false,
@@ -117,7 +122,7 @@ describe("HorarioDelNegocioService", () => {
   // Un día especial sí es configuración deliberada: cierra aunque el negocio no
   // tenga horario semanal.
   it("respeta el día especial de un negocio sin horario semanal", async () => {
-    http.pedirONulo.mockResolvedValue({
+    http.pedir.mockResolvedValue({
       tramos: [],
       origen: "especial",
       configurado: true,
@@ -128,9 +133,23 @@ describe("HorarioDelNegocioService", () => {
   });
 
   it("devuelve null si core no responde, en vez de dejar el negocio sin agenda", async () => {
-    http.pedirONulo.mockResolvedValue(null);
+    http.pedir.mockRejectedValue(new Error("core-service no está disponible"));
 
     await expect(service.tramosDelDia(NEGOCIO, MIERCOLES)).resolves.toBeNull();
+  });
+
+  // Cacheado, un fallo de un segundo aceptaría reservas fuera de horario
+  // durante los diez minutos del TTL.
+  it("no recuerda la falta de horario de un fallo: lo aplica en cuanto core responde", async () => {
+    http.pedir.mockRejectedValueOnce(
+      new Error("core-service no está disponible")
+    );
+
+    await expect(service.tramosDelDia(NEGOCIO, MIERCOLES)).resolves.toBeNull();
+    await expect(
+      service.tramosDelDia(NEGOCIO, MIERCOLES)
+    ).resolves.not.toBeNull();
+    expect(http.pedir).toHaveBeenCalledTimes(2);
   });
 
   describe("olvidar", () => {

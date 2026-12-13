@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { InternalHttpClient } from "../http/internal-http.client";
 
 /** Lo que interesa de `/internal/clients/by-user`: el id de cada ficha. */
@@ -18,10 +18,16 @@ export class FichasDelUsuarioService {
       `/internal/clients/by-user/${userId}`
     );
 
-    return Array.isArray(fichas)
-      ? fichas
-          .map((ficha) => ficha.id)
-          .filter((id): id is string => typeof id === "string")
-      : [];
+    // Un usuario sin fichas llega como lista vacía (o sin datos). Otra cosa es
+    // un contrato roto, y responder "no tienes citas" lo ocultaría.
+    if (fichas === null) return [];
+    if (!Array.isArray(fichas)) {
+      throw new ServiceUnavailableException(
+        "core-service devolvió las fichas del usuario en un formato no válido"
+      );
+    }
+    return fichas
+      .map((ficha) => ficha.id)
+      .filter((id): id is string => typeof id === "string");
   }
 }

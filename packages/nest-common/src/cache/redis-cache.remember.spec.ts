@@ -1,6 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import Redis from "ioredis";
-import { RedisCacheService } from "./redis-cache.service";
+import { RedisCacheService, sinCachear } from "./redis-cache.service";
 // El constructor abre una conexión real de ioredis; sin este mock el cliente
 // reintenta contra un servidor inexistente y deja el proceso de jest colgado.
 jest.mock("ioredis", () => {
@@ -52,6 +52,21 @@ describe("RedisCacheService.remember", () => {
     expect([clave, contenido, modo]).toEqual(["k", '{"total":3}', "EX"]);
     expect(ttl).toBeGreaterThanOrEqual(54);
     expect(ttl).toBeLessThanOrEqual(66);
+  });
+
+  it("entrega un valor de respaldo sin guardarlo", async () => {
+    const set = jest.fn().mockResolvedValue("OK");
+    const service = servicioCon({
+      get: jest.fn().mockResolvedValue(null),
+      set,
+    });
+
+    const valor = await service.remember("k", 60, async () =>
+      sinCachear({ zona: "America/Bogota" })
+    );
+
+    expect(valor).toEqual({ zona: "America/Bogota" });
+    expect(set).not.toHaveBeenCalled();
   });
 
   it("agrupa las cargas simultáneas de la misma clave en una sola", async () => {

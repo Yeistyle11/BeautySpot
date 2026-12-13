@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   ForbiddenException,
@@ -41,6 +42,7 @@ import {
  */
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
@@ -220,7 +222,10 @@ export class UsersService {
         { ids }
       );
       return new Map((nombres ?? []).map((n) => [n.id, n.name]));
-    } catch {
+    } catch (error) {
+      this.logger.warn(
+        `No se pudieron resolver los nombres de ${ids.length} negocio(s): ${(error as Error).message}`
+      );
       return new Map();
     }
   }

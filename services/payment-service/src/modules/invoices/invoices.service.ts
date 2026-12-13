@@ -493,8 +493,13 @@ export class InvoicesService {
    * Serie y tipo impositivo con los que factura el negocio. Sin datos fiscales
    * configurados, la serie por defecto y el IVA colombiano.
    */
+  /**
+   * Serie y tasa del negocio. Sin respuesta de core la factura no se emite
+   * (503): un documento fiscal numerado con datos equivocados no se reescribe.
+   * Los valores de serie son para el negocio que no los ha configurado.
+   */
   private async datosFiscalesDe(businessId: string): Promise<DatosFiscales> {
-    const perfil = await this.http.pedirONulo<ProfileResolution>(
+    const perfil = await this.http.pedir<ProfileResolution>(
       "core",
       `/internal/profiles/resolve?businessId=${businessId}`
     );

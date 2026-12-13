@@ -30,10 +30,17 @@ describe("FichasDelUsuarioService", () => {
     expect(await construir().de(USUARIO)).toEqual(["a"]);
   });
 
-  it("da la lista por vacia cuando core responde algo que no es una lista", async () => {
+  it("da la lista por vacia cuando core responde sin datos", async () => {
     http.pedir.mockResolvedValue(null);
 
     expect(await construir().de(USUARIO)).toEqual([]);
+  });
+
+  // Decir "no tienes citas" ocultaría que core respondió otra cosa.
+  it("falla si core responde algo que no es una lista", async () => {
+    http.pedir.mockResolvedValue({ fichas: [] });
+
+    await expect(construir().de(USUARIO)).rejects.toThrow("formato no válido");
   });
 
   it("falla si core no responde, en vez de decir que no tiene nada", async () => {

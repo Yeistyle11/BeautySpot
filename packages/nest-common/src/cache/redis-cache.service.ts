@@ -6,6 +6,20 @@ import Redis from "ioredis";
 const DISPERSION_TTL = 0.1;
 
 /**
+ * Valor que `remember` devuelve pero no guarda: el respaldo que se usa cuando
+ * el origen no respondió. Cacheado, un fallo de un segundo duraría lo que el
+ * TTL.
+ */
+export class SinCachear<T> {
+  constructor(readonly valor: T) {}
+}
+
+/** Marca un valor de respaldo para que `remember` no lo guarde. */
+export function sinCachear<T>(valor: T): SinCachear<T> {
+  return new SinCachear(valor);
+}
+
+/**
  * Envoltorio delgado sobre un cliente Redis para operaciones de caché básicas
  * (get/set con TTL, incr, del, exists). Cierra la conexión al destruir el módulo.
  */
@@ -61,12 +75,13 @@ export class RedisCacheService implements OnModuleDestroy {
   /**
    * Devuelve el valor cacheado o lo calcula y lo guarda; si Redis falla,
    * recurre al origen. Las cargas simultáneas de una clave se agrupan en una.
-   * La clave no distingue usuario: no usar para datos por permisos.
+   * La clave no distingue usuario: no usar para datos por permisos. Si `cargar`
+   * devuelve un {@link SinCachear}, se entrega su valor sin guardarlo.
    */
   async remember<T>(
     clave: string,
     ttlSegundos: number,
-    cargar: () => Promise<T>,
+    cargar: () => Promise<T | SinCachear<T>>,
     etiquetaDe?: (valor: T) => string | undefined
   ): Promise<T> {
     try {
@@ -94,10 +109,12 @@ export class RedisCacheService implements OnModuleDestroy {
   private async cargarYGuardar<T>(
     clave: string,
     ttlSegundos: number,
-    cargar: () => Promise<T>,
+    cargar: () => Promise<T | SinCachear<T>>,
     etiquetaDe?: (valor: T) => string | undefined
   ): Promise<T> {
-    const valor = await cargar();
+    const cargado = await cargar();
+    if (cargado instanceof SinCachear) return cargado.valor;
+    const valor = cargado;
 
     try {
       const ttl = Math.max(

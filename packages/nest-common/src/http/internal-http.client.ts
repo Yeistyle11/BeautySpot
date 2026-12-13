@@ -244,8 +244,11 @@ export class InternalHttpClient {
         ),
       });
     } catch (error: unknown) {
+      // La causa (timeout, conexión rechazada, DNS) viaja con el error para
+      // que el log diga por qué, no solo que falló.
       throw new ServiceUnavailableException(
-        `${servicio}-service no está disponible: ${this.mensaje(error)}`
+        `${servicio}-service no está disponible: ${this.mensaje(error)}`,
+        { cause: error }
       );
     }
   }

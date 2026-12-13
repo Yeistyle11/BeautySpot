@@ -68,7 +68,11 @@ export {
   SesionVerificable,
   SESION_VERIFICABLE_KEY,
 } from "./decorators/sesion-verificable.decorator";
-export { RedisCacheService } from "./cache/redis-cache.service";
+export {
+  RedisCacheService,
+  SinCachear,
+  sinCachear,
+} from "./cache/redis-cache.service";
 export { RedisCacheModule } from "./cache/redis-cache.module";
 export {
   InternalHttpClient,

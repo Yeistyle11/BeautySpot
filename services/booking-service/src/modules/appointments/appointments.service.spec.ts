@@ -2015,9 +2015,8 @@ describe("AppointmentsService", () => {
 
   describe("búsqueda de quien no ve el contacto", () => {
     it("con soloNombre pide a core que busque solo por nombre", async () => {
-      const pedirONulo = jest.fn().mockResolvedValue([]);
-      (mockHttp as unknown as { pedirONulo: jest.Mock }).pedirONulo =
-        pedirONulo;
+      const pedir = jest.fn().mockResolvedValue([]);
+      (mockHttp as unknown as { pedir: jest.Mock }).pedir = pedir;
       mockApptRepo.findAndCount.mockResolvedValue([[], 0]);
 
       await service.findByBusiness(
@@ -2026,11 +2025,29 @@ describe("AppointmentsService", () => {
         { page: 1, limit: 20, offset: 0, sort: "date", order: "DESC" }
       );
 
-      expect(pedirONulo).toHaveBeenCalledWith(
+      expect(pedir).toHaveBeenCalledWith(
         "core",
         "/internal/clients/search?businessId=business-123&q=300%20123&soloNombre=true"
       );
     });
+  });
+
+  // Buscar solo por servicio daría por vacía una búsqueda que no se hizo entera.
+  it("si core no responde, la búsqueda falla en vez de quedarse a medias", async () => {
+    (mockHttp as unknown as { pedir: jest.Mock }).pedir = jest
+      .fn()
+      .mockRejectedValue(
+        new ServiceUnavailableException("core-service no está disponible")
+      );
+
+    await expect(
+      service.findByBusiness(
+        "business-123",
+        { search: "Ana" },
+        { page: 1, limit: 20, offset: 0, sort: "date", order: "DESC" }
+      )
+    ).rejects.toThrow(ServiceUnavailableException);
+    expect(mockApptRepo.findAndCount).not.toHaveBeenCalled();
   });
 
   describe("findByBusiness", () => {

@@ -682,6 +682,10 @@ empezar, completar y marcar no presentado responden **403** si la cita la atiend
 otro y él no tiene ninguna de sus líneas. Tampoco busca por el contacto del
 cliente: su `search`, en el listado y en el resumen, mira solo el nombre.
 
+`search` resuelve el cliente en core: si core no responde, el listado y el
+resumen con `search` responden **503** en vez de buscar solo por el servicio.
+Sin `search` no dependen de core.
+
 Crear una cita o un walk-in exige que `clientId` sea una ficha del negocio
 (400 si no).
 
@@ -907,7 +911,9 @@ puede facturar y deja marcada «Emitir factura del cobro»: el panel encadena
 
 El tipo impositivo sale de `facturacion.tasaDeImpuesto` del negocio (en
 porcentaje; sin configurar, el IVA colombiano) y **cada factura lo congela**: una
-factura de ayer no se reimprime con el impuesto de mañana.
+factura de ayer no se reimprime con el impuesto de mañana. Si core no responde,
+`POST /` falla con **503** y no consume número: la serie y el tipo no se suplen
+con los de por defecto.
 
 Internas (`x-internal-secret`):
 

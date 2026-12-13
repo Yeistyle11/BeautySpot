@@ -11,6 +11,7 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { PdfService } from "./pdf/pdf.service";
 import {
@@ -618,7 +619,7 @@ describe("InvoicesService", () => {
     });
 
     it("no deja descargar la factura de otro", async () => {
-      mockHttp.pedirONulo.mockResolvedValue([{ id: "cli-1" }]);
+      mockHttp.pedir.mockResolvedValue([{ id: "cli-1" }]);
       mockInvoiceRepo.findOne.mockResolvedValue(null);
 
       await expect(
@@ -801,10 +802,16 @@ describe("InvoicesService", () => {
       mockItemRepo.create.mockImplementation((item) => item as never);
     });
 
+    /** Core resuelve el negocio con estos datos fiscales. */
+    function conFacturacion(facturacion: object | undefined) {
+      mockHttp.pedir.mockImplementation(
+        async (_servicio: string, ruta: string) =>
+          fichasDelNegocio(ruta) ?? { business: { facturacion } }
+      );
+    }
+
     it("aplica y congela la que el negocio tiene configurada", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
-        business: { facturacion: { tasaDeImpuesto: 5 } },
-      });
+      conFacturacion({ tasaDeImpuesto: 5 });
 
       const factura = await service.create("business-123", {
         clientId: "client-123",
@@ -818,9 +825,7 @@ describe("InvoicesService", () => {
 
     // Un negocio exento factura sin impuesto, que hoy era imposible.
     it("admite el cero, que es facturar sin impuesto", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
-        business: { facturacion: { tasaDeImpuesto: 0 } },
-      });
+      conFacturacion({ tasaDeImpuesto: 0 });
 
       const factura = await service.create("business-123", {
         clientId: "client-123",
@@ -831,8 +836,32 @@ describe("InvoicesService", () => {
       expect(factura.total).toBe(100000);
     });
 
+    // Un documento fiscal no se reescribe: numerarlo con la serie y el IVA de
+    // serie porque core no respondió sería emitirlo con datos equivocados.
+    it("si core no responde, no emite la factura", async () => {
+      mockHttp.pedir.mockImplementation(
+        async (_servicio: string, ruta: string) => {
+          if (ruta.startsWith("/internal/profiles/resolve")) {
+            throw new ServiceUnavailableException(
+              "core-service no está disponible"
+            );
+          }
+          return fichasDelNegocio(ruta) ?? null;
+        }
+      );
+
+      await expect(
+        service.create("business-123", {
+          clientId: "client-123",
+          items: [{ description: "Corte", quantity: 1, unitPrice: 100000 }],
+        })
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(mockReservarNumero).not.toHaveBeenCalled();
+      expect(mockInvoiceRepo.save).not.toHaveBeenCalled();
+    });
+
     it("sin configurar, el IVA colombiano", async () => {
-      mockHttp.pedirONulo.mockResolvedValue(null);
+      conFacturacion(undefined);
 
       const factura = await service.create("business-123", {
         clientId: "client-123",

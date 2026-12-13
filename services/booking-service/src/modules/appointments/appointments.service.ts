@@ -1022,7 +1022,9 @@ export class AppointmentsService {
 
   /**
    * Traduce el texto buscado a condiciones sobre la cita: el cliente se
-   * resuelve en core y el servicio por el nombre congelado en la cita.
+   * resuelve en core y el servicio por el nombre congelado en la cita. Sin
+   * core la búsqueda falla (503): buscar solo por servicio daría por vacía una
+   * búsqueda que no se hizo entera.
    */
   private async condicionesDeBusqueda(
     businessId: string,
@@ -1033,7 +1035,7 @@ export class AppointmentsService {
     const texto = search?.trim();
     if (!texto) return base;
 
-    const clientIds = await this.http.pedirONulo<string[]>(
+    const clientIds = await this.http.pedir<string[]>(
       "core",
       `/internal/clients/search?businessId=${businessId}&q=${encodeURIComponent(texto)}${soloNombre ? "&soloNombre=true" : ""}`
     );

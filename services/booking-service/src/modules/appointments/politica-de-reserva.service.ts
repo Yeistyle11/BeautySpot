@@ -1,5 +1,10 @@
-import { Injectable } from "@nestjs/common";
-import { InternalHttpClient, RedisCacheService } from "@beautyspot/nest-common";
+import { Injectable, Logger } from "@nestjs/common";
+import {
+  InternalHttpClient,
+  RedisCacheService,
+  SinCachear,
+  sinCachear,
+} from "@beautyspot/nest-common";
 import { HORAS_MINIMAS_CANCELACION } from "@beautyspot/shared-constants";
 
 /** Ajustes de reserva que el negocio configura. */
@@ -17,6 +22,8 @@ const TTL_SEGUNDOS = 600;
 /** Reglas de reserva propias de cada negocio, cacheadas. */
 @Injectable()
 export class PoliticaDeReservaService {
+  private readonly logger = new Logger(PoliticaDeReservaService.name);
+
   constructor(
     private readonly http: InternalHttpClient,
     private readonly cache: RedisCacheService
@@ -45,13 +52,25 @@ export class PoliticaDeReservaService {
     await this.cache.del(`politica:reserva:${businessId}`);
   }
 
-  /** Pide la configuración a core. Falla en abierto: sin respuesta, la de serie. */
-  private async consultar(businessId: string): Promise<PoliticaDeReserva> {
-    const perfil = await this.http.pedirONulo<PerfilDelNegocio>(
-      "core",
-      `/internal/profiles/resolve?businessId=${businessId}`
-    );
-
-    return perfil?.business?.reservas ?? {};
+  /**
+   * Pide la configuración a core. Falla en abierto: sin respuesta, la de
+   * serie, pero sin cachearla, para que la del negocio vuelva en cuanto core
+   * responda.
+   */
+  private async consultar(
+    businessId: string
+  ): Promise<PoliticaDeReserva | SinCachear<PoliticaDeReserva>> {
+    try {
+      const perfil = await this.http.pedir<PerfilDelNegocio>(
+        "core",
+        `/internal/profiles/resolve?businessId=${businessId}`
+      );
+      return perfil?.business?.reservas ?? {};
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo leer la política de reserva de ${businessId} (${(error as Error).message}): se aplica la de serie sin cachearla`
+      );
+      return sinCachear({});
+    }
   }
 }
