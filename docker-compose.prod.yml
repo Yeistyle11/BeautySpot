@@ -11,11 +11,21 @@
 # Sólo el gateway y el frontend publican puertos, y sólo en 127.0.0.1: se espera
 # un reverse proxy con TLS por delante. Postgres, Redis, RabbitMQ y los siete
 # microservicios no son accesibles desde fuera del host.
+# Rotación de logs de todos los contenedores. Sin ella json-file crece sin
+# límite (una línea por petición) hasta llenar el disco, y con el disco lleno
+# Postgres no puede escribir su WAL y se cae todo. 5 × 20 MB por contenedor.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   # ─── Infraestructura ──────────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -41,20 +51,24 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --requirepass ${REDIS_PASSWORD}
+    logging: *logging
+    # Redis guarda las sesiones (los refresh tokens) y la cola de correos: si se
+    # reinicia vacío, cada refresh vivo parece reutilizado y se revocan todas las
+    # sesiones. AOF con fsync por segundo pierde a lo sumo un segundo.
+    # `noeviction` es lo que exige BullMQ: al llenarse, Redis rechaza escrituras
+    # en vez de tirar trabajos de la cola o sesiones en silencio.
+    command: >-
+      redis-server --requirepass ${REDIS_PASSWORD:?falta REDIS_PASSWORD en .env}
+      --appendonly yes --appendfsync everysec
+      --maxmemory 256mb --maxmemory-policy noeviction
+    environment:
+      # redis-cli se autentica con ella sola: el healthcheck y los comandos de
+      # mantenimiento (`exec redis redis-cli …`) no llevan la contraseña escrita.
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
     volumes:
       - redis_data:/data
     healthcheck:
-      # Sin -a devuelve NOAUTH y el contenedor nunca llega a healthy.
-      test:
-        [
-          "CMD",
-          "redis-cli",
-          "-a",
-          "${REDIS_PASSWORD}",
-          "--no-auth-warning",
-          "ping",
-        ]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -62,6 +76,7 @@ services:
   rabbitmq:
     image: rabbitmq:3-management-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
@@ -78,6 +93,7 @@ services:
   auth-service:
     image: beautyspot-auth-service:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/auth-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -87,6 +103,7 @@ services:
   core-service:
     image: beautyspot-core-service:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/core-service.env
     # Las imágenes que suben los negocios. Sin volumen se perderían con cada
     # despliegue, y van en las copias de seguridad junto a la base (DEPLOY.md).
@@ -100,6 +117,7 @@ services:
   booking-service:
     image: beautyspot-booking-service:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/booking-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -109,6 +127,7 @@ services:
   payment-service:
     image: beautyspot-payment-service:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/payment-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -118,6 +137,7 @@ services:
   notification-service:
     image: beautyspot-notification-service:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/notification-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -127,6 +147,7 @@ services:
   marketplace-service:
     image: beautyspot-marketplace-service:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/marketplace-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -136,6 +157,7 @@ services:
   analytics-service:
     image: beautyspot-analytics-service:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/analytics-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -146,6 +168,7 @@ services:
   api-gateway:
     image: beautyspot-api-gateway:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/api-gateway.env
     ports:
       # Sólo el loopback: el TLS y la exposición pública los pone el reverse proxy.
@@ -165,6 +188,7 @@ services:
   frontend:
     image: beautyspot-frontend:${VERSION}
     restart: unless-stopped
+    logging: *logging
     env_file: ./env/frontend.env
     ports:
       - "127.0.0.1:8080:8080"

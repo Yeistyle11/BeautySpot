@@ -480,43 +480,120 @@ Comprobaciones manuales:
 
 ### Copias de seguridad
 
-Hay 7 bases de datos: hay que respaldar **todas**.
+Las hace `infra/backup/backup.sh`. Vuelca las 7 bases con `pg_dump -Fc` y
+empaqueta las imágenes de los negocios (volumen `media_data`). Lo sube todo
+**cifrado y fuera del servidor** con [restic](https://restic.net), y aplica la
+retención: 7 copias diarias, 4 semanales y 12 mensuales. Una copia que se queda
+en el mismo VPS no sobrevive a perder el VPS. Por eso el destino es un bucket
+(Cloudflare R2, S3 o cualquier compatible).
+
+**Puesta en marcha, una vez.** Cada paso se hace en el servidor, como root.
+
+1. Instalar restic:
+
+   ```bash
+   apt install -y restic
+   restic version        # debe imprimir "restic 0.16" o superior
+   ```
+
+2. Crear el bucket en el proveedor y una clave de acceso limitada a ese bucket.
+
+3. Crear el archivo de configuración a partir de la plantilla y rellenarlo:
+
+   ```bash
+   mkdir -p /etc/beautyspot
+   cp infra/backup/backup.env.example /etc/beautyspot/backup.env
+   chmod 600 /etc/beautyspot/backup.env
+   nano /etc/beautyspot/backup.env
+   ```
+
+   Para `RESTIC_PASSWORD`, generar una clave con `openssl rand -base64 32` y
+   **guardarla también fuera del servidor**: sin ella ninguna copia se puede
+   restaurar.
+
+4. Inicializar el repositorio:
+
+   ```bash
+   set -a; source /etc/beautyspot/backup.env; set +a
+   restic init           # debe terminar con "created restic repository"
+   ```
+
+5. Hacer la primera copia a mano y comprobar que aparece:
+
+   ```bash
+   infra/backup/backup.sh   # termina con "Copia terminada"
+   restic snapshots         # lista una instantánea con la etiqueta beautyspot
+   ```
+
+6. Programarla cada noche (`crontab -e` como root). La ruta es la del repo en
+   el servidor:
+
+   ```cron
+   30 3 * * * /opt/beautyspot/infra/backup/backup.sh >> /var/log/beautyspot-backup.log 2>&1
+   ```
+
+**Restaurar.** `infra/backup/restaurar.sh [instantánea] [piezas…]` restaura con
+`pg_restore --clean --if-exists --single-transaction`. Reemplaza lo que haya, y
+si algo falla deja la base como estaba. Sin argumentos restaura la última copia
+entera. Antes de restaurar, detener los servicios que escriben en esas bases:
 
 ```bash
-for db in auth core booking payment notification marketplace analytics; do
-  docker compose -f docker-compose.prod.yml exec -T postgres \
-    pg_dump -U postgres "beautyspot_$db" \
-    | gzip > "backup_${db}_$(date +%Y%m%d).sql.gz"
-done
+docker compose -f docker-compose.prod.yml stop core-service booking-service
+infra/backup/restaurar.sh latest core booking
+docker compose -f docker-compose.prod.yml start core-service booking-service
 ```
 
-Restauración de una:
+Las piezas son `auth core booking payment notification marketplace analytics`
+y `media`. Las instantáneas disponibles se listan con `restic snapshots`.
 
-```bash
-gunzip -c backup_core_20260725.sql.gz \
-  | docker compose -f docker-compose.prod.yml exec -T postgres \
-    psql -U postgres beautyspot_core
+**Ensayo mensual.** `infra/backup/ensayar.sh` descarga la última copia, la
+restaura en un Postgres desechable (no toca producción) y cuenta las filas de
+una tabla de cada base. Una copia que nunca se ha restaurado no se sabe si
+sirve. Si el ensayo no termina con «Ensayo correcto», las copias no valen y hay
+que averiguar por qué antes de que haga falta una.
+
+```cron
+0 5 1 * * /opt/beautyspot/infra/backup/ensayar.sh >> /var/log/beautyspot-backup.log 2>&1
 ```
 
-Las **imágenes** que suben los negocios no están en la base: viven en el volumen
-`media_data` de core-service y se respaldan aparte.
+**Lo que no se respalda:**
 
-```bash
-docker compose -f docker-compose.prod.yml exec -T core-service   tar czf - -C /data/media . > "backup_media_$(date +%Y%m%d).tar.gz"
-```
+- **Redis.** Guarda las sesiones y la cola de correos, y persiste en su volumen
+  con AOF (`appendfsync everysec`). Si se pierde el volumen, todos vuelven a
+  iniciar sesión y se pierden los correos en cola, pero no hay datos de negocio.
+- **RabbitMQ.** Solo lleva mensajes en tránsito. Lo que hay que vigilar es que
+  sus colas de fallidos (DLQ) no acumulen mensajes (`tools/dlq`).
 
-Restauración:
+### Redis: activar la persistencia en un servidor que ya está en marcha
 
-```bash
-docker compose -f docker-compose.prod.yml exec -T core-service   tar xzf - -C /data/media < backup_media_20260725.tar.gz
-```
+El compose arranca Redis con `--appendonly yes`. En un servidor cuyo Redis se
+levantó antes sin AOF, recrear el contenedor con la opción nueva puede arrancar
+vacío y cerrar la sesión de todos. Para evitarlo, se activa en caliente antes de
+desplegar, **una sola vez**:
 
-Un respaldo que se queda en el mismo VPS no sobrevive a perder el VPS: hay que
-copiarlo fuera.
+1. Activar AOF en el Redis que está corriendo (escribe el archivo con lo que hay
+   en memoria):
 
-Consideraciones: los volúmenes de Redis y RabbitMQ no necesitan respaldo (Redis es
-caché y sesiones, RabbitMQ es tránsito), pero **sí hay que vigilar que RabbitMQ no
-acumule mensajes** en las colas de fallidos (DLQ).
+   ```bash
+   docker compose -f docker-compose.prod.yml exec redis \
+     redis-cli -a "<REDIS_PASSWORD del .env>" CONFIG SET appendonly yes
+   ```
+
+   Debe responder `OK`. La contraseña va escrita esta vez porque el Redis
+   antiguo aún no tiene `REDISCLI_AUTH`; después del despliegue ya no hace falta.
+
+2. Esperar a que termine de escribirlo:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml exec redis \
+     redis-cli -a "<REDIS_PASSWORD del .env>" INFO persistence \
+     | grep aof_rewrite_in_progress
+   ```
+
+   Repetirlo hasta que diga `aof_rewrite_in_progress:0`.
+
+3. Desplegar con normalidad (`docker compose … up -d`). Redis arranca leyendo el
+   AOF y nadie pierde la sesión.
 
 ### Actualización de versión
 
@@ -537,6 +614,12 @@ Con `NODE_ENV=production` cada línea es un JSON con `nivel`, `hora`, `contexto`
 `mensaje` y **`requestId`**, listo para que un agregador lo indexe sin parsear
 texto libre. En desarrollo el formato es el legible de Nest, con el
 identificador abreviado como prefijo.
+
+Docker los guarda en `json-file` **con rotación**: 5 archivos de 20 MB por
+contenedor (ancla `x-logging` del compose). Sin ella el log crece una línea por
+petición hasta llenar el disco, y con el disco lleno Postgres no puede escribir
+su WAL. Lo anterior a esos 100 MB se pierde. Si hace falta conservarlo, hay que
+enviarlo a un agregador.
 
 El `requestId` nace en el gateway, viaja a los backends en la cabecera
 `x-request-id` y se devuelve al cliente en la respuesta. Es lo que permite
@@ -622,10 +705,11 @@ Infraestructura:
 
 - [ ] Postgres 16 con las 7 bases y un usuario acotado por servicio (sin `SUPERUSER`)
 - [ ] Las 7 contraseñas `BEAUTYSPOT_<SERVICIO>_PASSWORD` definidas en el entorno
-- [ ] Redis 7 con contraseña
+- [ ] Redis 7 con contraseña y AOF (si ya corría sin él, activarlo antes: §8)
 - [ ] RabbitMQ 3 con usuario propio y panel no expuesto
 - [ ] Nada de infraestructura accesible desde internet
-- [ ] Copia de seguridad de las bases **y** del volumen de imágenes `media_data`
+- [ ] `infra/backup/backup.sh` en el cron de root, con `/etc/beautyspot/backup.env` y la clave de restic guardada fuera del servidor
+- [ ] Un `infra/backup/ensayar.sh` terminado en «Ensayo correcto», y programado cada mes
 
 Configuración:
 
