@@ -728,16 +728,143 @@ fallarían. Se arregla **una sola vez**, antes de desplegar:
 
 ### Actualización de versión
 
+Cada versión se construye con su propia etiqueta (`beautyspot-<servicio>:<VERSION>`),
+así que las imágenes de la anterior siguen en el servidor y volver a ella es
+cuestión de segundos. Pasos:
+
+1. Anotar la versión que corre ahora; es a la que se volvería:
+
+   ```bash
+   grep ^VERSION= .env
+   ```
+
+2. Copia de seguridad **antes** de migrar, para tener a qué volver si una
+   migración destruye algo:
+
+   ```bash
+   sudo infra/backup/backup.sh
+   ```
+
+   Debe terminar con `Copia terminada`. Si falla, no se sigue.
+
+3. Traer el código, poner la versión nueva en `VERSION=` del `.env` y construir
+   las 9 imágenes (sección 2):
+
+   ```bash
+   git pull origin main
+   ```
+
+4. Aplicar las migraciones con las imágenes nuevas y arrancar (el bucle de
+   `migration:run` de la sección 4), terminando en:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --wait
+   ```
+
+5. Comprobar la sección 7. Si algo va mal, volver atrás (siguiente apartado).
+
+Los servicios son _stateless_: se pueden reemplazar de uno en uno. El único orden
+que importa es que las migraciones se apliquen antes de arrancar la versión nueva;
+si no, el servicio se niega a arrancar y lo dice en su log.
+
+Las imágenes viejas ocupan disco. Cuando una versión lleva unos días estable, se
+borran las de dos versiones atrás:
+
 ```bash
-git pull origin main
-export VERSION=1.1.0
-# construir las 9 imágenes (sección 2)
-# ejecutar migraciones pendientes
+docker images 'beautyspot-*' --format '{{.Repository}}:{{.Tag}}' | grep ':<versión vieja>$' | xargs docker rmi
+```
+
+### Volver a la versión anterior
+
+**Lo normal: solo el código.** La versión anterior arranca aunque la base tenga
+ya las migraciones de la nueva: el arranque exige que estén aplicadas las suyas,
+no que no haya más. Basta con devolver `VERSION=` en el `.env` al valor
+anotado en el paso 1 y:
+
+```bash
 docker compose -f docker-compose.prod.yml up -d --wait
 ```
 
-Los servicios son _stateless_: se pueden reemplazar de uno en uno. El único orden
-que importa es que las migraciones se apliquen antes de arrancar la versión nueva.
+Debe terminar con todos `Healthy`. Funciona mientras las migraciones de la
+versión nueva solo **añadan** (tablas, columnas que admiten nulo, índices), que es
+como se escriben aquí. No se revierten con `migration:revert`: casi ninguna
+reversión deshace datos, y una a medias es peor que ninguna.
+
+**Si la migración rompió datos** (borró o transformó algo que la versión anterior
+necesita), entonces sí hay que volver también la base, a la copia del paso 2.
+Se pierde lo que se registrara desde entonces, así que antes de hacerlo hay que
+anotar qué citas y pagos entraron en ese rato:
+
+```bash
+docker compose -f docker-compose.prod.yml stop api-gateway frontend
+sudo infra/backup/restaurar.sh               # la última copia, todas las bases
+# VERSION= del .env a la anterior
+docker compose -f docker-compose.prod.yml up -d --wait
+```
+
+Parar el gateway primero impide que entre nada nuevo mientras se restaura.
+
+### Vigilancia
+
+Dos piezas, porque cada una ve lo que la otra no:
+
+- **Desde fuera, un monitor de disponibilidad** (UptimeRobot, Better Stack o
+  similar; el plan gratuito basta) que pida cada 5 minutos
+  `https://<dominio>/api/health` y avise si no responde `200`. Es lo único que
+  avisa si se cae el servidor entero. El gateway responde `503` en cuanto un
+  servicio o Redis falla, así que también avisa de eso.
+- **Dentro del servidor, `infra/vigilancia/vigilar.sh`** cada 15 minutos.
+  Revisa:
+  - el disco;
+  - contenedores parados o que no están sanos;
+  - eventos atascados o muertos en el outbox de las 5 bases que lo tienen;
+  - la cola de fallidos de RabbitMQ;
+  - la caducidad del certificado;
+  - que la última copia de seguridad tenga menos de un día.
+
+  Avisa al móvil por [ntfy](https://ntfy.sh): una vez por problema nuevo, con un
+  recordatorio cada 6 horas mientras siga, y otra vez cuando se resuelve.
+
+Puesta en marcha del segundo, un paso cada vez:
+
+1. Instalar la app **ntfy** en el móvil y suscribirse a un tema con un nombre
+   difícil de adivinar (quien lo conozca puede leer los avisos), por ejemplo
+   `beautyspot-` seguido de lo que dé:
+
+   ```bash
+   openssl rand -hex 8
+   ```
+
+2. Crear la configuración y rellenar `ALERTA_URL` (`https://ntfy.sh/<tema>`) y
+   `DOMINIO`:
+
+   ```bash
+   sudo install -m 600 infra/vigilancia/vigilancia.env.example /etc/beautyspot/vigilancia.env
+   sudo nano /etc/beautyspot/vigilancia.env
+   ```
+
+3. Probar que el aviso llega:
+
+   ```bash
+   sudo infra/vigilancia/vigilar.sh --probar
+   ```
+
+   Debe decir `Aviso de prueba enviado` y sonar el móvil.
+
+4. Una pasada real:
+
+   ```bash
+   sudo infra/vigilancia/vigilar.sh
+   ```
+
+   En un servidor sano termina con `Sin problemas`. Si lista algo, es real:
+   resolverlo antes de seguir.
+
+5. Programarlo (`sudo crontab -e` y añadir la línea, con la ruta del repo):
+
+   ```
+   */15 * * * * /ruta/a/beautyspot/infra/vigilancia/vigilar.sh >> /var/log/beautyspot-vigilancia.log 2>&1
+   ```
 
 ### Logs
 
@@ -841,6 +968,7 @@ Infraestructura:
 - [ ] Nada de infraestructura accesible desde internet
 - [ ] `infra/backup/backup.sh` en el cron de root, con `/etc/beautyspot/backup.env` y la clave de restic guardada fuera del servidor
 - [ ] Un `infra/backup/ensayar.sh` terminado en «Ensayo correcto», y programado cada mes
+- [ ] Monitor externo sobre `/api/health` y `infra/vigilancia/vigilar.sh` en el cron, con un `--probar` que llegó al móvil
 
 Configuración:
 
