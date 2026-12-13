@@ -1967,16 +1967,16 @@ Grupos por causa raíz:
 
 | ID     | Sev     | Grupo | Módulo       | Causa                                                          | Esfuerzo | Estado |
 | ------ | ------- | ----- | ------------ | -------------------------------------------------------------- | -------- | ------ |
-| BS-115 | Crítica | G10   | Eventos      | Consumidor que falla reencola en bucle; la DLX nunca se usa    | S        | ⬜     |
-| BS-116 | Crítica | G10   | Eventos      | El outbox marca PROCESSED lo que el broker no confirmó         | M        | ⬜     |
-| BS-117 | Alta    | G10   | Eventos      | Los eventos caducan a los 5 minutos                            | XS       | ⬜     |
-| BS-118 | Alta    | G10   | Eventos      | El canal de publicación no se recupera; health en verde        | M        | ⬜     |
-| BS-119 | Alta    | G10   | Eventos      | La DLQ no tiene reproceso ni alerta                            | M        | ⬜     |
+| BS-115 | Crítica | G10   | Eventos      | Consumidor que falla reencola en bucle; la DLX nunca se usa    | S        | ✅     |
+| BS-116 | Crítica | G10   | Eventos      | El outbox marca PROCESSED lo que el broker no confirmó         | M        | ✅     |
+| BS-117 | Alta    | G10   | Eventos      | Los eventos caducan a los 5 minutos                            | XS       | ✅     |
+| BS-118 | Alta    | G10   | Eventos      | El canal de publicación no se recupera; health en verde        | M        | ✅     |
+| BS-119 | Alta    | G10   | Eventos      | La DLQ no tiene reproceso ni alerta                            | M        | ✅     |
 | BS-120 | Media   | G10   | Eventos      | Eventos sin cola enlazada se pierden (sin `mandatory`)         | M        | ⬜     |
-| BS-121 | Media   | G10   | Eventos      | El relay publica en paralelo y rompe el orden por agregado     | S        | ⬜     |
-| BS-122 | Media   | G10   | Eventos      | Reclamo del outbox sin lease; purga sin índice                 | S        | ⬜     |
-| BS-123 | Media   | G10   | Eventos      | `timestamp` del evento = momento de publicar                   | XS       | ⬜     |
-| BS-124 | Baja    | G10   | Eventos      | Config de RabbitMQ copiada 8 veces; eventos sin dueño          | S        | ⬜     |
+| BS-121 | Media   | G10   | Eventos      | El relay publica en paralelo y rompe el orden por agregado     | S        | ✅     |
+| BS-122 | Media   | G10   | Eventos      | Reclamo del outbox sin lease; purga sin índice                 | S        | ✅     |
+| BS-123 | Media   | G10   | Eventos      | `timestamp` del evento = momento de publicar                   | XS       | ✅     |
+| BS-124 | Baja    | G10   | Eventos      | Config de RabbitMQ copiada 8 veces; eventos sin dueño          | S        | 🟨     |
 | BS-125 | Alta    | G11   | Agenda       | Transiciones de cita sin guarda: doble evento y puntos         | S        | ⬜     |
 | BS-126 | Alta    | G11   | Pagos        | Se puede cobrar una cita cancelada o no asistida               | XS       | ⬜     |
 | BS-127 | Alta    | G11   | Caja         | Movimiento manual entra en una sesión ya cerrada               | XS       | ⬜     |
@@ -1987,7 +1987,7 @@ Grupos por causa raíz:
 | BS-132 | Media   | G11   | Pagos        | Dinero en coma flotante; faltan CHECK de dominio               | S        | ⬜     |
 | BS-133 | Alta    | G12   | Común        | La caché guarda el valor de respaldo (zona, política, horario) | S        | ⬜     |
 | BS-134 | Alta    | G12   | Facturas     | Factura con serie e IVA por defecto si core no responde        | XS       | ⬜     |
-| BS-135 | Alta    | G12   | Avisos       | Avisos perdidos y marcados como procesados                     | S        | ⬜     |
+| BS-135 | Alta    | G12   | Avisos       | Avisos perdidos y marcados como procesados                     | S        | ✅     |
 | BS-136 | Media   | G12   | Común        | `pedirONulo` en lecturas que cambian el dato guardado          | S        | ⬜     |
 | BS-137 | Crítica | G13   | Gateway      | Cualquier cliente abre el circuit breaker de un servicio       | S        | ⬜     |
 | BS-138 | Alta    | G13   | Común        | `InternalHttpClient` convierte todo 4xx en 503                 | S        | ⬜     |
@@ -2039,10 +2039,14 @@ Grupos por causa raíz:
 
 ## Decisiones tomadas
 
-| Tema  | Decisión                                                                 |
-| ----- | ------------------------------------------------------------------------ |
-| Ronda | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden  |
-| Ramas | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):` |
+| Tema   | Decisión                                                                                                                      |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Ronda  | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden                                                       |
+| Ramas  | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):`                                                      |
+| BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos |
+| BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                     |
+| BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                             |
+| BS-124 | Hecha la fábrica compartida de RabbitMQ; quedan los eventos sin consumidor y las routing keys literales del correo            |
 
 ## Pendiente de decidir
 
@@ -2050,3 +2054,26 @@ Grupos por causa raíz:
   suya? La búsqueda por datos de contacto se corrige en cualquier caso.
 - **BS-128:** estado `PARTIALLY_REFUNDED` frente a tabla de reembolsos.
 - **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.
+
+## Detalle
+
+### G10 · Bus de eventos (BS-115…BS-119, BS-121…BS-123, BS-135) ✅
+
+- **Consumidores (BS-115):** `opcionesDeRabbitMQ` (`nest-common`) es la
+  configuración de los ocho servicios. Un handler que lanza deja el evento en
+  `beautyspot.reintentos.espera`. Vuelve a su cola al minuto y, al quinto
+  intento, va a `beautyspot.dlx.dead`.
+- **Publicación (BS-116, BS-117, BS-118):** canal de confirmación y sin
+  `expiration`. `emit` lanza siempre que el broker no confirma, así que la fila
+  sigue PENDING y la reintenta el outbox. Conexión y canal escuchan
+  `error`/`close` y se reabren. El health check intenta reconectar y
+  solo da verde con un canal vivo.
+- **Relay (BS-121, BS-122, BS-123):** publica en orden por agregado y reclama
+  los lotes con plazo. La purga va por lotes (`borrarEnLotes`) con índice
+  (migraciones `IndicesDelBus`). El `timestamp` es el `createdAt` de la fila.
+- **DLQ (BS-119):** `npm run dlq` lista, filtra y reprocesa (ver
+  `tools/dlq/README.md`). `--comprobar` sale con 1 si la cola no está vacía.
+- **Avisos (BS-135):** un fallo al enviar el correo o al dejar el aviso hace
+  fallar el evento, que se reintenta. Sin destinatario no se encola nada
+  (`CorreoSinDestinatario`).
+- **Pendiente:** BS-120 (`mandatory`) y el resto de BS-124.
