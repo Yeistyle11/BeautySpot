@@ -2026,7 +2026,7 @@ Grupos por causa raíz:
 | BS-171 | Media   | G17   | Operación    | El health del gateway da 200 degradado y sin Redis             | S        | ✅     |
 | BS-172 | Media   | G17   | Operación    | Build no reproducible; cadena de suministro sin vigilar        | M        | 🟨     |
 | BS-173 | Media   | G17   | Operación    | Sin procedimiento de rotación de secretos                      | S        | ✅     |
-| BS-174 | Baja    | G17   | Operación    | Imágenes sin fijar, corte al desplegar, Caddyfile fuera        | XS       | 🟨     |
+| BS-174 | Baja    | G17   | Operación    | Imágenes sin fijar, corte al desplegar, Caddyfile fuera        | XS       | ✅     |
 | BS-175 | Alta    | G18   | Tests        | Nadie prueba el aislamiento entre negocios con datos reales    | L        | ⬜     |
 | BS-176 | Alta    | G18   | Tests        | Outbox → RabbitMQ → consumidor nunca se ejecuta                | L        | ⬜     |
 | BS-177 | Alta    | G18   | Tests        | Rate limit y sesión solo con Redis simulado                    | M        | ⬜     |
@@ -2056,6 +2056,8 @@ Grupos por causa raíz:
 | BS-143 | Activar y desactivar desde el staff toca la membresía; la cuenta global solo la edita su titular si trabaja en más de un negocio     |
 | BS-171 | Sin autoheal: reiniciar un contenedor `unhealthy` exige montar `docker.sock`; lo avisa la vigilancia y lo decide una persona         |
 | BS-168 | La vuelta atrás es a las imágenes de la versión anterior, que se quedan en el servidor; las migraciones no se revierten              |
+| BS-172 | typeorm se queda en 0.3: sus avisos (glob, minimatch) solo afectan a rutas de la configuración, no a datos del usuario               |
+| BS-174 | Infraestructura fijada a parche (Postgres 16.16, Redis 7.4.12, RabbitMQ 3.13.7); RabbitMQ 4 se hace con Docker a mano                |
 | BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                           |
 
 ## Pendiente de decidir
@@ -2064,6 +2066,12 @@ Grupos por causa raíz:
   titular cuando su cuenta se bloquea (evento y plantilla nuevos en
   notification).
 - **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.
+- **BS-172 (resto):** desplegar la imagen que validó CI exige un registro
+  (GHCR): CI publica las 9 imágenes por versión y el VPS las descarga en vez
+  de construirlas. Pide un token de lectura en el servidor.
+- **BS-174 (resto):** subir RabbitMQ a 4.x. El procedimiento está en DEPLOY.md
+  §8; falta probarlo con Docker en desarrollo y elegir cuándo hacerlo en la
+  demo.
 
 ## Detalle
 
@@ -2108,7 +2116,7 @@ Grupos por causa raíz:
   `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
   han ejecutado: Docker no estaba levantado.
 
-### G17 · Operación (BS-164…BS-171, BS-173 ✅, BS-172, BS-174 🟨)
+### G17 · Operación (BS-164…BS-171, BS-173, BS-174 ✅, BS-172 🟨)
 
 - **Copias (BS-164):** `infra/backup/backup.sh` vuelca las 7 bases con
   `pg_dump -Fc` y empaqueta `media_data`. Lo sube cifrado con restic a un
@@ -2153,16 +2161,25 @@ Grupos por causa raíz:
 - **Health (BS-171):** el gateway responde 503 si algún servicio o Redis falla, e
   incluye Redis con un `ping` de 1 s. Sin autoheal (ver decisiones).
 - **Dependencias (BS-172, en parte):**
-  - `npm audit fix` sin `--force`: de 17 vulnerabilidades de producción (4
-    críticas) quedan 4 que exigen subir de versión mayor (typeorm 1.x por
-    glob/minimatch, nodemailer 10.x).
-  - CI y las 9 imágenes usan `npm ci`.
-  - El workflow declara `permissions: contents: read`.
-  - `npm audit --omit=dev --audit-level=critical` corre en `quality`.
-  - Dependabot vigila npm (semanal, sin mayores) y las actions.
-  - Quedan: actions fijadas por SHA, devDeps fuera del runtime, `output:
-"standalone"` en el frontend, desplegar la imagen que validó CI y las dos
-    subidas mayores.
+  - `npm audit fix` sin `--force` y nodemailer 10.6.7: de 17 vulnerabilidades
+    de producción (4 críticas, 1 alta) quedan 3 moderadas de typeorm 0.3
+    (glob, minimatch), que no reciben datos del usuario.
+  - CI y las 9 imágenes usan `npm ci`; el workflow declara `permissions:
+contents: read`; `npm audit --omit=dev --audit-level=critical` corre en
+    `quality`.
+  - Las actions van fijadas por SHA, y Dependabot vigila npm (semanal, sin
+    mayores) y las actions.
+  - Las imágenes de los servicios podan las devDependencies y migran desde
+    `dist/` (`migration:run:dist`). El patrón de migraciones toma `.js` o
+    `.ts`, nunca los `.d.ts`.
+  - El frontend corre el servidor `standalone`. La traza incluye las
+    bibliotecas de libvips: sin ellas sharp no carga y el optimizador sirve las
+    imágenes sin convertir.
+  - Comprobado en local: las 7 bases cargan sus migraciones desde `dist`,
+    ningún `require` cae fuera de producción, el standalone sirve AVIF y
+    nodemailer entrega contra un SMTP de prueba. Las imágenes no se han
+    construido: Docker estaba apagado, lo hará el job `docker-build` de CI.
+  - Queda desplegar la imagen que validó CI (ver «Pendiente de decidir»).
 - **Secretos (BS-173):**
   - `JWT_SECRET`, `JWT_REFRESH_SECRET` e `INTERNAL_API_SECRET` aceptan un
     `<SECRETO>_ANTERIOR`: se firma con el actual y se acepta también el
@@ -2173,13 +2190,14 @@ Grupos por causa raíz:
   - El arranque valida el anterior como al actual.
   - El gateway fija HS256.
   - DEPLOY.md trae el procedimiento, también para Postgres, RabbitMQ y Redis.
-- **Despliegue (BS-174, en parte):**
-  - `stop_grace_period` puesto.
-  - El relay del outbox deja de reclamar al parar y espera al sondeo en curso,
-    hasta 20 s.
+- **Despliegue (BS-174):**
+  - `stop_grace_period` puesto, y el relay del outbox deja de reclamar al
+    parar y espera al sondeo en curso, hasta 20 s.
   - La contraseña de Redis ya no va en el healthcheck.
-  - Quedan: fijar las imágenes de infraestructura a una versión concreta (y
-    planear RabbitMQ 4), y versionar el Caddyfile con el checklist del host.
+  - Postgres 16.16, Redis 7.4.12 y RabbitMQ 3.13.7, los mismos en los tres
+    compose y en CI. DEPLOY.md §8 explica cómo subir de versión mayor.
+  - `infra/caddy/Caddyfile` versionado y DEPLOY.md §6 con la lista del
+    servidor (cortafuegos, SSH con clave, parches automáticos).
 
 ### G14 · Aislamiento (BS-143…BS-147 ✅, BS-148 🟨)
 
