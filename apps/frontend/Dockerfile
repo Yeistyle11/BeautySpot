@@ -21,12 +21,18 @@ ENV NODE_ENV=production
 ENV PORT=8080
 # node_modules en la raíz (workspaces con hoisting) + artefactos de Next.
 COPY --from=builder /app/node_modules /app/node_modules
-COPY --from=builder /app/apps/frontend/.next ./.next
+# Next escribe en .next en marcha (caché de imágenes y la revalidación de las
+# páginas del marketplace), así que esa carpeta es del usuario que lo ejecuta.
+COPY --from=builder --chown=node:node /app/apps/frontend/.next ./.next
 COPY --from=builder /app/apps/frontend/package.json ./package.json
 COPY --from=builder /app/apps/frontend/next.config.js ./next.config.js
 # Lo estático que no pasa por el build: iconos, imágenes de los correos.
 COPY --from=builder /app/apps/frontend/public ./public
 EXPOSE 8080
+
+# Sin privilegios: una ejecución remota de código no da root dentro del
+# contenedor. Todo lo copiado es de root y solo lectura para este usuario.
+USER node
 
 # El frontend no expone /health: basta con que Next sirva la portada.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \

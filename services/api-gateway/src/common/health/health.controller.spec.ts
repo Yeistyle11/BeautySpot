@@ -1,3 +1,4 @@
+import type Redis from "ioredis";
 import { HealthController } from "./health.controller";
 import { ServiceUrlsConfig } from "../../config/service-urls";
 
@@ -9,6 +10,13 @@ const urls = {
 const config = () =>
   ({ getAll: jest.fn().mockReturnValue(urls) }) as unknown as ServiceUrlsConfig;
 
+/** Redis que responde PONG, salvo que la prueba diga otra cosa. */
+const redisSano = () =>
+  ({ ping: jest.fn().mockResolvedValue("PONG") }) as unknown as Redis;
+
+const controlador = (redis: Redis = redisSano()) =>
+  new HealthController(config(), redis);
+
 describe("HealthController del gateway", () => {
   const fetchOriginal = global.fetch;
 
@@ -19,7 +27,7 @@ describe("HealthController del gateway", () => {
   it("agrega el estado de todos los backends cuando responden", async () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
 
-    const resultado = await new HealthController(config()).check();
+    const resultado = await controlador().check();
 
     expect(resultado.status).toBe("healthy");
   });
@@ -29,7 +37,7 @@ describe("HealthController del gateway", () => {
   it("la salud pública no dice qué servicios hay ni cuál falla", async () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
 
-    const resultado = await new HealthController(config()).check();
+    const resultado = await controlador().check();
 
     expect(resultado).not.toHaveProperty("services");
   });
@@ -37,16 +45,20 @@ describe("HealthController del gateway", () => {
   it("el detalle sí enumera cada servicio con su estado", async () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
 
-    const resultado = await new HealthController(config()).detalle();
+    const resultado = await controlador().detalle();
 
-    expect(resultado.services).toEqual({ auth: "healthy", core: "healthy" });
+    expect(resultado.services).toEqual({
+      auth: "healthy",
+      core: "healthy",
+      redis: "healthy",
+    });
   });
 
   it("consulta el /health de cada servicio", async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
     global.fetch = fetchMock as never;
 
-    await new HealthController(config()).check();
+    await controlador().check();
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:3001/health",
@@ -64,7 +76,7 @@ describe("HealthController del gateway", () => {
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: false }) as never;
 
-    const resultado = await new HealthController(config()).detalle();
+    const resultado = await controlador().detalle();
 
     expect(resultado.services.core).toBe("unhealthy");
     expect(resultado.status).toBe("degraded");
@@ -78,16 +90,65 @@ describe("HealthController del gateway", () => {
       .mockResolvedValueOnce({ ok: true })
       .mockRejectedValueOnce(new Error("ECONNREFUSED")) as never;
 
-    const resultado = await new HealthController(config()).detalle();
+    const resultado = await controlador().detalle();
 
     expect(resultado.services.core).toBe("unreachable");
     expect(resultado.status).toBe("degraded");
   });
 
+  it("degradado responde 503, para que un monitor lo vea sin leer el cuerpo", async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false }) as never;
+    const res = { status: jest.fn() };
+
+    const resultado = await controlador().check(res as never);
+
+    expect(resultado.status).toBe("degraded");
+    expect(res.status).toHaveBeenCalledWith(503);
+  });
+
+  it("sano no toca el código de respuesta", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
+    const res = { status: jest.fn() };
+
+    await controlador().check(res as never);
+
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it("sin Redis está degradado aunque los backends respondan", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
+    const caido = {
+      ping: jest.fn().mockRejectedValue(new Error("ECONNREFUSED")),
+    } as unknown as Redis;
+
+    const resultado = await controlador(caido).detalle();
+
+    expect(resultado.services.redis).toBe("unreachable");
+    expect(resultado.status).toBe("degraded");
+  });
+
+  it("no espera para siempre a un Redis que no contesta", async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
+    const colgado = {
+      ping: jest.fn().mockReturnValue(new Promise(() => undefined)),
+    } as unknown as Redis;
+
+    const pendiente = controlador(colgado).detalle();
+    await jest.advanceTimersByTimeAsync(1000);
+    const resultado = await pendiente;
+    jest.useRealTimers();
+
+    expect(resultado.services.redis).toBe("unreachable");
+  });
+
   it("incluye una marca de tiempo ISO", async () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
 
-    const resultado = await new HealthController(config()).check();
+    const resultado = await controlador().check();
 
     expect(new Date(resultado.timestamp).toISOString()).toBe(
       resultado.timestamp

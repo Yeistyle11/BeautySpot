@@ -57,6 +57,19 @@ fallo de migración dejaría al servicio sin arrancar en lugar de fallar en un
 paso de despliegue visible. Hay que lanzar `migration:run` de los siete
 servicios **antes** de levantar los contenedores.
 
+Lo que sí hace cada servicio al arrancar con `NODE_ENV=production` es
+**comprobar** que no falte ninguna: compara las migraciones compiladas en su
+`dist/migrations` con la tabla `migrations` y, si hay pendientes, no arranca:
+
+```
+No se pudo iniciar el servicio: Hay 1 migración(es) sin aplicar: DevolucionParcial1700000000022.
+Aplícalas con `npm run migration:run` antes de arrancar (DEPLOY.md).
+```
+
+Sin esa comprobación el servicio arrancaba, su `/health` (`SELECT 1`) seguía
+en verde y el fallo salía como 500 en la primera petición que tocara la columna
+nueva. Ahora el contenedor no llega a `healthy` y `up -d --wait` lo dice.
+
 La lista de entidades de cada servicio vive en un único `src/orm-entities.ts`
 que comparten `app.module.ts` y `data-source.ts`. No la dupliques: si las dos
 divergen, `migration:generate` compara el esquema contra una lista incompleta y
@@ -122,7 +135,10 @@ Los ocho servicios exponen `GET /health` y los nueve Dockerfile declaran
   único que miran las _readiness probes_: un 200 con `"unhealthy"` en el cuerpo
   dejaría al orquestador enviando tráfico a un servicio que no puede atender.
 - El gateway expone además un health agregado, que consulta el `/health` de los
-  siete y devuelve `healthy` o `degraded`.
+  siete y hace `PING` a su Redis (sin él, el login y la reserva pública fallan
+  cerrados). Responde **200 `healthy` o 503 `degraded`**, así que un monitor
+  externo puede vigilar solo esa URL. El desglose por servicio está en
+  `/health/detalle`, detrás del secreto interno.
 
 El endpoint es público por diseño: `@Public()` lo exime de `JwtAuthGuard` y de
 `BusinessScopeGuard`, `RolesGuard` lo deja pasar al no llevar `@Roles`, y
@@ -144,6 +160,12 @@ El endpoint es público por diseño: `@Public()` lo exime de `JwtAuthGuard` y de
 Recursos orientativos para un despliegue de un solo nodo: 4 vCPU y 8 GB de RAM.
 Son 9 contenedores de aplicación más tres de infraestructura; el build del
 frontend es la parte que más memoria consume.
+
+Cada contenedor lleva un tope de memoria (`mem_limit` en el compose): 2 GB
+Postgres, 384 MB Redis, 512 MB RabbitMQ, 512 MB cada microservicio, 384 MB el
+gateway y 768 MB el frontend. Si `docker stats` muestra un servicio rozando su
+tope de forma sostenida, se sube el suyo. El OOM-killer mata entonces ese
+contenedor (y `restart` lo levanta) en vez de elegir a Postgres.
 
 ---
 
@@ -594,6 +616,31 @@ desplegar, **una sola vez**:
 
 3. Desplegar con normalidad (`docker compose … up -d`). Redis arranca leyendo el
    AOF y nadie pierde la sesión.
+
+### Imágenes: dar el volumen al usuario de la aplicación
+
+Los contenedores corren como el usuario `node` (uid 1000), no como root. Un
+volumen `media_data` nuevo nace ya de `node`. Uno creado por una versión
+anterior es de root, y core no podría guardar imágenes nuevas: las subidas
+fallarían. Se arregla **una sola vez**, antes de desplegar:
+
+1. Averiguar el nombre del volumen (lleva delante el nombre del proyecto):
+
+   ```bash
+   docker volume ls | grep media_data
+   ```
+
+   Debe salir una línea como `local  beautyspot-demo_media_data`.
+
+2. Cambiarle el dueño, con ese nombre:
+
+   ```bash
+   docker run --rm -v beautyspot-demo_media_data:/m alpine chown -R 1000:1000 /m
+   ```
+
+   No imprime nada si va bien.
+
+3. Tras desplegar, subir una foto desde el panel y comprobar que se ve.
 
 ### Actualización de versión
 

@@ -4,7 +4,8 @@
 #   1. Construir las 9 imágenes con la raíz del monorepo como contexto (DEPLOY.md §2).
 #   2. Rellenar `.env` a partir de `.env.prod.example` y los `env/*.env`.
 #   3. Aplicar las migraciones: `npm run migration:run` de los 7 servicios con
-#      base de datos. NO se ejecutan al arrancar (ver DEPLOY.md, bloqueante 2).
+#      base de datos. NO se ejecutan al arrancar, pero un servicio con
+#      migraciones pendientes se niega a arrancar (DEPLOY.md).
 #
 #   docker compose -f docker-compose.prod.yml up -d
 #
@@ -20,9 +21,25 @@ x-logging: &logging
     max-size: "20m"
     max-file: "5"
 
+# Contenedores de la aplicación: corren como `node` (Dockerfile), sin ninguna
+# capability de Linux (escuchan en puertos altos y no las necesitan) y sin poder
+# ganar privilegios con un binario setuid.
+x-app: &app
+  restart: unless-stopped
+  logging: *logging
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # Al desplegar, Nest cierra conexiones y termina lo que tiene entre manos
+  # (enableShutdownHooks); los 10 s por defecto pueden cortarlo a medias.
+  stop_grace_period: 30s
+
+# Topes de memoria para un VPS de 8 GB. Son límites, no reservas: sirven para
+# que un proceso que se dispara muera él solo en vez de que el OOM-killer del
+# host elija a Postgres. El consumo real se ve con `docker stats`.
 services:
   # ─── Infraestructura ──────────────────────────────────────────────────────
   postgres:
+    mem_limit: 2g
     image: postgres:16-alpine
     restart: unless-stopped
     logging: *logging
@@ -49,6 +66,7 @@ services:
       retries: 5
 
   redis:
+    mem_limit: 384m
     image: redis:7-alpine
     restart: unless-stopped
     logging: *logging
@@ -74,6 +92,7 @@ services:
       retries: 5
 
   rabbitmq:
+    mem_limit: 512m
     image: rabbitmq:3-management-alpine
     restart: unless-stopped
     logging: *logging
@@ -91,9 +110,9 @@ services:
 
   # ─── Microservicios ───────────────────────────────────────────────────────
   auth-service:
+    <<: *app
     image: beautyspot-auth-service:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 512m
     env_file: ./env/auth-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -101,9 +120,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   core-service:
+    <<: *app
     image: beautyspot-core-service:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 512m
     env_file: ./env/core-service.env
     # Las imágenes que suben los negocios. Sin volumen se perderían con cada
     # despliegue, y van en las copias de seguridad junto a la base (DEPLOY.md).
@@ -115,9 +134,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   booking-service:
+    <<: *app
     image: beautyspot-booking-service:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 512m
     env_file: ./env/booking-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -125,9 +144,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   payment-service:
+    <<: *app
     image: beautyspot-payment-service:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 512m
     env_file: ./env/payment-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -135,9 +154,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   notification-service:
+    <<: *app
     image: beautyspot-notification-service:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 512m
     env_file: ./env/notification-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -145,9 +164,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   marketplace-service:
+    <<: *app
     image: beautyspot-marketplace-service:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 512m
     env_file: ./env/marketplace-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -155,9 +174,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   analytics-service:
+    <<: *app
     image: beautyspot-analytics-service:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 512m
     env_file: ./env/analytics-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -166,9 +185,9 @@ services:
 
   # ─── Borde: lo único accesible desde el host ──────────────────────────────
   api-gateway:
+    <<: *app
     image: beautyspot-api-gateway:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 384m
     env_file: ./env/api-gateway.env
     ports:
       # Sólo el loopback: el TLS y la exposición pública los pone el reverse proxy.
@@ -186,9 +205,9 @@ services:
       analytics-service: { condition: service_healthy }
 
   frontend:
+    <<: *app
     image: beautyspot-frontend:${VERSION}
-    restart: unless-stopped
-    logging: *logging
+    mem_limit: 768m
     env_file: ./env/frontend.env
     ports:
       - "127.0.0.1:8080:8080"

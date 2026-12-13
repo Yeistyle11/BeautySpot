@@ -20,6 +20,10 @@ COPY --from=builder /app/services/booking-service ./services/booking-service
 WORKDIR /app/services/booking-service
 EXPOSE 3003
 
+# Sin privilegios: una ejecución remota de código no da root dentro del
+# contenedor. Todo lo copiado es de root y solo lectura para este usuario.
+USER node
+
 # El orquestador necesita saber si el proceso atiende, no solo si vive.
 # Se usa el /health del propio servicio (node, para no depender de curl,
 # que la imagen alpine no trae).

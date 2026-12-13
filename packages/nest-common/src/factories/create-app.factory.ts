@@ -1,7 +1,14 @@
 import { NestFactory, Reflector } from "@nestjs/core";
-import { ClassSerializerInterceptor, Logger, type Type } from "@nestjs/common";
+import {
+  ClassSerializerInterceptor,
+  Logger,
+  type INestApplication,
+  type Type,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import helmet from "helmet";
+import * as path from "path";
+import { DataSource } from "typeorm";
 import { JwtAuthGuard } from "../guards/jwt-auth.guard";
 import { BusinessScopeGuard } from "../guards/business-scope.guard";
 import { RolesGuard } from "../guards/roles.guard";
@@ -21,6 +28,7 @@ import { buildCorsOptions } from "./cors.options";
 import { requestContextMiddleware } from "../observability/request-context";
 import { StructuredLogger } from "../observability/structured.logger";
 import { LatenciaInterceptor } from "../observability/latencia.interceptor";
+import { exigirMigracionesAlDia } from "./migraciones-al-dia";
 import {
   validarEntorno,
   type RequisitosDeEntorno,
@@ -55,6 +63,15 @@ function resolverDeVersiones(
     // servicios sin tabla de usuarios. Capturarlo exige `abortOnError: false`
     // al crear la aplicación; sin él, el propio `get` mata el proceso.
     return new HttpTokenVersionResolver(new InternalHttpClient(configService));
+  }
+}
+
+/** El DataSource de TypeORM del servicio, o null si no usa base de datos. */
+function baseDeDatosDe(app: Pick<INestApplication, "get">): DataSource | null {
+  try {
+    return app.get(DataSource, { strict: false }) as DataSource;
+  } catch {
+    return null;
   }
 }
 
@@ -139,6 +156,15 @@ export async function createMicroserviceApp(
   app.enableShutdownHooks();
 
   await app.init();
+
+  // Las migraciones compiladas quedan junto a main.js, en dist/migrations.
+  const baseDeDatos = baseDeDatosDe(app);
+  if (baseDeDatos) {
+    await exigirMigracionesAlDia(
+      baseDeDatos,
+      path.join(path.dirname(require.main?.filename ?? "."), "migrations")
+    );
+  }
 
   const port = Number(process.env.PORT ?? DEFAULT_PORT);
   await app.listen(port);

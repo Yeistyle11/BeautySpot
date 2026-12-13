@@ -20,6 +20,14 @@ COPY --from=builder /app/services/core-service ./services/core-service
 WORKDIR /app/services/core-service
 EXPOSE 3002
 
+# Las imágenes subidas por los negocios se escriben aquí (volumen media_data):
+# es lo único que el servicio necesita poder escribir.
+RUN mkdir -p /data/media && chown node:node /data/media
+
+# Sin privilegios: una ejecución remota de código no da root dentro del
+# contenedor. Todo lo copiado es de root y solo lectura para este usuario.
+USER node
+
 # El orquestador necesita saber si el proceso atiende, no solo si vive.
 # Se usa el /health del propio servicio (node, para no depender de curl,
 # que la imagen alpine no trae).

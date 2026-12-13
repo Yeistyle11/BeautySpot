@@ -106,6 +106,10 @@ export {
   createMicroserviceApp,
   bootstrapMicroservice,
 } from "./factories/create-app.factory";
+export {
+  exigirMigracionesAlDia,
+  migracionesPendientes,
+} from "./factories/migraciones-al-dia";
 export { buildCorsOptions } from "./factories/cors.options";
 export { assertJwtSecret } from "./security/assert-jwt-secret";
 export { validarEntorno, problemasDelEntorno } from "./config/validar-entorno";
