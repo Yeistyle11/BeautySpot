@@ -20,6 +20,9 @@ updates:
     commit-message:
       prefix: "chore(dependencias)"
 
+  # Las actions van fijadas por SHA, con la versión en un comentario: una
+  # etiqueta se puede mover a otro código, un SHA no. Dependabot actualiza el
+  # SHA y el comentario juntos.
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -3,7 +3,7 @@ version: "3.9"
 services:
   # ─── PostgreSQL para Tests ───────────────────────────────────────────
   postgres-test:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: beautyspot-postgres-test
     restart: unless-stopped
     environment:
@@ -23,7 +23,7 @@ services:
 
   # ─── Redis para Tests ───────────────────────────────────────────────
   redis-test:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     container_name: beautyspot-redis-test
     restart: unless-stopped
     ports:
@@ -42,7 +42,7 @@ services:
 
   # ─── RabbitMQ para Tests ────────────────────────────────────────────
   rabbitmq-test:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:3.13.7-management-alpine
     container_name: beautyspot-rabbitmq-test
     restart: unless-stopped
     environment:

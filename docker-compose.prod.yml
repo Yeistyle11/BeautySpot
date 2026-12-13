@@ -36,11 +36,17 @@ x-app: &app
 # Topes de memoria para un VPS de 8 GB. Son límites, no reservas: sirven para
 # que un proceso que se dispara muera él solo en vez de que el OOM-killer del
 # host elija a Postgres. El consumo real se ve con `docker stats`.
+#
+# La infraestructura va fijada a una versión concreta, la misma en desarrollo,
+# pruebas y CI: un `up` no puede traer otra distinta por sorpresa. Subirla es
+# cambiar el número en los cuatro sitios (los tres compose y tests.yml) y
+# recrear el contenedor; un salto mayor de Postgres o RabbitMQ pide además el
+# procedimiento de DEPLOY.md §8.
 services:
   # ─── Infraestructura ──────────────────────────────────────────────────────
   postgres:
     mem_limit: 2g
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     restart: unless-stopped
     logging: *logging
     environment:
@@ -67,7 +73,7 @@ services:
 
   redis:
     mem_limit: 384m
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     restart: unless-stopped
     logging: *logging
     # Redis guarda las sesiones (los refresh tokens) y la cola de correos: si se
@@ -93,7 +99,7 @@ services:
 
   rabbitmq:
     mem_limit: 512m
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:3.13.7-management-alpine
     restart: unless-stopped
     logging: *logging
     environment:

@@ -529,18 +529,17 @@ al gateway por la red de Docker. El gateway publica su puerto en el loopback
 solo para diagnosticar desde el propio servidor; el proxy no lo usa.
 
 Con [Caddy](https://caddyserver.com), instalado en el host, el certificado de
-Let's Encrypt se obtiene y se renueva solo. `/etc/caddy/Caddyfile`:
+Let's Encrypt se obtiene y se renueva solo. El archivo está versionado en
+`infra/caddy/Caddyfile`:
 
-```caddy
-appbeautyspot.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:8080
-}
-
-www.appbeautyspot.com {
-	redir https://appbeautyspot.com{uri} permanent
-}
+```bash
+sudo cp infra/caddy/Caddyfile /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
 ```
+
+`validate` debe terminar en `Valid configuration`; si no, no se recarga. El
+archivo del repo es la fuente: un cambio se hace ahí y se vuelve a copiar.
 
 `reverse_proxy` ya envía `X-Forwarded-For`, `X-Forwarded-Proto` y `Host`, y
 redirige HTTP a HTTPS sin configurar nada. El certificado es uno por host, sin
@@ -551,6 +550,36 @@ El rate limiting del gateway se apoya en la IP del cliente, que le llega tras
 mandara `/api` directo al gateway, sería un salto y habría que bajarlo a 1; con
 uno de más, cualquiera podría elegir su IP en `X-Forwarded-For` y saltarse el
 límite.
+
+### El servidor
+
+Lo que el host necesita además de Docker y Caddy. Cada punto con la orden que lo
+comprueba y lo que debe responder:
+
+- **Cortafuegos: solo SSH, HTTP y HTTPS.** `sudo ufw status` debe decir
+  `Status: active` y listar únicamente `OpenSSH`, `80`, `443` (y `443/udp`, que
+  usa Caddy para HTTP/3). Si no está activo:
+
+  ```bash
+  sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443
+  sudo ufw enable
+  ```
+
+  Primero `OpenSSH`: activarlo sin él corta la sesión. Docker se salta `ufw` con
+  los puertos que publica, y por eso el compose publica solo en `127.0.0.1`.
+
+- **Nada más escuchando hacia fuera.** `sudo ss -tlnp | grep -v 127.0.0.1`
+  muestra solo `:22`, `:80` y `:443` (además de las líneas de `[::1]`).
+- **SSH solo con clave.** `sudo sshd -T | grep -E 'passwordauthentication|permitrootlogin'`
+  debe dar `passwordauthentication no` y `permitrootlogin no`. Antes de
+  cambiarlo hay que comprobar que se entra con la clave desde otra terminal.
+- **Parches de seguridad automáticos.** `systemctl is-enabled unattended-upgrades`
+  responde `enabled`. Si no: `sudo apt install unattended-upgrades`.
+- **Zona horaria.** `timedatectl` muestra la del negocio: los crons de copias y
+  vigilancia la usan.
+- **Disco.** `df -h /` por debajo del 70 % antes de construir: cada versión
+  añade sus imágenes (`docker system df` dice cuánto ocupan), y la anterior se
+  queda como vuelta atrás.
 
 ---
 
@@ -804,6 +833,33 @@ docker compose -f docker-compose.prod.yml up -d --wait
 
 Parar el gateway primero impide que entre nada nuevo mientras se restaura.
 
+### Subir de versión la infraestructura
+
+Postgres, Redis y RabbitMQ van fijados a una versión concreta en los tres
+compose y en `tests.yml`. Subir un parche (`16.16` → `16.17`) es cambiar el
+número en los cuatro sitios, `up -d --wait` y listo. Los saltos mayores piden
+más:
+
+- **Postgres (16 → 17).** El formato de los datos cambia entre mayores: la
+  versión nueva no arranca sobre el volumen viejo. Se hace con la copia:
+  `backup.sh`, parar todo, crear un volumen nuevo con la versión nueva y
+  `restaurar.sh` en él. Antes, un `ensayar.sh` con la versión nueva.
+- **RabbitMQ (3.13 → 4.x).** Solo se puede saltar desde 3.13 y con todas las
+  _feature flags_ activadas. Antes de cambiar el número:
+
+  ```bash
+  docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmqctl enable_feature_flag all
+  docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmq-diagnostics check_if_any_deprecated_features_are_used
+  ```
+
+  La segunda debe terminar sin listar nada. Después se cambia la versión y
+  `up -d --wait rabbitmq`. Los eventos pendientes siguen en el outbox y se
+  publican al volver el broker. Hay que probarlo primero en desarrollo con
+  `npm run test:int` de los servicios.
+
+- **Redis (7.4 → 8).** Lee el AOF de la 7, pero cambia la licencia y algún
+  comportamiento: hay que leer sus notas de versión antes.
+
 ### Vigilancia
 
 Dos piezas, porque cada una ve lo que la otra no:
@@ -1001,6 +1057,7 @@ Despliegue:
 
 - [ ] Las 9 imágenes construidas desde la raíz del monorepo
 - [ ] Migraciones aplicadas antes de arrancar
-- [ ] Reverse proxy con HTTPS hacia el frontend y `TRUST_PROXY=2` en el gateway
+- [ ] Reverse proxy con HTTPS hacia el frontend (`infra/caddy/Caddyfile`) y `TRUST_PROXY=2` en el gateway
+- [ ] El servidor cumple «El servidor» (§6): cortafuegos, SSH con clave, parches automáticos
 - [ ] Verificaciones de la sección 7 completadas
 - [ ] Copias de seguridad de las 7 bases programadas

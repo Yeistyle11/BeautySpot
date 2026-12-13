@@ -1,0 +1,16 @@
+# Reverse proxy de BeautySpot, para Caddy instalado en el host.
+# Se instala con:  sudo cp infra/caddy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# Cambiar el dominio en los dos bloques si no es appbeautyspot.com.
+#
+# Todo entra por el frontend (127.0.0.1:8080), que reenvía /api al gateway por la
+# red de Docker. De ahí TRUST_PROXY=2 en el gateway: Caddy y Next son dos saltos.
+# Caddy obtiene y renueva el certificado solo, y redirige HTTP a HTTPS.
+
+appbeautyspot.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}
+
+www.appbeautyspot.com {
+	redir https://appbeautyspot.com{uri} permanent
+}

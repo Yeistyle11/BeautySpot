@@ -18,7 +18,7 @@ restic restore latest --tag "$ETIQUETA" --host beautyspot --target "$TRABAJO"
 
 log "Levantando un Postgres desechable"
 docker run -d --name "$CONTENEDOR" -e POSTGRES_PASSWORD=ensayo \
-  postgres:16-alpine >/dev/null
+  postgres:16.16-alpine >/dev/null
 until docker exec "$CONTENEDOR" pg_isready -U postgres >/dev/null 2>&1; do
   sleep 1
 done
