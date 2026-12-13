@@ -1989,8 +1989,8 @@ Grupos por causa raíz:
 | BS-134 | Alta    | G12   | Facturas     | Factura con serie e IVA por defecto si core no responde        | XS       | ⬜     |
 | BS-135 | Alta    | G12   | Avisos       | Avisos perdidos y marcados como procesados                     | S        | ✅     |
 | BS-136 | Media   | G12   | Común        | `pedirONulo` en lecturas que cambian el dato guardado          | S        | ⬜     |
-| BS-137 | Crítica | G13   | Gateway      | Cualquier cliente abre el circuit breaker de un servicio       | S        | ⬜     |
-| BS-138 | Alta    | G13   | Común        | `InternalHttpClient` convierte todo 4xx en 503                 | S        | ⬜     |
+| BS-137 | Crítica | G13   | Gateway      | Cualquier cliente abre el circuit breaker de un servicio       | S        | ✅     |
+| BS-138 | Alta    | G13   | Común        | `InternalHttpClient` convierte todo 4xx en 503                 | S        | ✅     |
 | BS-139 | Media   | G13   | Gateway      | Timeouts internos que no caben en el del gateway               | M        | ⬜     |
 | BS-140 | Media   | G13   | Gateway      | Rutas públicas duplicadas a mano en el gateway                 | M        | ⬜     |
 | BS-141 | Baja    | G13   | Gateway      | Breaker half-open, `/health` sin caché, cookie `%` → 500       | S        | ⬜     |
@@ -2047,6 +2047,7 @@ Grupos por causa raíz:
 | BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                     |
 | BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                             |
 | BS-124 | Hecha la fábrica compartida de RabbitMQ; quedan los eventos sin consumidor y las routing keys literales del correo            |
+| BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                   |
 
 ## Pendiente de decidir
 
@@ -2077,3 +2078,15 @@ Grupos por causa raíz:
   fallar el evento, que se reintenta. Sin destinatario no se encola nada
   (`CorreoSinDestinatario`).
 - **Pendiente:** BS-120 (`mandatory`) y el resto de BS-124.
+
+### G13 · Breaker del gateway (BS-137, BS-138) ✅
+
+- **Gateway (BS-137):** `prepararReenvio` resuelve destino y cabeceras y valida
+  la subida antes de `circuitBreaker.execute`. El breaker ignora toda
+  `HttpException` 4xx (`esFalloDelServicio`): ni suma fallo ni cuenta como
+  éxito.
+- **Llamadas internas (BS-138):** `ErrorDeServicioInterno` es una
+  `HttpException` con el estado del otro lado cuando es un rechazo de la
+  petición (`esRechazoDeLaPeticion`: 4xx salvo 401, 403, 408 y 429), con el
+  mensaje y el código de su sobre. Lo demás sigue siendo 503. El texto técnico
+  (servicio, estado, ruta) queda en `message` para los logs.
