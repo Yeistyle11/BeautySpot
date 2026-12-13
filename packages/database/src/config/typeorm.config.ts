@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "fs";
 import { DataSourceOptions, LogLevel } from "typeorm";
+import { RegistroSinParametros } from "./registro-sin-parametros";
 
 export type ServiceType = "read" | "write" | "default";
 
@@ -108,6 +109,7 @@ export function createTypeOrmConfig(
     migrationsRun: false,
     synchronize: !isProduction && synchronize,
     logging: loggingOptions,
+    logger: new RegistroSinParametros(loggingOptions),
     maxQueryExecutionTime: isProduction ? 1000 : 0,
     ssl: sslOptions(isProduction),
     extra: {
@@ -115,6 +117,10 @@ export function createTypeOrmConfig(
       application_name: `beautyspot-${serviceType}-${process.env.SERVICE_NAME || "unknown"}`,
       statement_timeout: isProduction ? 30000 : 0,
       query_timeout: isProduction ? 60000 : 0,
+      // Una consulta que espera un bloqueo más de 10 s falla en vez de hacer
+      // cola, y una transacción abandonada abierta suelta sus bloqueos al minuto.
+      lock_timeout: isProduction ? 10000 : 0,
+      idle_in_transaction_session_timeout: isProduction ? 60000 : 0,
     },
   };
 }
@@ -134,9 +140,28 @@ export function createMigrationDataSourceOptions(
   entities: EntityClass[],
   migrationsDir: string
 ): DataSourceOptions {
-  return createTypeOrmConfig(requireDatabaseUrl(), entities, "default", false, [
-    patronDeMigraciones(migrationsDir),
-  ]);
+  const opciones = createTypeOrmConfig(
+    requireDatabaseUrl(),
+    entities,
+    "default",
+    false,
+    [patronDeMigraciones(migrationsDir)]
+  );
+  return {
+    ...opciones,
+    // Crear un índice o reescribir una tabla grande pasa de los 30 s de la
+    // aplicación, y cortarlo revertiría la migración a medias del despliegue.
+    // El bloqueo sí se limita: la versión anterior sigue sirviendo mientras se
+    // migra, y un ALTER esperando un bloqueo detendría todas sus consultas
+    // detrás de él. Si salta, la migración se revierte entera y se reintenta.
+    extra: {
+      ...(opciones.extra as Record<string, unknown>),
+      statement_timeout: 0,
+      query_timeout: 0,
+      lock_timeout: 10000,
+      idle_in_transaction_session_timeout: 0,
+    },
+  } as DataSourceOptions;
 }
 
 /**

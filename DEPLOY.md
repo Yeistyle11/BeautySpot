@@ -963,14 +963,21 @@ rápida para detectar una consulta degradada.
 
 Con `NODE_ENV=production`, `packages/database` cambia automáticamente:
 
-| Ajuste              | Desarrollo         | Producción                                 |
-| ------------------- | ------------------ | ------------------------------------------ |
-| `synchronize`       | activado           | **desactivado**                            |
-| SSL a Postgres      | desactivado        | activado, verificando el certificado       |
-| Pool de conexiones  | 10                 | 30 escritura / 50 lectura / 40 por defecto |
-| `statement_timeout` | sin límite         | 30 s                                       |
-| `query_timeout`     | sin límite         | 60 s                                       |
-| Logging             | `query,error,warn` | `error,warn`                               |
+| Ajuste               | Desarrollo         | Producción                                      |
+| -------------------- | ------------------ | ----------------------------------------------- |
+| `synchronize`        | activado           | **desactivado**                                 |
+| SSL a Postgres       | desactivado        | activado, verificando el certificado            |
+| Pool de conexiones   | 10                 | 30 escritura / 50 lectura / 40 por defecto      |
+| `statement_timeout`  | sin límite         | 30 s                                            |
+| `query_timeout`      | sin límite         | 60 s                                            |
+| `lock_timeout`       | sin límite         | 10 s                                            |
+| Transacción inactiva | sin límite         | se corta al minuto                              |
+| Logging              | `query,error,warn` | `error,warn`, sin los parámetros de la consulta |
+
+> Las migraciones (`migration:run:dist`) no tienen tope de tiempo, para que un
+> índice sobre una tabla grande no se corte a medias, pero sí esperan un bloqueo
+> 10 s como mucho: la versión anterior sigue sirviendo mientras se migra. Si
+> salta, la migración se revierte entera y basta con repetir el comando.
 
 > El certificado se verifica salvo `DATABASE_SSL_REJECT_UNAUTHORIZED=false`, y
 > contra la CA de `DATABASE_CA_CERT` si se indica, que es lo que necesita una base

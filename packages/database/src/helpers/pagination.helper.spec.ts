@@ -11,6 +11,7 @@ describe("Pagination Helper", () => {
   beforeEach(() => {
     mockRepository = {
       findAndCount: jest.fn(),
+      metadata: { primaryColumns: [{ propertyName: "id" }] },
     } as any;
   });
 
@@ -89,7 +90,7 @@ describe("Pagination Helper", () => {
         ...findOptions,
         skip: 0,
         take: 10,
-        order: { createdAt: "DESC" },
+        order: { createdAt: "DESC", id: "ASC" },
       });
     });
 
@@ -101,7 +102,7 @@ describe("Pagination Helper", () => {
 
       expect(mockRepository.findAndCount).toHaveBeenCalledWith(
         expect.objectContaining({
-          order: { name: "DESC" },
+          order: { name: "DESC", id: "ASC" },
         })
       );
     });
@@ -114,7 +115,7 @@ describe("Pagination Helper", () => {
 
       expect(mockRepository.findAndCount).toHaveBeenCalledWith(
         expect.objectContaining({
-          order: { createdAt: "ASC" },
+          order: { createdAt: "ASC", id: "ASC" },
         })
       );
     });
@@ -132,7 +133,7 @@ describe("Pagination Helper", () => {
       expect(mockRepository.findAndCount).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { active: true },
-          order: { date: "DESC", startTime: "ASC" },
+          order: { date: "DESC", startTime: "ASC", id: "ASC" },
         })
       );
     });
@@ -176,7 +177,7 @@ describe("Pagination Helper", () => {
         relations: ["category"],
         skip: 0,
         take: 10,
-        order: { createdAt: "DESC" },
+        order: { createdAt: "DESC", id: "ASC" },
       });
     });
 
@@ -200,6 +201,41 @@ describe("Pagination Helper", () => {
     });
   });
 
+  describe("desempate", () => {
+    // Entre empates Postgres no garantiza el orden de una página a otra.
+    it("añade el id al final de un orden de un solo campo", async () => {
+      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      await paginate(mockRepository, {
+        page: 1,
+        limit: 10,
+        offset: 0,
+        sort: "name",
+        order: "ASC",
+      });
+
+      const orden = mockRepository.findAndCount.mock.calls[0][0]!.order;
+      expect(Object.entries(orden as object)).toEqual([
+        ["name", "ASC"],
+        ["id", "ASC"],
+      ]);
+    });
+
+    it("no lo duplica si el orden ya lo incluye", async () => {
+      mockRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      await paginate(
+        mockRepository,
+        { page: 1, limit: 10, offset: 0, sort: "name", order: "ASC" },
+        { order: { id: "DESC" } }
+      );
+
+      expect(mockRepository.findAndCount.mock.calls[0][0]!.order).toEqual({
+        id: "DESC",
+      });
+    });
+  });
+
   describe("paginarQueryBuilder", () => {
     const params: PaginateParams = {
       page: 2,
@@ -212,14 +248,27 @@ describe("Pagination Helper", () => {
     const datos = [{ id: "1" }, { id: "2" }];
 
     /** Query builder de mentira que encadena y devuelve lo que se le diga. */
-    function queryBuilder(total: number) {
-      const qb: Record<string, jest.Mock> = {
+    function queryBuilder(
+      total: number,
+      orderBys: Record<string, string> = {}
+    ) {
+      const qb = {
+        expressionMap: {
+          mainAlias: {
+            name: "c",
+            hasMetadata: true,
+            metadata: { primaryColumns: [{ propertyName: "id" }] },
+          },
+          orderBys,
+        },
         skip: jest.fn(),
         take: jest.fn(),
+        addOrderBy: jest.fn(),
         getManyAndCount: jest.fn().mockResolvedValue([datos, total]),
       };
       qb.skip.mockReturnValue(qb);
       qb.take.mockReturnValue(qb);
+      qb.addOrderBy.mockReturnValue(qb);
       return qb;
     }
 
@@ -250,12 +299,21 @@ describe("Pagination Helper", () => {
       expect(qb.take).toHaveBeenCalledWith(10);
     });
 
-    it("no toca el orden, que lo pone quien construye la consulta", async () => {
-      const qb = queryBuilder(2);
+    it("respeta el orden de quien construye la consulta y desempata por id", async () => {
+      const qb = queryBuilder(2, { "c.name": "ASC" });
 
       await paginarQueryBuilder(qb as never, params);
 
-      expect(qb.orderBy).toBeUndefined();
+      expect(qb.addOrderBy).toHaveBeenCalledTimes(1);
+      expect(qb.addOrderBy).toHaveBeenCalledWith("c.id", "ASC");
+    });
+
+    it("no repite el id si ya ordena por él", async () => {
+      const qb = queryBuilder(2, { "c.id": "DESC" });
+
+      await paginarQueryBuilder(qb as never, params);
+
+      expect(qb.addOrderBy).not.toHaveBeenCalled();
     });
 
     it("una página vacía no deja hasNext puesto", async () => {
