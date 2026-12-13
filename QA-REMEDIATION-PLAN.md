@@ -2016,10 +2016,10 @@ Grupos por causa raíz:
 | BS-161 | Media   | G15   | Negocio      | Alta de negocio llama a auth dentro de la transacción          | M        | ⬜     |
 | BS-162 | Baja    | G15   | Varios       | Preferencias sin unicidad, `take: 100`, purgas, 409 perdido    | S        | ⬜     |
 | BS-163 | Alta    | G16   | Analytics    | Reembolsos y reprogramaciones no llegan a los KPI              | M        | ⬜     |
-| BS-164 | Crítica | G17   | Operación    | Sin backups automáticos, externos ni probados                  | M        | ⬜     |
-| BS-165 | Alta    | G17   | Operación    | Redis sin AOF: perderlo revoca todas las sesiones              | XS       | ⬜     |
+| BS-164 | Crítica | G17   | Operación    | Sin backups automáticos, externos ni probados                  | M        | ✅     |
+| BS-165 | Alta    | G17   | Operación    | Redis sin AOF: perderlo revoca todas las sesiones              | XS       | ✅     |
 | BS-166 | Alta    | G17   | Operación    | Sin métricas ni alertas                                        | S        | ⬜     |
-| BS-167 | Alta    | G17   | Operación    | Logs de Docker sin rotación                                    | XS       | ⬜     |
+| BS-167 | Alta    | G17   | Operación    | Logs de Docker sin rotación                                    | XS       | ✅     |
 | BS-168 | Alta    | G17   | Operación    | Sin vuelta atrás de versión                                    | M        | ⬜     |
 | BS-169 | Media   | G17   | Operación    | Contenedores como root y sin límites de recursos               | S        | ⬜     |
 | BS-170 | Media   | G17   | Operación    | Nada impide arrancar sin migrar                                | S        | ⬜     |
@@ -2104,6 +2104,25 @@ Grupos por causa raíz:
 - **Tests de integración:** `transiciones-concurrentes` (booking) y
   `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
   han ejecutado: Docker no estaba levantado.
+
+### G17 · Operación (BS-164, BS-165, BS-167 ✅)
+
+- **Copias (BS-164):** `infra/backup/backup.sh` vuelca las 7 bases con
+  `pg_dump -Fc` y empaqueta `media_data`. Lo sube cifrado con restic a un
+  bucket externo, con retención 7/4/12. `restaurar.sh` usa
+  `pg_restore --clean --if-exists --single-transaction`, y `ensayar.sh` restaura
+  la última copia en un Postgres desechable. DEPLOY.md §8 trae la puesta en
+  marcha paso a paso y las líneas de cron. Los scripts no se han ejecutado contra
+  un repositorio real: el primer `backup.sh` en el VPS es su prueba.
+- **Redis (BS-165):**
+  - Usa `--appendonly yes --appendfsync everysec --maxmemory 256mb
+--maxmemory-policy noeviction`.
+  - La contraseña va en `REDISCLI_AUTH`, así que el healthcheck ya no la
+    lleva (parte de BS-174), y `${REDIS_PASSWORD:?}` impide arrancar sin ella.
+  - DEPLOY.md explica cómo activar AOF en caliente en un Redis que ya corría, para
+    que nadie pierda la sesión.
+- **Logs (BS-167):** el ancla `x-logging` (json-file, 5 × 20 MB) se aplica a los
+  12 contenedores.
 
 ### G14 · Aislamiento (BS-143…BS-147 ✅, BS-148 🟨)
 
