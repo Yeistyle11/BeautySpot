@@ -9,14 +9,15 @@ COPY . .
 RUN npm ci --legacy-peer-deps
 # turbo construye el servicio y, por dependsOn ^build, sus paquetes compartidos.
 RUN npx turbo run build --filter=@beautyspot/analytics-service
+# Fuera las dependencias de desarrollo (compilador, jest, eslint…): la imagen
+# solo ejecuta dist/, también para migrar (migration:run:dist).
+RUN npm prune --omit=dev --legacy-peer-deps
 
 FROM node:26.12.1-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages
-# migration:run compila src/ con ts-node, y su tsconfig extiende el de la raíz.
-COPY --from=builder /app/tsconfig.base.json ./tsconfig.base.json
 COPY --from=builder /app/services/analytics-service ./services/analytics-service
 WORKDIR /app/services/analytics-service
 EXPOSE 3007

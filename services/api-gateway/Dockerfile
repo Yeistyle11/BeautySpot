@@ -9,6 +9,9 @@ COPY . .
 RUN npm ci --legacy-peer-deps
 # turbo construye el servicio y, por dependsOn ^build, sus paquetes compartidos.
 RUN npx turbo run build --filter=@beautyspot/api-gateway
+# Fuera las dependencias de desarrollo (compilador, jest, eslint…): la imagen
+# solo ejecuta dist/, también para migrar (migration:run:dist).
+RUN npm prune --omit=dev --legacy-peer-deps
 
 FROM node:26.12.1-alpine
 WORKDIR /app

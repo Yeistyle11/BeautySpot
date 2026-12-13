@@ -3,7 +3,7 @@
 # Antes de levantarlo:
 #   1. Construir las 9 imágenes con la raíz del monorepo como contexto (DEPLOY.md §2).
 #   2. Rellenar `.env` a partir de `.env.prod.example` y los `env/*.env`.
-#   3. Aplicar las migraciones: `npm run migration:run` de los 7 servicios con
+#   3. Aplicar las migraciones: `npm run migration:run:dist` de los 7 servicios con
 #      base de datos. NO se ejecutan al arrancar, pero un servicio con
 #      migraciones pendientes se niega a arrancar (DEPLOY.md).
 #

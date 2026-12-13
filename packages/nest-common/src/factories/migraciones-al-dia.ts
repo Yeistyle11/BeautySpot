@@ -73,7 +73,7 @@ export async function exigirMigracionesAlDia(
   if (pendientes.length > 0) {
     throw new Error(
       `Hay ${pendientes.length} migración(es) sin aplicar: ${pendientes.join(", ")}. ` +
-        "Aplícalas con `npm run migration:run` antes de arrancar (DEPLOY.md)."
+        "Aplícalas con `npm run migration:run:dist` antes de arrancar (DEPLOY.md)."
     );
   }
 }

@@ -1,3 +1,4 @@
+import { existsSync, readdirSync } from "fs";
 import { DataSourceOptions, LogLevel } from "typeorm";
 
 export type ServiceType = "read" | "write" | "default";
@@ -126,16 +127,27 @@ export function createTypeOrmModuleOptions(
 }
 
 /**
- * Opciones del DataSource que usa el CLI de TypeORM: sin `synchronize` y con el
- * patrón de migraciones en `.ts` y `.js`.
+ * Opciones del DataSource que usa el CLI de TypeORM, sin `synchronize`. Sirve
+ * igual desde `src/` con ts-node que desde `dist/` con node.
  */
 export function createMigrationDataSourceOptions(
   entities: EntityClass[],
   migrationsDir: string
 ): DataSourceOptions {
   return createTypeOrmConfig(requireDatabaseUrl(), entities, "default", false, [
-    `${migrationsDir}/*.{ts,js}`,
+    patronDeMigraciones(migrationsDir),
   ]);
+}
+
+/**
+ * Las compiladas si las hay, si no las fuentes. Nunca las dos: junto a cada
+ * `.js` el build deja un `.d.ts`, que node no puede cargar.
+ */
+export function patronDeMigraciones(migrationsDir: string): string {
+  const compiladas =
+    existsSync(migrationsDir) &&
+    readdirSync(migrationsDir).some((archivo) => archivo.endsWith(".js"));
+  return `${migrationsDir}/*.${compiladas ? "js" : "ts"}`;
 }
 
 /** Lee DATABASE_URL o falla con un mensaje explícito en vez de conectar a un destino vacío. */

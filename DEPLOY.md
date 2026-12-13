@@ -63,7 +63,7 @@ Lo que sí hace cada servicio al arrancar con `NODE_ENV=production` es
 
 ```
 No se pudo iniciar el servicio: Hay 1 migración(es) sin aplicar: DevolucionParcial1700000000022.
-Aplícalas con `npm run migration:run` antes de arrancar (DEPLOY.md).
+Aplícalas con `npm run migration:run:dist` antes de arrancar (DEPLOY.md).
 ```
 
 Sin esa comprobación el servicio arrancaba, su `/health` (`SELECT 1`) seguía
@@ -248,15 +248,16 @@ entonces los servicios.** Las migraciones no se aplican solas:
 docker compose -f docker-compose.prod.yml up -d --wait postgres redis rabbitmq
 for s in auth core booking payment notification marketplace analytics; do
   docker compose -f docker-compose.prod.yml run --rm --no-deps \
-    "$s-service" npm run migration:run
+    "$s-service" npm run migration:run:dist
 done
 docker compose -f docker-compose.prod.yml up -d --wait
 ```
 
 Cada migración corre dentro de la imagen de su servicio, con su `env_file` y en
 la red de Docker, así que el servidor no necesita Node instalado ni Postgres
-publicado. La imagen trae `src/`, `ts-node` y el `tsconfig.base.json` de la raíz
-precisamente para esto.
+publicado. `migration:run:dist` aplica las migraciones ya compiladas en `dist/`
+con `node`: la imagen no lleva el compilador ni ninguna otra dependencia de
+desarrollo. En desarrollo se usa `migration:run`, que las toma de `src/`.
 
 Puntos importantes:
 

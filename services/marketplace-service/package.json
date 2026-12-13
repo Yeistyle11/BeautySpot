@@ -7,6 +7,8 @@
     "build": "nest build",
     "start": "node dist/main",
     "migration:run": "node -r ts-node/register ../../node_modules/typeorm/cli.js -d src/data-source.ts migration:run",
+    "migration:run:dist": "node ../../node_modules/typeorm/cli.js -d dist/data-source.js migration:run",
+    "migration:show:dist": "node ../../node_modules/typeorm/cli.js -d dist/data-source.js migration:show",
     "migration:revert": "node -r ts-node/register ../../node_modules/typeorm/cli.js -d src/data-source.ts migration:revert",
     "migration:generate": "node -r ts-node/register ../../node_modules/typeorm/cli.js -d src/data-source.ts migration:generate",
     "test": "jest",
