@@ -1995,12 +1995,12 @@ Grupos por causa raíz:
 | BS-140 | Media   | G13   | Gateway      | Rutas públicas duplicadas a mano en el gateway                 | M        | ⬜     |
 | BS-141 | Baja    | G13   | Gateway      | Breaker half-open, `/health` sin caché, cookie `%` → 500       | S        | ⬜     |
 | BS-142 | Media   | G13   | Común        | El `requestId` no cruza las llamadas internas ni el outbox     | S        | ⬜     |
-| BS-143 | Alta    | G14   | Sesión       | ADMIN toma la cuenta global de un miembro de varios negocios   | M        | ⬜     |
-| BS-144 | Alta    | G14   | Clientes     | Ficha de otro negocio usable y legible (`resolve` sin tenant)  | S        | ⬜     |
-| BS-145 | Media   | G14   | Agenda       | PROFESSIONAL extrae contactos buscando en la agenda            | S        | ❓     |
-| BS-146 | Media   | G14   | Negocio      | Un ADMIN puede dar de baja el negocio                          | XS       | ⬜     |
-| BS-147 | Alta    | G14   | Sesión       | Bloqueo por intentos evadible con peticiones en paralelo       | S        | ⬜     |
-| BS-148 | Media   | G14   | Sesión       | Bloqueo dirigido de cuenta ajena que el reseteo no levanta     | S        | ⬜     |
+| BS-143 | Alta    | G14   | Sesión       | ADMIN toma la cuenta global de un miembro de varios negocios   | M        | ✅     |
+| BS-144 | Alta    | G14   | Clientes     | Ficha de otro negocio usable y legible (`resolve` sin tenant)  | S        | ✅     |
+| BS-145 | Media   | G14   | Agenda       | PROFESSIONAL extrae contactos buscando en la agenda            | S        | ✅     |
+| BS-146 | Media   | G14   | Negocio      | Un ADMIN puede dar de baja el negocio                          | XS       | ✅     |
+| BS-147 | Alta    | G14   | Sesión       | Bloqueo por intentos evadible con peticiones en paralelo       | S        | ✅     |
+| BS-148 | Media   | G14   | Sesión       | Bloqueo dirigido de cuenta ajena que el reseteo no levanta     | S        | 🟨     |
 | BS-149 | Media   | G14   | Sesión       | Pre-secuestro de cuenta con un correo ajeno                    | S        | ⬜     |
 | BS-150 | Baja    | G14   | Varios       | Staff de otro negocio, campos sin tope, imágenes externas      | XS       | ⬜     |
 | BS-151 | Alta    | G15   | Clientes     | Fusionar fichas con contactos complementarios da 500           | S        | ⬜     |
@@ -2051,11 +2051,15 @@ Grupos por causa raíz:
 | BS-128 | Estado `PARTIALLY_REFUNDED` (no tabla de reembolsos): `refund_amount` acumula; motivo, fecha y autor son los de la última devolución |
 | BS-128 | Un cobro devuelto en parte se factura por lo que se quedó el negocio                                                                 |
 | BS-125 | El cambio de estado de una cita que otro acaba de cambiar responde 409, no 400                                                       |
+| BS-145 | Un PROFESSIONAL ve toda la agenda pero solo opera sus citas (las que atiende o donde tiene una línea); con las demás, 403            |
+| BS-145 | El PROFESSIONAL busca citas solo por el nombre del cliente, nunca por correo ni teléfono                                             |
+| BS-143 | Activar y desactivar desde el staff toca la membresía; la cuenta global solo la edita su titular si trabaja en más de un negocio     |
 
 ## Pendiente de decidir
 
-- **BS-145:** ¿un PROFESSIONAL ve y opera toda la agenda del negocio o solo la
-  suya? La búsqueda por datos de contacto se corrige en cualquier caso.
+- **BS-148 (resto):** bloqueo por cuenta+IP o CAPTCHA, y aviso por correo al
+  titular cuando su cuenta se bloquea (evento y plantilla nuevos en
+  notification).
 - **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.
 
 ## Detalle
@@ -2100,6 +2104,30 @@ Grupos por causa raíz:
 - **Tests de integración:** `transiciones-concurrentes` (booking) y
   `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
   han ejecutado: Docker no estaba levantado.
+
+### G14 · Aislamiento (BS-143…BS-147 ✅, BS-148 🟨)
+
+- **Staff (BS-143):** `exigirCuentaSoloDeEsteNegocio` (auth) rechaza editar a
+  quien es OWNER de algún negocio o tiene otra membresía activa. `toggleActive`
+  cambia solo la membresía; al reactivar, la cuenta se reactiva únicamente si
+  no tiene otra membresía.
+- **Fichas (BS-144):** `/internal/profiles/resolve` exige `businessId` y busca
+  cliente y profesional dentro de él. `exigirClienteDelNegocio` (nest-common)
+  valida la ficha contra core en el alta de citas, walk-ins, cobros sin cita y
+  facturas a mano. El cobro de una cita exige que sea al cliente de la cita, y
+  los ids de `CreatePaymentDto` y `CreateInvoiceDto` son `@IsUUID`.
+- **Agenda (BS-145):** `exigirCitaPropia` (booking) consulta a core
+  `/internal/profiles/professional-by-user`. Si falla, no se opera la cita. El
+  PROFESSIONAL busca con `soloNombre`. El frontend oculta las acciones sobre
+  citas ajenas (`citasQuePuedeOperar`).
+- **Negocio (BS-146):** `DELETE /businesses/:id` es solo de OWNER y SUPER_ADMIN, y
+  el `active` del PATCH también.
+- **Acceso (BS-147, BS-148):**
+  - El contador de fallos se incrementa en la base, con `RETURNING`, y el
+    bloqueo lo escribe un único UPDATE condicionado.
+  - El reseteo consume el token con `WHERE used_at IS NULL` y limpia el bloqueo.
+  - El bucket de cuenta del gateway es por operación.
+  - Falta lo que está en «Pendiente de decidir».
 
 ### G13 · Breaker del gateway (BS-137, BS-138) ✅
 
