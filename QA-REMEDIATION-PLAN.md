@@ -1977,12 +1977,12 @@ Grupos por causa raíz:
 | BS-122 | Media   | G10   | Eventos      | Reclamo del outbox sin lease; purga sin índice                 | S        | ✅     |
 | BS-123 | Media   | G10   | Eventos      | `timestamp` del evento = momento de publicar                   | XS       | ✅     |
 | BS-124 | Baja    | G10   | Eventos      | Config de RabbitMQ copiada 8 veces; eventos sin dueño          | S        | 🟨     |
-| BS-125 | Alta    | G11   | Agenda       | Transiciones de cita sin guarda: doble evento y puntos         | S        | ⬜     |
-| BS-126 | Alta    | G11   | Pagos        | Se puede cobrar una cita cancelada o no asistida               | XS       | ⬜     |
-| BS-127 | Alta    | G11   | Caja         | Movimiento manual entra en una sesión ya cerrada               | XS       | ⬜     |
-| BS-128 | Alta    | G11   | Pagos        | Un reembolso parcial marca todo el pago REFUNDED               | M        | ⬜     |
-| BS-129 | Alta    | G11   | Pagos        | Corregir un cobro compite con reembolsarlo                     | S        | ⬜     |
-| BS-130 | Media   | G11   | Pagos        | Cobrar dos veces la misma cita responde 500                    | XS       | ⬜     |
+| BS-125 | Alta    | G11   | Agenda       | Transiciones de cita sin guarda: doble evento y puntos         | S        | ✅     |
+| BS-126 | Alta    | G11   | Pagos        | Se puede cobrar una cita cancelada o no asistida               | XS       | ✅     |
+| BS-127 | Alta    | G11   | Caja         | Movimiento manual entra en una sesión ya cerrada               | XS       | ✅     |
+| BS-128 | Alta    | G11   | Pagos        | Un reembolso parcial marca todo el pago REFUNDED               | M        | ✅     |
+| BS-129 | Alta    | G11   | Pagos        | Corregir un cobro compite con reembolsarlo                     | S        | ✅     |
+| BS-130 | Media   | G11   | Pagos        | Cobrar dos veces la misma cita responde 500                    | XS       | ✅     |
 | BS-131 | Media   | G11   | Pagos        | Canje de puntos: saga sin compensación duradera                | M        | ⬜     |
 | BS-132 | Media   | G11   | Pagos        | Dinero en coma flotante; faltan CHECK de dominio               | S        | ⬜     |
 | BS-133 | Alta    | G12   | Común        | La caché guarda el valor de respaldo (zona, política, horario) | S        | ⬜     |
@@ -2039,21 +2039,23 @@ Grupos por causa raíz:
 
 ## Decisiones tomadas
 
-| Tema   | Decisión                                                                                                                      |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Ronda  | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden                                                       |
-| Ramas  | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):`                                                      |
-| BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos |
-| BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                     |
-| BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                             |
-| BS-124 | Hecha la fábrica compartida de RabbitMQ; quedan los eventos sin consumidor y las routing keys literales del correo            |
-| BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                   |
+| Tema   | Decisión                                                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Ronda  | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden                                                              |
+| Ramas  | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):`                                                             |
+| BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos        |
+| BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                            |
+| BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                                    |
+| BS-124 | Hecha la fábrica compartida de RabbitMQ; quedan los eventos sin consumidor y las routing keys literales del correo                   |
+| BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                          |
+| BS-128 | Estado `PARTIALLY_REFUNDED` (no tabla de reembolsos): `refund_amount` acumula; motivo, fecha y autor son los de la última devolución |
+| BS-128 | Un cobro devuelto en parte se factura por lo que se quedó el negocio                                                                 |
+| BS-125 | El cambio de estado de una cita que otro acaba de cambiar responde 409, no 400                                                       |
 
 ## Pendiente de decidir
 
 - **BS-145:** ¿un PROFESSIONAL ve y opera toda la agenda del negocio o solo la
   suya? La búsqueda por datos de contacto se corrige en cualquier caso.
-- **BS-128:** estado `PARTIALLY_REFUNDED` frente a tabla de reembolsos.
 - **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.
 
 ## Detalle
@@ -2078,6 +2080,26 @@ Grupos por causa raíz:
   fallar el evento, que se reintenta. Sin destinatario no se encola nada
   (`CorreoSinDestinatario`).
 - **Pendiente:** BS-120 (`mandatory`) y el resto de BS-124.
+
+### G11 · Dinero y estados (BS-125…BS-130) ✅
+
+- **Citas (BS-125):** `transicionar` (booking) escribe con el estado de origen
+  en el WHERE. Si no toca ninguna fila responde 409 y no encola el evento.
+  Cubre confirmar, empezar, completar, cancelar, no presentado y reagendar.
+- **Cobro de cita (BS-126, BS-130):** el contrato con booking trae `status`; se
+  rechazan CANCELLED y NO_SHOW. El choque con `uq_payments_cita_viva` es 409.
+- **Caja (BS-127):** `registerMovement` bloquea la sesión (`pessimistic_write`)
+  dentro de una transacción, como el cierre. El importe tiene que ser > 0.
+- **Devoluciones (BS-128):** `PARTIALLY_REFUNDED` entra en el CHECK y en
+  `uq_payments_cita_viva` (migración `DevolucionParcial`, que también pasa a
+  ese estado los REFUNDED con `refund_amount < amount`). La salida de efectivo
+  descuenta lo que ya salió en devoluciones anteriores. El evento lleva lo
+  devuelto esa vez.
+- **Corrección (BS-129):** devolución y corrección releen el cobro con
+  `pessimistic_write` y revalidan el estado dentro de la transacción.
+- **Tests de integración:** `transiciones-concurrentes` (booking) y
+  `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
+  han ejecutado: Docker no estaba levantado.
 
 ### G13 · Breaker del gateway (BS-137, BS-138) ✅
 
