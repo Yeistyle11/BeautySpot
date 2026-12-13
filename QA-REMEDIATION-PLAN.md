@@ -2018,15 +2018,15 @@ Grupos por causa raíz:
 | BS-163 | Alta    | G16   | Analytics    | Reembolsos y reprogramaciones no llegan a los KPI              | M        | ⬜     |
 | BS-164 | Crítica | G17   | Operación    | Sin backups automáticos, externos ni probados                  | M        | ✅     |
 | BS-165 | Alta    | G17   | Operación    | Redis sin AOF: perderlo revoca todas las sesiones              | XS       | ✅     |
-| BS-166 | Alta    | G17   | Operación    | Sin métricas ni alertas                                        | S        | ⬜     |
+| BS-166 | Alta    | G17   | Operación    | Sin métricas ni alertas                                        | S        | ✅     |
 | BS-167 | Alta    | G17   | Operación    | Logs de Docker sin rotación                                    | XS       | ✅     |
-| BS-168 | Alta    | G17   | Operación    | Sin vuelta atrás de versión                                    | M        | ⬜     |
-| BS-169 | Media   | G17   | Operación    | Contenedores como root y sin límites de recursos               | S        | ⬜     |
-| BS-170 | Media   | G17   | Operación    | Nada impide arrancar sin migrar                                | S        | ⬜     |
-| BS-171 | Media   | G17   | Operación    | El health del gateway da 200 degradado y sin Redis             | S        | ⬜     |
-| BS-172 | Media   | G17   | Operación    | Build no reproducible; cadena de suministro sin vigilar        | M        | ⬜     |
-| BS-173 | Media   | G17   | Operación    | Sin procedimiento de rotación de secretos                      | S        | ⬜     |
-| BS-174 | Baja    | G17   | Operación    | Imágenes sin fijar, corte al desplegar, Caddyfile fuera        | XS       | ⬜     |
+| BS-168 | Alta    | G17   | Operación    | Sin vuelta atrás de versión                                    | M        | ✅     |
+| BS-169 | Media   | G17   | Operación    | Contenedores como root y sin límites de recursos               | S        | ✅     |
+| BS-170 | Media   | G17   | Operación    | Nada impide arrancar sin migrar                                | S        | ✅     |
+| BS-171 | Media   | G17   | Operación    | El health del gateway da 200 degradado y sin Redis             | S        | ✅     |
+| BS-172 | Media   | G17   | Operación    | Build no reproducible; cadena de suministro sin vigilar        | M        | 🟨     |
+| BS-173 | Media   | G17   | Operación    | Sin procedimiento de rotación de secretos                      | S        | ✅     |
+| BS-174 | Baja    | G17   | Operación    | Imágenes sin fijar, corte al desplegar, Caddyfile fuera        | XS       | 🟨     |
 | BS-175 | Alta    | G18   | Tests        | Nadie prueba el aislamiento entre negocios con datos reales    | L        | ⬜     |
 | BS-176 | Alta    | G18   | Tests        | Outbox → RabbitMQ → consumidor nunca se ejecuta                | L        | ⬜     |
 | BS-177 | Alta    | G18   | Tests        | Rate limit y sesión solo con Redis simulado                    | M        | ⬜     |
@@ -2054,6 +2054,9 @@ Grupos por causa raíz:
 | BS-145 | Un PROFESSIONAL ve toda la agenda pero solo opera sus citas (las que atiende o donde tiene una línea); con las demás, 403            |
 | BS-145 | El PROFESSIONAL busca citas solo por el nombre del cliente, nunca por correo ni teléfono                                             |
 | BS-143 | Activar y desactivar desde el staff toca la membresía; la cuenta global solo la edita su titular si trabaja en más de un negocio     |
+| BS-171 | Sin autoheal: reiniciar un contenedor `unhealthy` exige montar `docker.sock`; lo avisa la vigilancia y lo decide una persona         |
+| BS-168 | La vuelta atrás es a las imágenes de la versión anterior, que se quedan en el servidor; las migraciones no se revierten              |
+| BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                           |
 
 ## Pendiente de decidir
 
@@ -2105,7 +2108,7 @@ Grupos por causa raíz:
   `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
   han ejecutado: Docker no estaba levantado.
 
-### G17 · Operación (BS-164, BS-165, BS-167 ✅)
+### G17 · Operación (BS-164…BS-171, BS-173 ✅, BS-172, BS-174 🟨)
 
 - **Copias (BS-164):** `infra/backup/backup.sh` vuelca las 7 bases con
   `pg_dump -Fc` y empaqueta `media_data`. Lo sube cifrado con restic a un
@@ -2123,6 +2126,60 @@ Grupos por causa raíz:
     que nadie pierda la sesión.
 - **Logs (BS-167):** el ancla `x-logging` (json-file, 5 × 20 MB) se aplica a los
   12 contenedores.
+- **Vigilancia (BS-166):** dos piezas.
+  - Un monitor externo sobre `/api/health`.
+  - `infra/vigilancia/vigilar.sh` en el cron, que revisa disco, contenedores,
+    outbox (PENDING de más de 5 min o DEAD), cola de fallidos, certificado y
+    antigüedad de la última copia.
+  - Avisa por ntfy una vez por problema, recuerda cada 6 h y avisa al
+    resolverse.
+  - Probado con `docker`, `df` y `curl` simulados; en un servidor, todavía no.
+- **Vuelta atrás (BS-168):** DEPLOY.md §8.
+  - La actualización exige una copia antes de migrar.
+  - Volver es poner la `VERSION` anterior: sus imágenes siguen en el
+    servidor y arrancan con las migraciones nuevas aplicadas, porque el
+    arranque solo exige las suyas.
+  - Si una migración rompió datos, se restaura la copia con el gateway parado.
+- **Contenedores (BS-169):**
+  - Las 9 imágenes corren como `node`.
+  - El ancla `x-app` aplica `cap_drop: [ALL]`, `no-new-privileges` y
+    `stop_grace_period: 30s`.
+  - Cada contenedor tiene `mem_limit`.
+  - Un volumen `media_data` ya creado hay que darlo a `1000:1000` una vez
+    (DEPLOY.md).
+- **Migraciones (BS-170):** `exigirMigracionesAlDia` (nest-common) compara, en
+  producción, `dist/migrations` con la tabla `migrations` y aborta el arranque
+  si falta alguna.
+- **Health (BS-171):** el gateway responde 503 si algún servicio o Redis falla, e
+  incluye Redis con un `ping` de 1 s. Sin autoheal (ver decisiones).
+- **Dependencias (BS-172, en parte):**
+  - `npm audit fix` sin `--force`: de 17 vulnerabilidades de producción (4
+    críticas) quedan 4 que exigen subir de versión mayor (typeorm 1.x por
+    glob/minimatch, nodemailer 10.x).
+  - CI y las 9 imágenes usan `npm ci`.
+  - El workflow declara `permissions: contents: read`.
+  - `npm audit --omit=dev --audit-level=critical` corre en `quality`.
+  - Dependabot vigila npm (semanal, sin mayores) y las actions.
+  - Quedan: actions fijadas por SHA, devDeps fuera del runtime, `output:
+"standalone"` en el frontend, desplegar la imagen que validó CI y las dos
+    subidas mayores.
+- **Secretos (BS-173):**
+  - `JWT_SECRET`, `JWT_REFRESH_SECRET` e `INTERNAL_API_SECRET` aceptan un
+    `<SECRETO>_ANTERIOR`: se firma con el actual y se acepta también el
+    anterior.
+  - El guard interno rechaza con `INTERNAL_SECRET_REJECTED`, y el cliente
+    repite con el anterior solo ante ese código, así que el orden de reinicio da
+    igual.
+  - El arranque valida el anterior como al actual.
+  - El gateway fija HS256.
+  - DEPLOY.md trae el procedimiento, también para Postgres, RabbitMQ y Redis.
+- **Despliegue (BS-174, en parte):**
+  - `stop_grace_period` puesto.
+  - El relay del outbox deja de reclamar al parar y espera al sondeo en curso,
+    hasta 20 s.
+  - La contraseña de Redis ya no va en el healthcheck.
+  - Quedan: fijar las imágenes de infraestructura a una versión concreta (y
+    planear RabbitMQ 4), y versionar el Caddyfile con el checklist del host.
 
 ### G14 · Aislamiento (BS-143…BS-147 ✅, BS-148 🟨)
 
