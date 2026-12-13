@@ -10,6 +10,7 @@ import {
 } from "../security/token-version.store";
 
 jest.mock("jsonwebtoken", () => ({
+  ...jest.requireActual("jsonwebtoken"),
   verify: jest.fn(),
 }));
 
@@ -50,6 +51,8 @@ describe("JwtAuthGuard", () => {
       get: jest.fn((key: string) => {
         if (key === "JWT_SECRET")
           return "test-secret-with-sufficient-length-32!!";
+        // Sin rotación en curso salvo que la prueba la abra.
+        if (key === "JWT_SECRET_ANTERIOR") return undefined;
         return key;
       }),
     } as any;
@@ -134,6 +137,7 @@ describe("JwtAuthGuard", () => {
       mockConfigService.get.mockImplementation((key) => {
         if (key === "JWT_SECRET")
           return "test-secret-with-sufficient-length-32!!";
+        if (key === "JWT_SECRET_ANTERIOR") return undefined;
         return key;
       });
       mockTokenVersionStore.consultarVersion.mockResolvedValue({
@@ -250,6 +254,58 @@ describe("JwtAuthGuard", () => {
       await expect(guard.canActivate(context)).rejects.toThrow(
         "Token inválido o expirado"
       );
+    });
+
+    describe("rotación de JWT_SECRET", () => {
+      const ACTUAL = "test-secret-with-sufficient-length-32!!";
+      const ANTERIOR = "secreto-anterior-con-longitud-suficiente-32";
+
+      beforeEach(() => {
+        mockConfigService.get.mockImplementation(((key: string) =>
+          key === "JWT_SECRET"
+            ? ACTUAL
+            : key === "JWT_SECRET_ANTERIOR"
+              ? ANTERIOR
+              : key) as never);
+      });
+
+      it("acepta un token firmado con el secreto anterior", async () => {
+        (jwt.verify as jest.Mock).mockImplementation(
+          (_token: string, secreto: string) => {
+            if (secreto !== ANTERIOR) {
+              throw new jwt.JsonWebTokenError("invalid signature");
+            }
+            return mockDecoded;
+          }
+        );
+
+        await expect(
+          guard.canActivate(mockExecutionContext("/api/test", "Bearer viejo"))
+        ).resolves.toBe(true);
+        expect(jwt.verify).toHaveBeenLastCalledWith("viejo", ANTERIOR, {
+          algorithms: ["HS256"],
+        });
+      });
+
+      it("un token caducado no se reintenta con el anterior", async () => {
+        (jwt.verify as jest.Mock).mockReset().mockImplementation(() => {
+          throw new jwt.TokenExpiredError("jwt expired", new Date());
+        });
+
+        await expect(
+          guard.canActivate(mockExecutionContext("/api/test", "Bearer t"))
+        ).rejects.toThrow("Token inválido o expirado");
+        expect(jwt.verify).toHaveBeenCalledTimes(1);
+      });
+
+      it("un anterior débil impide arrancar igual que el actual", async () => {
+        mockConfigService.get.mockImplementation(((key: string) =>
+          key === "JWT_SECRET" ? ACTUAL : "corto") as never);
+
+        await expect(
+          guard.canActivate(mockExecutionContext("/api/test", "Bearer t"))
+        ).rejects.toThrow("JWT_SECRET_ANTERIOR es demasiado corto");
+      });
     });
 
     it("debería lanzar error cuando JWT_SECRET no está configurado", async () => {

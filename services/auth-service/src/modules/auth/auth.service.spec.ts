@@ -149,6 +149,8 @@ describe("AuthService", () => {
           JWT_EXPIRES_IN: "15m",
           JWT_REFRESH_EXPIRES_IN: "7d",
         };
+        // Sin rotación de secretos en curso salvo que la prueba la abra.
+        if (key.endsWith("_ANTERIOR")) return undefined;
         return config[key] || key;
       }),
     } as any;
@@ -482,6 +484,38 @@ describe("AuthService", () => {
 
       await expect(service.refreshToken("token-valido")).rejects.toThrow(
         "Tu cuenta ha sido desactivada"
+      );
+    });
+
+    it("durante una rotación renueva un refresh firmado con el secreto anterior", async () => {
+      const ANTERIOR = "refresh-anterior-con-longitud-suficiente-32";
+      mockConfigService.get.mockImplementation(((key: string) =>
+        key === "JWT_REFRESH_SECRET_ANTERIOR"
+          ? ANTERIOR
+          : key === "JWT_REFRESH_SECRET"
+            ? "test-refresh-secret-with-sufficient-length-32!"
+            : key === "JWT_SECRET"
+              ? "test-secret-with-sufficient-length-32chars!!"
+              : undefined) as never);
+      mockJwtService.verify.mockImplementation(((
+        _token: string,
+        { secret }: { secret: string }
+      ) => {
+        if (secret !== ANTERIOR) throw new Error("invalid signature");
+        return { sub: mockUser.id, email: mockUser.email };
+      }) as never);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      mockJwtService.sign.mockReturnValue("new-mock-token");
+
+      await expect(
+        service.refreshToken("refresh-viejo")
+      ).resolves.toMatchObject({ accessToken: "new-mock-token" });
+      // El nuevo par sale firmado con el actual, no con el anterior.
+      expect(mockJwtService.sign).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          secret: "test-refresh-secret-with-sufficient-length-32!",
+        })
       );
     });
 

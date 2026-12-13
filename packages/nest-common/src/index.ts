@@ -112,6 +112,15 @@ export {
 } from "./factories/migraciones-al-dia";
 export { buildCorsOptions } from "./factories/cors.options";
 export { assertJwtSecret } from "./security/assert-jwt-secret";
+export {
+  CODIGO_SECRETO_INTERNO_RECHAZADO,
+  SUFIJO_SECRETO_ANTERIOR,
+  probarSecretos,
+  secretoAnterior,
+  secretosJwtVigentes,
+  secretosVigentes,
+  verificarConAlguno,
+} from "./security/secretos-vigentes";
 export { validarEntorno, problemasDelEntorno } from "./config/validar-entorno";
 export type { RequisitosDeEntorno, Entorno } from "./config/validar-entorno";
 export { withSerializableRetry } from "./database/serializable-retry";

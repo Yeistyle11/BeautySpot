@@ -35,6 +35,8 @@ import {
   assertJwtSecret,
   TokenVersionStore,
   TOKEN_VERSION_DEFAULT,
+  secretosJwtVigentes,
+  probarSecretos,
 } from "@beautyspot/nest-common";
 import { toSafeUser, SafeUser } from "../users/dto/user-response.dto";
 
@@ -274,12 +276,12 @@ export class AuthService {
   ): Promise<{ accessToken: string; refreshToken: string }> {
     let payload: IJwtPayload;
     try {
-      payload = this.jwtService.verify<IJwtPayload>(token, {
-        secret: assertJwtSecret(
-          this.configService.get<string>("JWT_REFRESH_SECRET"),
-          "JWT_REFRESH_SECRET"
-        ),
-      });
+      // Durante una rotación vale también JWT_REFRESH_SECRET_ANTERIOR: las
+      // sesiones abiertas se renuevan, ya firmadas con el actual.
+      payload = probarSecretos(
+        secretosJwtVigentes(this.configService, "JWT_REFRESH_SECRET"),
+        (secret) => this.jwtService.verify<IJwtPayload>(token, { secret })
+      );
     } catch {
       throw new UnauthorizedException("Refresh token inválido o expirado");
     }

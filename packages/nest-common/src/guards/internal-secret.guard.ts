@@ -9,6 +9,10 @@ import { Reflector } from "@nestjs/core";
 import { timingSafeEqual } from "crypto";
 import { esContextoHttp } from "./http-context";
 import { esRutaInterna } from "./internal-context";
+import {
+  CODIGO_SECRETO_INTERNO_RECHAZADO,
+  secretosVigentes,
+} from "../security/secretos-vigentes";
 
 /** Header que transporta el secreto compartido en las llamadas internas entre servicios. */
 export const INTERNAL_API_SECRET_HEADER = "x-internal-secret";
@@ -33,10 +37,19 @@ export class InternalSecretGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const secret = request.headers[INTERNAL_API_SECRET_HEADER];
-    const expected = this.configService.get<string>("INTERNAL_API_SECRET");
+    // Durante una rotación vale también INTERNAL_API_SECRET_ANTERIOR.
+    const vigentes = secretosVigentes(
+      this.configService,
+      "INTERNAL_API_SECRET"
+    );
 
-    if (!this.isValidSecret(secret, expected)) {
-      throw new ForbiddenException("Acceso denegado al endpoint interno");
+    if (!vigentes.some((esperado) => this.isValidSecret(secret, esperado))) {
+      // Con su propio código: quien llama sabe que es el secreto y no la
+      // lógica de la ruta, y puede reintentar con el anterior.
+      throw new ForbiddenException({
+        code: CODIGO_SECRETO_INTERNO_RECHAZADO,
+        message: "Acceso denegado al endpoint interno",
+      });
     }
 
     return true;

@@ -17,12 +17,14 @@ function clienteCon(config: Record<string, string> = {}): InternalHttpClient {
 }
 
 /** Respuesta simulada de fetch. */
-function respuesta(cuerpo: unknown, { status = 200 } = {}) {
-  return {
+function respuesta(cuerpo: unknown, { status = 200 } = {}): Response {
+  const simulada = {
     ok: status >= 200 && status < 300,
     status,
     json: async () => cuerpo,
-  } as unknown as Response;
+    clone: () => simulada,
+  };
+  return simulada as unknown as Response;
 }
 
 describe("InternalHttpClient", () => {
@@ -201,6 +203,64 @@ describe("InternalHttpClient", () => {
       });
 
       expect(datos).toBeNull();
+    });
+  });
+
+  describe("rotación del secreto interno", () => {
+    const rechazoDelSecreto = () =>
+      respuesta(
+        {
+          success: false,
+          error: {
+            code: "INTERNAL_SECRET_REJECTED",
+            message: "Acceso denegado",
+          },
+        },
+        { status: 403 }
+      );
+    const conRotacion = () =>
+      clienteCon({
+        INTERNAL_API_SECRET: "nuevo",
+        INTERNAL_API_SECRET_ANTERIOR: "viejo",
+      });
+
+    it("si el otro aún no conoce el nuevo, repite con el anterior", async () => {
+      fetchMock
+        .mockResolvedValueOnce(rechazoDelSecreto())
+        .mockResolvedValueOnce(respuesta({ success: true, data: { id: 1 } }));
+
+      await expect(conRotacion().pedir("core", "/internal/x")).resolves.toEqual(
+        { id: 1 }
+      );
+      expect(
+        fetchMock.mock.calls.map(([, o]) => o.headers["x-internal-secret"])
+      ).toEqual(["nuevo", "viejo"]);
+    });
+
+    it("un 403 de la lógica de la ruta no se repite", async () => {
+      fetchMock.mockResolvedValue(
+        respuesta(
+          { success: false, error: { code: "AUTH_FORBIDDEN", message: "No" } },
+          { status: 403 }
+        )
+      );
+
+      await expect(
+        conRotacion().enviar("payment", "/internal/x", {})
+      ).rejects.toThrow(ErrorDeServicioInterno);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("sin rotación en curso no hay segundo intento", async () => {
+      fetchMock.mockResolvedValue(rechazoDelSecreto());
+
+      await expect(
+        clienteCon({ INTERNAL_API_SECRET: "nuevo" }).pedir(
+          "core",
+          "/internal/x"
+        )
+      ).rejects.toThrow(ErrorDeServicioInterno);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
 

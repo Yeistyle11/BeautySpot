@@ -418,6 +418,89 @@ control de versiones. El `.gitignore` cubre cualquier variante de `.env` y las
 copias de seguridad; solo se versionan las plantillas `.env.example` y los
 `.env.test`, que apuntan a la infraestructura de pruebas y no llevan secreto real.
 
+### Rotar un secreto
+
+Se rota cuando un secreto puede haberse filtrado (alguien con acceso se va, un
+`.env` acabó donde no debía) y, por higiene, una vez al año. Los tres secretos de
+la aplicación admiten una **variable `_ANTERIOR`** mientras dura el cambio:
+
+- se firma y se envía siempre con el actual;
+- se acepta también lo firmado o enviado con el anterior;
+- el arranque valida el anterior con las mismas reglas, y rechaza que sea igual
+  al actual.
+
+El llavero tiene dos llaves durante un rato y nadie se queda fuera. En los tres
+casos el procedimiento es el mismo, cambiando solo qué archivos y cuánto se
+espera.
+
+| Secreto               | Archivos `env/` que lo llevan | Espera antes de retirar el anterior      |
+| --------------------- | ----------------------------- | ---------------------------------------- |
+| `JWT_SECRET`          | los 8 servicios               | 15 min (`JWT_EXPIRES_IN`)                |
+| `JWT_REFRESH_SECRET`  | solo `auth-service.env`       | 7 días (`JWT_REFRESH_EXPIRES_IN`)        |
+| `INTERNAL_API_SECRET` | los 8 servicios               | ninguna: en cuanto los 8 estén `healthy` |
+
+Pasos, un secreto cada vez:
+
+1. Generar el nuevo valor (comando de arriba) y anotarlo.
+
+2. En **cada** archivo de la tabla, añadir la línea `<SECRETO>_ANTERIOR=` con el
+   valor que tiene ahora, y poner el nuevo en `<SECRETO>=`. Por ejemplo:
+
+   ```bash
+   JWT_SECRET=<nuevo>
+   JWT_SECRET_ANTERIOR=<el que había>
+   ```
+
+3. Recrear los contenedores para que lean el entorno nuevo:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --wait
+   ```
+
+   Debe terminar con todos los servicios `Healthy`. Si alguno no arranca, su log
+   (`docker compose … logs <servicio>`) dice qué variable falla.
+
+4. Esperar lo que indica la tabla. Mientras tanto, las sesiones abiertas y las
+   llamadas entre servicios siguen funcionando.
+
+5. Borrar las líneas `<SECRETO>_ANTERIOR` y repetir el paso 3. A partir de aquí el
+   valor viejo ya no abre nada.
+
+Para `INTERNAL_API_SECRET` el orden de reinicio no importa: un servicio que llama
+con el nuevo a otro que aún no lo conoce recibe un rechazo del secreto
+(`INTERNAL_SECRET_REJECTED`) y repite con el anterior. Un 403 de la lógica de la
+ruta no se repite.
+
+**Lo que no tiene `_ANTERIOR`** se cambia con un corte breve:
+
+- **Contraseñas de Postgres.** Las de `.env` solo se aplican al crear el
+  volumen, así que en un servidor en marcha se cambian en la base:
+
+  ```bash
+  docker compose -f docker-compose.prod.yml exec postgres \
+    psql -U "<POSTGRES_USER del .env>" -c "ALTER USER beautyspot_core PASSWORD '<nueva>'"
+  ```
+
+  Debe responder `ALTER ROLE`. Después se pone la misma en
+  `BEAUTYSPOT_CORE_PASSWORD` (`.env`) y en el `DATABASE_URL` de
+  `env/core-service.env`, y se recrea ese servicio. Una base cada vez.
+
+- **RabbitMQ.** Como Postgres, `RABBITMQ_PASSWORD` solo se aplica al crear el
+  volumen. Primero se cambia en el broker:
+
+  ```bash
+  docker compose -f docker-compose.prod.yml exec rabbitmq \
+    rabbitmqctl change_password "<RABBITMQ_USER del .env>" '<nueva>'
+  ```
+
+  Debe responder `Changing password for user …`. Después, la nueva va en
+  `RABBITMQ_PASSWORD` (`.env`) y en el `RABBITMQ_URL` de los `env/*.env`, y
+  `up -d`.
+
+- **Redis.** Lee la contraseña en cada arranque: basta con cambiar
+  `REDIS_PASSWORD` en `.env` y en los `env/*.env` que la llevan, y `up -d`. Se
+  reinician Redis y sus clientes, y con AOF las sesiones se conservan.
+
 ---
 
 ## 5. Orden de arranque

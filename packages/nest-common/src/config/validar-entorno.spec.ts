@@ -26,6 +26,54 @@ describe("validarEntorno", () => {
     });
   });
 
+  describe("secreto anterior de una rotación", () => {
+    const OTRO_BUENO = "4b8e2f6a0c9d3e7f1a5b8c2d6e0f4a9b";
+
+    it("es opcional", () => {
+      expect(
+        problemasDelEntorno(
+          { JWT_SECRET: SECRETO_BUENO },
+          { secretos: ["JWT_SECRET"] },
+          true
+        )
+      ).toEqual([]);
+    });
+
+    it("si está, pasa por las mismas reglas en producción", () => {
+      expect(
+        problemasDelEntorno(
+          { JWT_SECRET: SECRETO_BUENO, JWT_SECRET_ANTERIOR: "corto" },
+          { secretos: ["JWT_SECRET"] },
+          true
+        )
+      ).toEqual([
+        "JWT_SECRET_ANTERIOR es demasiado corta (mínimo 32 caracteres)",
+      ]);
+    });
+
+    it("acepta uno bueno y distinto", () => {
+      expect(
+        problemasDelEntorno(
+          { JWT_SECRET: SECRETO_BUENO, JWT_SECRET_ANTERIOR: OTRO_BUENO },
+          { secretos: ["JWT_SECRET"] },
+          true
+        )
+      ).toEqual([]);
+    });
+
+    it("igual que el actual es un error de copia", () => {
+      expect(
+        problemasDelEntorno(
+          { JWT_SECRET: SECRETO_BUENO, JWT_SECRET_ANTERIOR: SECRETO_BUENO },
+          { secretos: ["JWT_SECRET"] },
+          false
+        )
+      ).toEqual([
+        "JWT_SECRET_ANTERIOR es igual que JWT_SECRET: la rotación no cambiaría nada",
+      ]);
+    });
+  });
+
   describe("secretos", () => {
     it("exige que estén, también fuera de producción", () => {
       expect(

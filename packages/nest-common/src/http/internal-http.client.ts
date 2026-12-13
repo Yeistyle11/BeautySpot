@@ -6,6 +6,10 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import {
+  CODIGO_SECRETO_INTERNO_RECHAZADO,
+  secretoAnterior,
+} from "../security/secretos-vigentes";
 
 /** Microservicios a los que se puede llamar por HTTP interno. */
 export type ServicioInterno =
@@ -181,8 +185,44 @@ export class InternalHttpClient {
     }
   }
 
-  /** Ejecuta la petición con secreto interno y tiempo límite. */
+  /**
+   * Ejecuta la petición con secreto interno y tiempo límite. Si el otro lado
+   * rechaza el secreto y hay una rotación en curso, repite con el anterior: el
+   * otro servicio puede no haberse reiniciado aún con el nuevo, y así los ocho
+   * se actualizan en cualquier orden.
+   */
   private async llamar(
+    servicio: ServicioInterno,
+    url: string,
+    opciones: OpcionesLlamada,
+    cuerpo?: unknown
+  ): Promise<Response> {
+    const respuesta = await this.llamarCon(
+      this.secreto(),
+      servicio,
+      url,
+      opciones,
+      cuerpo
+    );
+    const anterior = secretoAnterior(this.configService, "INTERNAL_API_SECRET");
+    if (
+      respuesta.status !== 403 ||
+      !anterior ||
+      !(await this.rechazoElSecreto(respuesta))
+    ) {
+      return respuesta;
+    }
+    return this.llamarCon(anterior, servicio, url, opciones, cuerpo);
+  }
+
+  /** Si el 403 es del guard del secreto interno, no de la lógica de la ruta. */
+  private async rechazoElSecreto(respuesta: Response): Promise<boolean> {
+    const sobre = await this.leerSobreDeError(respuesta.clone());
+    return sobre?.code === CODIGO_SECRETO_INTERNO_RECHAZADO;
+  }
+
+  private async llamarCon(
+    secreto: string,
     servicio: ServicioInterno,
     url: string,
     opciones: OpcionesLlamada,
@@ -193,7 +233,7 @@ export class InternalHttpClient {
         method: cuerpo === undefined ? "GET" : "POST",
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
         headers: {
-          "x-internal-secret": this.secreto(),
+          "x-internal-secret": secreto,
           ...(cuerpo === undefined
             ? {}
             : { "Content-Type": "application/json" }),
