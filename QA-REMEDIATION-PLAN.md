@@ -1,7 +1,7 @@
 # Plan de remediación — BeautySpot
 
 Rama de trabajo: `fix/tanda-24-auditoria` para las tres primeras campañas y
-`fix/responsive-movil` para las cuatro siguientes. Once campañas, en orden:
+`fix/responsive-movil` para las cuatro siguientes. Doce campañas, en orden:
 
 1. **`QA-REPORT-BeautySpot-2026-08-22`** — 28 hallazgos `BS-001`…`BS-028`
    (1 bloqueante, 5 altos, 15 medios, 7 bajos). Cerrada.
@@ -28,6 +28,10 @@ Rama de trabajo: `fix/tanda-24-auditoria` para las tres primeras campañas y
 11. **Toma de cuentas 2026-10-25** — 6 hallazgos `BS-109`…`BS-114` (crítico de
     seguridad), en la rama `fix/toma-de-cuentas`. Punto 1 de la auditoría del
     2026-10-25. Sin informe previo: salen de leer el repositorio.
+12. **`QA-REPORT-BeautySpot-2026-12-13`** · auditoría integral — 69 hallazgos
+    `BS-115`…`BS-183` (4 críticos, 25 altos, 34 medios, 6 bajos), en los grupos
+    `G10`…`G19`. Recoge los puntos 2 a 4 de la auditoría del 2026-10-25. Al final
+    del documento.
 
 Estados: ⬜ pendiente · 🟨 en curso · ✅ corregido y verificado · 📋 propuesta `[PM]` (no se implementa) · ❓ necesita aclaración
 
@@ -1860,23 +1864,23 @@ cuentas ajenas. Sin informe de interfaz: salen de leer el repositorio.
 
 ## Tablero
 
-| ID     | Sev      | Módulo | Causa                                          | Esfuerzo | Estado |
-| ------ | -------- | ------ | ---------------------------------------------- | -------- | ------ |
-| BS-109 | Crítica  | Sesión | El admin fijaba la contraseña global de otro   | M        | ✅     |
-| BS-110 | Crítica  | Sesión | `updateStaff` cambiaba el correo del OWNER     | S        | ✅     |
-| BS-111 | Alta     | Sesión | Un ADMIN podía conceder el rol OWNER           | S        | ✅     |
-| BS-112 | Alta     | Sesión | Membresía sin aceptación: alta de `userId` ajeno | M      | ✅     |
-| BS-113 | Media    | Sesión | Rutas de escritura sin filtrar por `active`    | XS       | ✅     |
-| BS-114 | Media    | Sesión | Correos sin normalizar (índice único sensible) | S        | ✅     |
+| ID     | Sev     | Módulo | Causa                                            | Esfuerzo | Estado |
+| ------ | ------- | ------ | ------------------------------------------------ | -------- | ------ |
+| BS-109 | Crítica | Sesión | El admin fijaba la contraseña global de otro     | M        | ✅     |
+| BS-110 | Crítica | Sesión | `updateStaff` cambiaba el correo del OWNER       | S        | ✅     |
+| BS-111 | Alta    | Sesión | Un ADMIN podía conceder el rol OWNER             | S        | ✅     |
+| BS-112 | Alta    | Sesión | Membresía sin aceptación: alta de `userId` ajeno | M        | ✅     |
+| BS-113 | Media   | Sesión | Rutas de escritura sin filtrar por `active`      | XS       | ✅     |
+| BS-114 | Media   | Sesión | Correos sin normalizar (índice único sensible)   | S        | ✅     |
 
 ## Decisiones tomadas
 
-| Tema   | Decisión                                                                     |
-| ------ | ---------------------------------------------------------------------------- |
-| BS-109 | El admin no fija contraseñas: dispara el enlace de recuperación al titular   |
-| BS-110 | Al cambiar el correo se fuerza reverificación (sin verificar + sesiones fuera) |
+| Tema   | Decisión                                                                             |
+| ------ | ------------------------------------------------------------------------------------ |
+| BS-109 | El admin no fija contraseñas: dispara el enlace de recuperación al titular           |
+| BS-110 | Al cambiar el correo se fuerza reverificación (sin verificar + sesiones fuera)       |
 | BS-112 | `createStaff` sigue aceptando de una vez; la aceptación aplica a `POST /memberships` |
-| BS-114 | Normalizar de aquí en adelante, sin migrar los correos ya guardados          |
+| BS-114 | Normalizar de aquí en adelante, sin migrar los correos ya guardados                  |
 
 ## Detalle
 
@@ -1932,3 +1936,117 @@ recuperación y alta/edición de staff. Sin migrar los correos existentes.
 limpios; frontend con `type-check` y `lint` de la pantalla de staff en verde.
 Pendiente de reproducir en el navegador con las cuentas sembradas (owner/admin de
 Barbería La Noche) y de desplegar para que llegue al servidor.
+
+---
+
+# Campaña 2026-12-13 — `BS-115`…`BS-183` · Auditoría integral
+
+Origen: revisión de código completa en ocho dimensiones (arquitectura, seguridad,
+base de datos, lógica y TypeScript, errores silenciosos y eventos, frontend,
+calidad de los tests y operación), con los agentes de ECC. Detalle, evidencia y
+escenario de cada fila en `QA-REPORT-BeautySpot-2026-12-13.md`. Recoge los
+puntos 2 (dinero), 3 (bus de eventos) y 4 (operación) de la auditoría del
+2026-10-25. El punto 5 (producto) va a `QA-PROPUESTAS-PM.md`.
+
+Grupos por causa raíz:
+
+| Grupo | Causa                                                   |
+| ----- | ------------------------------------------------------- |
+| G10   | El bus de eventos no garantiza la entrega               |
+| G11   | Estado y dinero sin guarda de concurrencia              |
+| G12   | Degradación mal aplicada: el respaldo se vuelve dato    |
+| G13   | Gateway y llamadas internas                             |
+| G14   | Aislamiento y autorización                              |
+| G15   | Consistencia de datos (esquema, transacciones, índices) |
+| G16   | Analytics no refleja reembolsos ni reprogramaciones     |
+| G17   | Operación: backups, persistencia, alertas, despliegue   |
+| G18   | Tests que no protegen lo crítico                        |
+| G19   | Calidad de código y documentación                       |
+
+## Tablero
+
+| ID     | Sev     | Grupo | Módulo       | Causa                                                          | Esfuerzo | Estado |
+| ------ | ------- | ----- | ------------ | -------------------------------------------------------------- | -------- | ------ |
+| BS-115 | Crítica | G10   | Eventos      | Consumidor que falla reencola en bucle; la DLX nunca se usa    | S        | ⬜     |
+| BS-116 | Crítica | G10   | Eventos      | El outbox marca PROCESSED lo que el broker no confirmó         | M        | ⬜     |
+| BS-117 | Alta    | G10   | Eventos      | Los eventos caducan a los 5 minutos                            | XS       | ⬜     |
+| BS-118 | Alta    | G10   | Eventos      | El canal de publicación no se recupera; health en verde        | M        | ⬜     |
+| BS-119 | Alta    | G10   | Eventos      | La DLQ no tiene reproceso ni alerta                            | M        | ⬜     |
+| BS-120 | Media   | G10   | Eventos      | Eventos sin cola enlazada se pierden (sin `mandatory`)         | M        | ⬜     |
+| BS-121 | Media   | G10   | Eventos      | El relay publica en paralelo y rompe el orden por agregado     | S        | ⬜     |
+| BS-122 | Media   | G10   | Eventos      | Reclamo del outbox sin lease; purga sin índice                 | S        | ⬜     |
+| BS-123 | Media   | G10   | Eventos      | `timestamp` del evento = momento de publicar                   | XS       | ⬜     |
+| BS-124 | Baja    | G10   | Eventos      | Config de RabbitMQ copiada 8 veces; eventos sin dueño          | S        | ⬜     |
+| BS-125 | Alta    | G11   | Agenda       | Transiciones de cita sin guarda: doble evento y puntos         | S        | ⬜     |
+| BS-126 | Alta    | G11   | Pagos        | Se puede cobrar una cita cancelada o no asistida               | XS       | ⬜     |
+| BS-127 | Alta    | G11   | Caja         | Movimiento manual entra en una sesión ya cerrada               | XS       | ⬜     |
+| BS-128 | Alta    | G11   | Pagos        | Un reembolso parcial marca todo el pago REFUNDED               | M        | ⬜     |
+| BS-129 | Alta    | G11   | Pagos        | Corregir un cobro compite con reembolsarlo                     | S        | ⬜     |
+| BS-130 | Media   | G11   | Pagos        | Cobrar dos veces la misma cita responde 500                    | XS       | ⬜     |
+| BS-131 | Media   | G11   | Pagos        | Canje de puntos: saga sin compensación duradera                | M        | ⬜     |
+| BS-132 | Media   | G11   | Pagos        | Dinero en coma flotante; faltan CHECK de dominio               | S        | ⬜     |
+| BS-133 | Alta    | G12   | Común        | La caché guarda el valor de respaldo (zona, política, horario) | S        | ⬜     |
+| BS-134 | Alta    | G12   | Facturas     | Factura con serie e IVA por defecto si core no responde        | XS       | ⬜     |
+| BS-135 | Alta    | G12   | Avisos       | Avisos perdidos y marcados como procesados                     | S        | ⬜     |
+| BS-136 | Media   | G12   | Común        | `pedirONulo` en lecturas que cambian el dato guardado          | S        | ⬜     |
+| BS-137 | Crítica | G13   | Gateway      | Cualquier cliente abre el circuit breaker de un servicio       | S        | ⬜     |
+| BS-138 | Alta    | G13   | Común        | `InternalHttpClient` convierte todo 4xx en 503                 | S        | ⬜     |
+| BS-139 | Media   | G13   | Gateway      | Timeouts internos que no caben en el del gateway               | M        | ⬜     |
+| BS-140 | Media   | G13   | Gateway      | Rutas públicas duplicadas a mano en el gateway                 | M        | ⬜     |
+| BS-141 | Baja    | G13   | Gateway      | Breaker half-open, `/health` sin caché, cookie `%` → 500       | S        | ⬜     |
+| BS-142 | Media   | G13   | Común        | El `requestId` no cruza las llamadas internas ni el outbox     | S        | ⬜     |
+| BS-143 | Alta    | G14   | Sesión       | ADMIN toma la cuenta global de un miembro de varios negocios   | M        | ⬜     |
+| BS-144 | Alta    | G14   | Clientes     | Ficha de otro negocio usable y legible (`resolve` sin tenant)  | S        | ⬜     |
+| BS-145 | Media   | G14   | Agenda       | PROFESSIONAL extrae contactos buscando en la agenda            | S        | ❓     |
+| BS-146 | Media   | G14   | Negocio      | Un ADMIN puede dar de baja el negocio                          | XS       | ⬜     |
+| BS-147 | Alta    | G14   | Sesión       | Bloqueo por intentos evadible con peticiones en paralelo       | S        | ⬜     |
+| BS-148 | Media   | G14   | Sesión       | Bloqueo dirigido de cuenta ajena que el reseteo no levanta     | S        | ⬜     |
+| BS-149 | Media   | G14   | Sesión       | Pre-secuestro de cuenta con un correo ajeno                    | S        | ⬜     |
+| BS-150 | Baja    | G14   | Varios       | Staff de otro negocio, campos sin tope, imágenes externas      | XS       | ⬜     |
+| BS-151 | Alta    | G15   | Clientes     | Fusionar fichas con contactos complementarios da 500           | S        | ⬜     |
+| BS-152 | Alta    | G15   | Marketplace  | Los perfiles de profesional no se crean en producción          | M        | ⬜     |
+| BS-153 | Media   | G15   | Agenda       | La reserva serializable choca entre profesionales              | M        | ⬜     |
+| BS-154 | Media   | G15   | Agenda       | Bloqueos y reservas no se excluyen                             | M        | ⬜     |
+| BS-155 | Media   | G15   | Sesión       | Re-invitar a un miembro dado de baja da 500                    | S        | ⬜     |
+| BS-156 | Media   | G15   | Marketplace  | Reseñas: votos no atómicos, huérfanos, rating perdido          | S        | ⬜     |
+| BS-157 | Media   | G15   | Común        | Paginación sin desempate estable                               | XS       | ⬜     |
+| BS-158 | Media   | G15   | Común        | Índices que faltan para las consultas reales                   | S        | ⬜     |
+| BS-159 | Media   | G15   | Común        | Migraciones de producción con `statement_timeout` de 30 s      | XS       | ⬜     |
+| BS-160 | Media   | G15   | Común        | El log de TypeORM imprime parámetros (tokens, hashes)          | S        | ⬜     |
+| BS-161 | Media   | G15   | Negocio      | Alta de negocio llama a auth dentro de la transacción          | M        | ⬜     |
+| BS-162 | Baja    | G15   | Varios       | Preferencias sin unicidad, `take: 100`, purgas, 409 perdido    | S        | ⬜     |
+| BS-163 | Alta    | G16   | Analytics    | Reembolsos y reprogramaciones no llegan a los KPI              | M        | ⬜     |
+| BS-164 | Crítica | G17   | Operación    | Sin backups automáticos, externos ni probados                  | M        | ⬜     |
+| BS-165 | Alta    | G17   | Operación    | Redis sin AOF: perderlo revoca todas las sesiones              | XS       | ⬜     |
+| BS-166 | Alta    | G17   | Operación    | Sin métricas ni alertas                                        | S        | ⬜     |
+| BS-167 | Alta    | G17   | Operación    | Logs de Docker sin rotación                                    | XS       | ⬜     |
+| BS-168 | Alta    | G17   | Operación    | Sin vuelta atrás de versión                                    | M        | ⬜     |
+| BS-169 | Media   | G17   | Operación    | Contenedores como root y sin límites de recursos               | S        | ⬜     |
+| BS-170 | Media   | G17   | Operación    | Nada impide arrancar sin migrar                                | S        | ⬜     |
+| BS-171 | Media   | G17   | Operación    | El health del gateway da 200 degradado y sin Redis             | S        | ⬜     |
+| BS-172 | Media   | G17   | Operación    | Build no reproducible; cadena de suministro sin vigilar        | M        | ⬜     |
+| BS-173 | Media   | G17   | Operación    | Sin procedimiento de rotación de secretos                      | S        | ⬜     |
+| BS-174 | Baja    | G17   | Operación    | Imágenes sin fijar, corte al desplegar, Caddyfile fuera        | XS       | ⬜     |
+| BS-175 | Alta    | G18   | Tests        | Nadie prueba el aislamiento entre negocios con datos reales    | L        | ⬜     |
+| BS-176 | Alta    | G18   | Tests        | Outbox → RabbitMQ → consumidor nunca se ejecuta                | L        | ⬜     |
+| BS-177 | Alta    | G18   | Tests        | Rate limit y sesión solo con Redis simulado                    | M        | ⬜     |
+| BS-178 | Media   | G18   | Tests        | `schema-migrations` no prueba índices parciales ni CHECK       | M        | ⬜     |
+| BS-179 | Media   | G18   | Tests        | Asserts débiles y tests que dependen del reloj                 | S        | ⬜     |
+| BS-180 | Media   | G19   | Código       | Servicios dios y controladores de categorías clonados          | M        | ⬜     |
+| BS-181 | Media   | G19   | Docs         | Documentos 🟢 que contradicen el código                        | XS       | ⬜     |
+| BS-182 | Media   | G19   | Arquitectura | Acoplamiento síncrono en ciclo (core↔booking, core↔auth)       | M        | ⬜     |
+| BS-183 | Baja    | G19   | Frontend     | Descarga de PDF, `window.open`, `key={index}`, settings        | S        | ⬜     |
+
+## Decisiones tomadas
+
+| Tema  | Decisión                                                                 |
+| ----- | ------------------------------------------------------------------------ |
+| Ronda | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden  |
+| Ramas | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):` |
+
+## Pendiente de decidir
+
+- **BS-145:** ¿un PROFESSIONAL ve y opera toda la agenda del negocio o solo la
+  suya? La búsqueda por datos de contacto se corrige en cualquier caso.
+- **BS-128:** estado `PARTIALLY_REFUNDED` frente a tabla de reembolsos.
+- **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.

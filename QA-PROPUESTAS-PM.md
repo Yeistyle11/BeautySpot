@@ -494,3 +494,68 @@ superan el cobro, y convertirlo en error dejaría al mostrador sin salida.
 
 El **responsive** que el informe no pudo medir no es una propuesta de producto:
 es cobertura de QA pendiente. Queda anotado en `QA-REMEDIATION-PLAN.md`.
+
+## Campaña 2026-12-13
+
+Punto 5 de la auditoría del 2026-10-25, recogido en la auditoría integral
+(`QA-REPORT-BeautySpot-2026-12-13`). No son defectos sino producto que no
+existe. Lo que el código hace hoy está comprobado contra el repositorio.
+
+### P-4 · Recordatorios por WhatsApp 📋
+
+**Lo que hay hoy.** Los recordatorios salen por correo y en la app.
+`WHATSAPP` existe solo como valor del enum `notifications_channel_enum` en la
+migración inicial de notification: ningún código lo usa ni hay proveedor
+integrado.
+
+**Propuesta.** Un canal de WhatsApp (API oficial de Meta o un proveedor como
+Twilio) para la confirmación y el recordatorio de la víspera, que es donde se
+pierden las citas.
+
+**Coste.** L (proveedor, plantillas aprobadas, opt-in del cliente, coste por
+mensaje).
+
+### P-5 · Suscripción del SaaS 📋
+
+**Lo que hay hoy.** `businesses.planId` existe como columna anulable y nada la
+lee ni la escribe. No hay planes, límites, cobro recurrente ni período de
+prueba: todo negocio tiene todo.
+
+**Propuesta.** Planes con límites (sedes, profesionales, funciones), cobro
+recurrente y un estado de la suscripción que la interfaz respete.
+
+**Coste.** L.
+
+### P-6 · Anticipos con pasarela de pago 📋
+
+**Lo que hay hoy.** Los cobros son manuales (efectivo, tarjeta, transferencia
+anotados a mano). No hay integración con ninguna pasarela (Wompi, MercadoPago).
+
+**Propuesta.** Cobrar un anticipo al reservar desde el marketplace, para bajar
+las inasistencias, con webhook de confirmación y reembolso por la misma vía.
+
+**Coste.** L. Conviene después de BS-128 (reembolso parcial) y BS-116 (entrega
+de eventos), porque la pasarela depende de los dos.
+
+### P-7 · Facturación electrónica DIAN 📋
+
+**Lo que hay hoy.** Las facturas son un PDF propio con serie y numeración
+internas. No hay integración con la DIAN ni con un proveedor tecnológico (CUFE,
+XML UBL, validación previa).
+
+**Propuesta.** Emitir factura electrónica válida a través de un proveedor
+autorizado. Requiere que los datos fiscales nunca degraden (BS-134).
+
+**Coste.** L.
+
+### P-8 · Comisiones de los profesionales 📋
+
+**Lo que hay hoy.** No hay ningún cálculo ni configuración de comisiones. La
+cita sí guarda el profesional de cada servicio y el cobro anota a quién va la
+propina (`propina_profesional_id`), así que el dato base existe repartido entre
+booking y payment.
+
+**Propuesta.** Un porcentaje o un fijo por profesional y servicio, y un reporte
+de liquidación por período.
+
+**Coste.** M.
