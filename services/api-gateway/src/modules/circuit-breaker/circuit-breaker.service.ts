@@ -1,4 +1,5 @@
 import {
+  HttpException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -18,6 +19,15 @@ interface CircuitBreakerState {
   failures: number;
   lastFailureTime: number;
   successCount: number;
+}
+
+/**
+ * Si un error dice algo de la salud del servicio. Una `HttpException` 4xx es
+ * un rechazo de la petición (cabeceras, tamaño, sesión): no cuenta como fallo,
+ * o cualquier cliente podría abrir el circuito para todos los negocios.
+ */
+export function esFalloDelServicio(error: unknown): boolean {
+  return !(error instanceof HttpException && error.getStatus() < 500);
 }
 
 /**
@@ -71,7 +81,8 @@ export class CircuitBreakerService {
       this.onSuccess(service);
       return result;
     } catch (error) {
-      this.onFailure(service, error);
+      // Un rechazo de la petición no es éxito ni fallo: no toca el estado.
+      if (esFalloDelServicio(error)) this.onFailure(service, error);
       throw error;
     }
   }

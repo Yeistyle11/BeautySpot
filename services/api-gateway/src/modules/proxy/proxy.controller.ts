@@ -31,6 +31,13 @@ interface RespuestaReenviada {
   cabeceras?: Record<string, string>;
 }
 
+/** Lo que el gateway resuelve antes de llamar: destino, cabeceras y si es subida. */
+interface Reenvio {
+  url: string;
+  cabeceras: Record<string, string>;
+  subida: boolean;
+}
+
 /**
  * Un 5xx del microservicio: cuenta como fallo para el circuit breaker y lleva
  * consigo el cuerpo que hay que devolverle al cliente.
@@ -95,12 +102,16 @@ export class ProxyController {
       throw new HttpException("Ruta no válida", HttpStatus.BAD_REQUEST);
     }
 
+    // Lo que rechaza la petición (cabeceras, tamaño de la subida) se valida
+    // fuera del breaker: es culpa del cliente, no del servicio.
+    const reenvio = this.prepararReenvio(service, req);
+
     // Una sola escritura y fuera del breaker; la excepcion que cuenta el fallo
     // viaja despues.
     let respuesta: RespuestaReenviada;
     try {
       respuesta = await this.circuitBreaker.execute(service, () =>
-        this.proxiedRequest(service, req, res)
+        this.proxiedRequest(service, req, res, reenvio)
       );
     } catch (error) {
       if (error instanceof ErrorDeServicio) {
@@ -125,17 +136,22 @@ export class ProxyController {
     res.status(respuesta.estado).json(respuesta.cuerpo);
   }
 
+  /** Resuelve destino y cabeceras y valida la subida; lanza si la petición no vale. */
+  private prepararReenvio(service: string, req: Request): Reenvio {
+    const url = this.proxyService.buildTargetUrl(service, req);
+    const cabeceras = this.proxyService.buildForwardedHeaders(req);
+    const subida = this.proxyService.esSubida(req);
+    if (subida) this.proxyService.validarSubida(req);
+    return { url, cabeceras, subida };
+  }
+
   /** Ejecuta el fetch reenviado con timeout y devuelve la respuesta del backend. */
   private async proxiedRequest(
     service: string,
     req: Request,
-    res: Response
+    res: Response,
+    { url: targetUrl, cabeceras: headers, subida }: Reenvio
   ): Promise<RespuestaReenviada> {
-    const targetUrl = this.proxyService.buildTargetUrl(service, req);
-    const headers = this.proxyService.buildForwardedHeaders(req);
-    const subida = this.proxyService.esSubida(req);
-    if (subida) this.proxyService.validarSubida(req);
-
     // Se mide solo el salto al backend, no lo que el gateway tarda en resolver
     // ruta y cabeceras.
     const comienzo = Date.now();

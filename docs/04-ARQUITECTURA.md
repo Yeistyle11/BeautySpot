@@ -139,9 +139,14 @@ La hacen las rutas `internal/*`, a traves de `InternalHttpClient`
 - **Sin reintentos**: un fallo es un fallo. Lo que no puede perderse no viaja por
   aqui, viaja por el Outbox.
 - **Fallar o degradar**, segun el caso: `pedir()` lanza
-  `ServiceUnavailableException`, y `pedirONulo()` devuelve `null` para que quien
+  `ErrorDeServicioInterno`, y `pedirONulo()` devuelve `null` para que quien
   llama siga con un valor por defecto. Asi el huso del negocio o su horario de
   apertura no tumban una reserva si core no responde.
+- **Un rechazo llega tal cual**: si el otro servicio responde 400, 404, 409 o
+  422, `ErrorDeServicioInterno` lleva ese estado y su mensaje hasta el cliente.
+  Un 5xx, un fallo de red, el timeout y los 401, 403, 408 y 429 (secreto que no
+  cuadra, espera o ritmo entre servicios) son un 503. El estado original queda
+  en `estado` para quien necesite distinguirlo.
 
 **Ejemplo**: booking pide a core el precio y la duracion reales de los servicios
 de una cita, en vez de fiarse de lo que envie el navegador.
@@ -602,6 +607,13 @@ el corte dependa de Redis.
 
 Cuenta como fallo tanto el 5xx del backend como el timeout y el error de red. El
 gateway los traduce a 502, 504 y 503 respectivamente.
+
+Lo que es culpa de la petición no cuenta como fallo. El 4xx del backend es una
+respuesta normal del servicio. Los rechazos del propio gateway (cabeceras, subida
+sin longitud o demasiado grande) se validan antes de entrar al breaker, y una
+`HttpException` 4xx que salga de él no toca el estado. Si contaran, cualquiera
+podría abrir el circuito de un servicio para todos los negocios con unas pocas
+peticiones mal formadas.
 
 ---
 

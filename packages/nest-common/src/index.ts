@@ -73,6 +73,8 @@ export { RedisCacheModule } from "./cache/redis-cache.module";
 export {
   InternalHttpClient,
   ErrorDeServicioInterno,
+  esRechazoDeLaPeticion,
+  type SobreDeError,
 } from "./http/internal-http.client";
 export type {
   ServicioInterno,

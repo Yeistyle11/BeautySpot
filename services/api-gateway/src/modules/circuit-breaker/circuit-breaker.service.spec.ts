@@ -1,6 +1,12 @@
 import { CircuitBreakerService, CircuitState } from "./circuit-breaker.service";
 import { ConfigService } from "@nestjs/config";
-import { HttpStatus, Logger } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from "@nestjs/common";
 
 describe("CircuitBreakerService", () => {
   let service: CircuitBreakerService;
@@ -168,6 +174,47 @@ describe("CircuitBreakerService", () => {
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining("connection refused")
       );
+    });
+  });
+
+  describe("rechazos de la petición", () => {
+    const fallar = (error: unknown) =>
+      service
+        .execute("test-service", () => Promise.reject(error))
+        .catch(() => undefined);
+
+    it("no abre el circuito por rechazos 4xx, por muchos que sean", async () => {
+      Date.now = jest.fn(() => 1000) as any;
+
+      for (let i = 0; i < 20; i++) {
+        await fallar(new HttpException("Subida demasiado grande", 413));
+        await fallar(new ForbiddenException("Negocio no permitido"));
+      }
+
+      expect(service.getStateInfo("test-service")).toMatchObject({
+        state: CircuitState.CLOSED,
+        failures: 0,
+      });
+    });
+
+    it("tampoco cuentan como éxito: no borran los fallos ya acumulados", async () => {
+      Date.now = jest.fn(() => 1000) as any;
+      await fallar(new Error("ECONNREFUSED"));
+      await fallar(new BadRequestException("Petición no válida"));
+
+      expect(service.getStateInfo("test-service")?.failures).toBe(1);
+    });
+
+    it.each([
+      ["un error de red", new Error("ECONNREFUSED")],
+      ["un 502", new HttpException("Servicio respondió 500", 502)],
+      ["un 503", new HttpException("no disponible", 503)],
+      ["un 504", new HttpException("tiempo límite", 504)],
+    ])("sí cuenta %s", async (_nombre, error) => {
+      Date.now = jest.fn(() => 1000) as any;
+      await fallar(error);
+
+      expect(service.getStateInfo("test-service")?.failures).toBe(1);
     });
   });
 

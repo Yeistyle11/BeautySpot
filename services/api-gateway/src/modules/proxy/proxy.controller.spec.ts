@@ -53,6 +53,8 @@ describe("ProxyController (enrutado Express 5)", () => {
 
     // Sustituye el reenvío real: registra qué servicio y ruta llegaron y corta.
     const controller = app.get(ProxyController);
+    (controller as unknown as Record<string, unknown>)["prepararReenvio"] =
+      () => ({ url: "", cabeceras: {}, subida: false });
     (controller as unknown as Record<string, unknown>)["proxiedRequest"] = (
       service: string,
       req: { path: string }
@@ -588,6 +590,8 @@ describe("ProxyController (reenvío)", () => {
         )
       ).rejects.toMatchObject({ status: HttpStatus.PAYLOAD_TOO_LARGE });
       expect(fetchMock).not.toHaveBeenCalled();
+      // Se rechaza antes de entrar al breaker: un cliente no puede abrirlo.
+      expect(breakerFallos).toBe(0);
     });
 
     it("rechaza una subida que no dice cuánto pesa", async () => {
@@ -596,6 +600,7 @@ describe("ProxyController (reenvío)", () => {
       await expect(
         controller.proxyRequest("core", subida({}), res)
       ).rejects.toMatchObject({ status: HttpStatus.LENGTH_REQUIRED });
+      expect(breakerFallos).toBe(0);
     });
   });
 
@@ -610,6 +615,18 @@ describe("ProxyController (reenvío)", () => {
 
       expect(sent).toEqual({ status: 500, body: { error: "boom" } });
       expect(contador.escrituras).toBe(1);
+    });
+
+    it("un 4xx del backend no es fallo del circuit breaker", async () => {
+      fetchMock.mockResolvedValue(
+        fakeResponse(400, '{"error":{"message":"Servicio inactivo"}}')
+      );
+      const { res, sent } = fakeResponseOut();
+
+      await controller.proxyRequest("booking", fakeRequest(), res);
+
+      expect(sent.status).toBe(400);
+      expect(breakerFallos).toBe(0);
     });
 
     it("cuenta el 5xx como fallo del circuit breaker", async () => {

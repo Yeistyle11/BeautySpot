@@ -1,6 +1,10 @@
 import { ConfigService } from "@nestjs/config";
-import { ServiceUnavailableException } from "@nestjs/common";
-import { InternalHttpClient } from "./internal-http.client";
+import { HttpException, ServiceUnavailableException } from "@nestjs/common";
+import {
+  ErrorDeServicioInterno,
+  InternalHttpClient,
+  esRechazoDeLaPeticion,
+} from "./internal-http.client";
 
 /** Construye el cliente con la configuración indicada. */
 function clienteCon(config: Record<string, string> = {}): InternalHttpClient {
@@ -99,6 +103,74 @@ describe("InternalHttpClient", () => {
       );
     });
 
+    it("propaga el rechazo del otro servicio con su estado y su mensaje", async () => {
+      fetchMock.mockResolvedValue(
+        respuesta(
+          {
+            success: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Alguno de los servicios no está activo",
+            },
+          },
+          { status: 400 }
+        )
+      );
+
+      const error = await clienteCon()
+        .pedir("core", "/internal/x")
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorDeServicioInterno);
+      expect((error as HttpException).getStatus()).toBe(400);
+      expect((error as HttpException).getResponse()).toEqual({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Alguno de los servicios no está activo",
+        },
+      });
+      expect((error as ErrorDeServicioInterno).estado).toBe(400);
+      // El detalle técnico queda para los logs.
+      expect((error as Error).message).toBe(
+        "core-service respondió 400 en /internal/x"
+      );
+    });
+
+    it("da un mensaje genérico al rechazo que no trae sobre", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => {
+          throw new Error("sin cuerpo");
+        },
+      } as unknown as Response);
+
+      const error = (await clienteCon()
+        .enviar("core", "/internal/x", {})
+        .catch((e: unknown) => e)) as HttpException;
+
+      expect(error.getStatus()).toBe(409);
+      expect(error.getResponse()).toEqual({
+        error: { message: "La operación no se pudo completar" },
+      });
+    });
+
+    it.each([401, 403, 408, 429, 500, 502])(
+      "trata un %i del otro servicio como fallo entre servicios (503)",
+      async (estado) => {
+        fetchMock.mockResolvedValue(
+          respuesta({ error: { message: "No autorizado" } }, { status: estado })
+        );
+
+        const error = (await clienteCon()
+          .pedir("core", "/internal/x")
+          .catch((e: unknown) => e)) as ErrorDeServicioInterno;
+
+        expect(error.getStatus()).toBe(503);
+        expect(error.estado).toBe(estado);
+      }
+    );
+
     it("falla si no se puede conectar", async () => {
       fetchMock.mockRejectedValue(new Error("ECONNREFUSED"));
 
@@ -193,5 +265,22 @@ describe("InternalHttpClient", () => {
         clienteCon().pedirONulo("core", "/internal/x")
       ).resolves.toBe(42);
     });
+  });
+});
+
+describe("esRechazoDeLaPeticion", () => {
+  it.each([
+    [400, true],
+    [404, true],
+    [409, true],
+    [422, true],
+    [401, false],
+    [403, false],
+    [408, false],
+    [429, false],
+    [500, false],
+    [503, false],
+  ])("%i → %s", (estado, esperado) => {
+    expect(esRechazoDeLaPeticion(estado)).toBe(esperado);
   });
 });

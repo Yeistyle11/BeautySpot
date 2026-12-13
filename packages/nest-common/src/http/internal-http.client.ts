@@ -1,4 +1,6 @@
 import {
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -26,16 +28,54 @@ const PUERTOS: Record<ServicioInterno, number> = {
   analytics: 3007,
 };
 
+/** El sobre de error con que responden los microservicios. */
+export interface SobreDeError {
+  code?: string;
+  message?: string;
+}
+
 /**
- * Fallo de una llamada entre servicios: un 503 que lleva el estado con el que
- * respondió el otro lado.
+ * Estados del otro servicio que no son un rechazo de la petición sino un fallo
+ * entre servicios: el secreto interno no cuadra, se agotó su espera o limita
+ * el ritmo. Se tratan como un 5xx.
  */
-export class ErrorDeServicioInterno extends ServiceUnavailableException {
-  constructor(
-    readonly estado: number,
-    mensaje: string
-  ) {
-    super(mensaje);
+const FALLOS_ENTRE_SERVICIOS = new Set<number>([
+  HttpStatus.UNAUTHORIZED,
+  HttpStatus.FORBIDDEN,
+  HttpStatus.REQUEST_TIMEOUT,
+  HttpStatus.TOO_MANY_REQUESTS,
+]);
+
+/** Si un estado del otro servicio rechaza la petición y debe llegar tal cual. */
+export function esRechazoDeLaPeticion(estado: number): boolean {
+  return estado >= 400 && estado < 500 && !FALLOS_ENTRE_SERVICIOS.has(estado);
+}
+
+/**
+ * Fallo de una llamada entre servicios, que lleva el estado con el que
+ * respondió el otro lado. Un rechazo de la petición (400, 404, 409, 422…) se
+ * propaga con ese mismo estado y el mensaje del otro servicio; lo demás es un
+ * 503.
+ */
+export class ErrorDeServicioInterno extends HttpException {
+  readonly estado: number;
+
+  constructor(estado: number, mensaje: string, sobre?: SobreDeError) {
+    const rechazo = esRechazoDeLaPeticion(estado);
+    super(
+      rechazo
+        ? {
+            error: {
+              ...(sobre?.code ? { code: sobre.code } : {}),
+              message: sobre?.message || "La operación no se pudo completar",
+            },
+          }
+        : mensaje,
+      rechazo ? estado : HttpStatus.SERVICE_UNAVAILABLE
+    );
+    this.estado = estado;
+    // El mensaje técnico (servicio, estado y ruta) queda para los logs.
+    this.message = mensaje;
   }
 }
 
@@ -90,7 +130,8 @@ export class InternalHttpClient {
     if (!respuesta.ok) {
       throw new ErrorDeServicioInterno(
         respuesta.status,
-        `${servicio}-service respondió ${respuesta.status} en ${ruta}`
+        `${servicio}-service respondió ${respuesta.status} en ${ruta}`,
+        await this.leerSobreDeError(respuesta)
       );
     }
 
@@ -114,7 +155,8 @@ export class InternalHttpClient {
     if (!respuesta.ok) {
       throw new ErrorDeServicioInterno(
         respuesta.status,
-        `${servicio}-service respondió ${respuesta.status} en ${ruta}`
+        `${servicio}-service respondió ${respuesta.status} en ${ruta}`,
+        await this.leerSobreDeError(respuesta)
       );
     }
     return Buffer.from(await respuesta.arrayBuffer());
@@ -165,6 +207,24 @@ export class InternalHttpClient {
       throw new ServiceUnavailableException(
         `${servicio}-service no está disponible: ${this.mensaje(error)}`
       );
+    }
+  }
+
+  /** El `{ error }` del cuerpo de una respuesta fallida, si lo trae. */
+  private async leerSobreDeError(
+    respuesta: Response
+  ): Promise<SobreDeError | undefined> {
+    try {
+      const cuerpo = (await respuesta.json()) as { error?: unknown } | null;
+      const error = cuerpo?.error;
+      if (typeof error !== "object" || error === null) return undefined;
+      const { code, message } = error as Record<string, unknown>;
+      return {
+        ...(typeof code === "string" ? { code } : {}),
+        ...(typeof message === "string" ? { message } : {}),
+      };
+    } catch {
+      return undefined;
     }
   }
 
