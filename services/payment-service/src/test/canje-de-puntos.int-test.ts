@@ -9,6 +9,7 @@ import { PaymentMethod } from "@beautyspot/shared-types";
 import { entities } from "../orm-entities";
 import { PaymentEntity } from "../modules/payments/payment.entity";
 import { PaymentsService } from "../modules/payments/payments.service";
+import { pedirSimulado } from "./core-simulado";
 
 const NEGOCIO = "11111111-1111-4111-8111-111111111111";
 const CLIENTE = "22222222-2222-4222-8222-222222222222";
@@ -68,7 +69,7 @@ describe("Integración: el canje de puntos va con el cobro", () => {
       { de: jest.fn().mockResolvedValue("America/Bogota") } as never,
       {
         // booking responde la cita.
-        pedir: jest.fn().mockResolvedValue(CITA_DE_100),
+        pedir: pedirSimulado(() => CITA_DE_100),
         // core descuenta los puntos si le alcanzan al cliente, y falla si no:
         // el saldo lo mueve él, no este servicio.
         enviar: jest.fn().mockImplementation(async (_s, ruta: string) => {

@@ -1,5 +1,11 @@
 import { Internal } from "@beautyspot/nest-common";
-import { Controller, Get, Query } from "@nestjs/common";
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  ParseUUIDPipe,
+  Query,
+} from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Client } from "../../entities/client.entity";
@@ -83,26 +89,61 @@ export class InternalProfilesController {
     private readonly configRepo: Repository<BusinessConfig>
   ) {}
 
-  /** Resuelve en paralelo los datos de los ids recibidos; cada campo es null si no se pidió o no existe. */
+  /**
+   * Resuelve en paralelo los datos de los ids recibidos; cada campo es null si
+   * no se pidió o no existe. Cliente y profesional se buscan dentro del negocio:
+   * sin él, una ficha de otro negocio se resolvería igual.
+   */
   @Get("resolve")
   async resolve(
-    @Query("clientId") clientId?: string,
-    @Query("professionalId") professionalId?: string,
-    @Query("businessId") businessId?: string
+    @Query("clientId", new ParseUUIDPipe({ optional: true }))
+    clientId?: string,
+    @Query("professionalId", new ParseUUIDPipe({ optional: true }))
+    professionalId?: string,
+    @Query("businessId", new ParseUUIDPipe({ optional: true }))
+    businessId?: string
   ): Promise<ProfileResolution> {
+    if ((clientId || professionalId) && !businessId) {
+      throw new BadRequestException(
+        "Cliente y profesional se resuelven dentro de un negocio: falta businessId"
+      );
+    }
     const [client, professional, business] = await Promise.all([
-      clientId ? this.resolveClient(clientId) : null,
-      professionalId ? this.resolveProfessional(professionalId) : null,
+      clientId ? this.resolveClient(clientId, businessId!) : null,
+      professionalId
+        ? this.resolveProfessional(professionalId, businessId!)
+        : null,
       businessId ? this.resolveBusiness(businessId) : null,
     ]);
 
     return { client, professional, business };
   }
 
+  /**
+   * Perfil profesional que el usuario tiene en el negocio, o null si no tiene
+   * ninguno. Es lo que decide qué citas puede operar un PROFESSIONAL.
+   */
+  @Get("professional-by-user")
+  async professionalByUser(
+    @Query("userId", ParseUUIDPipe) userId: string,
+    @Query("businessId", ParseUUIDPipe) businessId: string
+  ): Promise<{ id: string } | null> {
+    const p = await this.professionalRepo.findOne({
+      // Un usuario tiene a lo sumo un perfil activo por negocio; los dados de
+      // baja no operan citas.
+      where: { userId, businessId, active: true },
+      select: ["id"],
+    });
+    return p ? { id: p.id } : null;
+  }
+
   /** Nombre y datos de contacto e identificación del cliente indicado. */
-  private async resolveClient(id: string): Promise<ResolvedClient | null> {
+  private async resolveClient(
+    id: string,
+    businessId: string
+  ): Promise<ResolvedClient | null> {
     const c = await this.clientRepo.findOne({
-      where: { id },
+      where: { id, businessId },
       select: ["name", "email", "phone", "documento", "userId"],
     });
     if (!c) return null;
@@ -118,10 +159,11 @@ export class InternalProfilesController {
   }
 
   private async resolveProfessional(
-    id: string
+    id: string,
+    businessId: string
   ): Promise<ResolvedProfessional | null> {
     const p = await this.professionalRepo.findOne({
-      where: { id },
+      where: { id, businessId },
       select: ["name"],
     });
     if (!p) return null;

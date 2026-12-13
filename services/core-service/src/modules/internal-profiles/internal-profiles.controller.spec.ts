@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import {
@@ -112,7 +113,7 @@ describe("InternalProfilesController", () => {
       userId: null,
     });
 
-    const { client } = await controller.resolve(CLIENTE);
+    const { client } = await controller.resolve(CLIENTE, undefined, NEGOCIO);
 
     expect(client).toEqual({
       name: "Juan Pérez",
@@ -132,9 +133,48 @@ describe("InternalProfilesController", () => {
       userId: null,
     });
 
-    const { client } = await controller.resolve(CLIENTE);
+    const { client } = await controller.resolve(CLIENTE, undefined, NEGOCIO);
 
     expect(client).toMatchObject({ documento: "", email: "", phone: "" });
+  });
+
+  it("resuelve el perfil profesional del usuario dentro del negocio", async () => {
+    mockProfessionalRepo.findOne.mockResolvedValue({ id: "pro-1" });
+
+    await expect(
+      controller.professionalByUser("user-1", NEGOCIO)
+    ).resolves.toEqual({ id: "pro-1" });
+    expect(mockProfessionalRepo.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: "user-1", businessId: NEGOCIO, active: true },
+      })
+    );
+  });
+
+  it("devuelve null al usuario sin perfil profesional en el negocio", async () => {
+    mockProfessionalRepo.findOne.mockResolvedValue(null);
+
+    await expect(
+      controller.professionalByUser("user-1", NEGOCIO)
+    ).resolves.toBeNull();
+  });
+
+  it("busca la ficha del cliente dentro del negocio", async () => {
+    mockClientRepo.findOne.mockResolvedValue(null);
+
+    const { client } = await controller.resolve(CLIENTE, undefined, NEGOCIO);
+
+    expect(mockClientRepo.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: CLIENTE, businessId: NEGOCIO } })
+    );
+    // La de otro negocio no aparece.
+    expect(client).toBeNull();
+  });
+
+  it("no resuelve un cliente sin decir de qué negocio", async () => {
+    await expect(controller.resolve(CLIENTE)).rejects.toThrow(
+      BadRequestException
+    );
   });
 
   it("devuelve null para el negocio que no existe", async () => {

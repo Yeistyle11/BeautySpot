@@ -4,6 +4,7 @@ import { PaymentMethod, PaymentStatus } from "@beautyspot/shared-types";
 import { entities } from "../orm-entities";
 import { PaymentEntity } from "../modules/payments/payment.entity";
 import { PaymentsService } from "../modules/payments/payments.service";
+import { pedirSimulado } from "./core-simulado";
 
 /** Código de error de Postgres para violación de restricción única. */
 const UNIQUE_VIOLATION = "23505";
@@ -58,14 +59,12 @@ describe("Integración: una cita se cobra una sola vez", () => {
       // booking siempre responde la misma cita de 100, con retardo: sin el, los
       // dos cobros simultaneos se serializarian en el bucle de eventos.
       {
-        pedir: jest
-          .fn()
-          .mockImplementation(
-            () =>
-              new Promise((resolver) =>
-                setTimeout(() => resolver(CITA_DE_100), 20)
-              )
-          ),
+        pedir: pedirSimulado(
+          () =>
+            new Promise((resolver) =>
+              setTimeout(() => resolver(CITA_DE_100), 20)
+            )
+        ),
       } as never
     );
   }, 60000);

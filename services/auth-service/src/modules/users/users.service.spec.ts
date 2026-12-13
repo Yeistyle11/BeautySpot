@@ -79,7 +79,9 @@ describe("UsersService", () => {
     } as any;
 
     mockMembershipRepository = {
-      find: jest.fn(),
+      // Sin otras membresías: la cuenta es solo de este negocio.
+      find: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
       findOne: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
@@ -842,6 +844,45 @@ describe("UsersService", () => {
     });
   });
 
+  describe("updateStaff · cuentas compartidas", () => {
+    const profesional = { ...mockMembership, role: Role.PROFESSIONAL };
+
+    beforeEach(() => {
+      mockMembershipRepository.findOne.mockResolvedValue(profesional);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+    });
+
+    it("no edita a quien trabaja también en otro negocio", async () => {
+      mockMembershipRepository.find.mockResolvedValue([
+        profesional,
+        { ...profesional, id: "m-2", businessId: "otro-negocio" },
+      ]);
+
+      await expect(
+        service.updateStaff("user-123", "business-123", {
+          email: "atacante@example.com",
+        })
+      ).rejects.toThrow("Trabaja también en otro negocio");
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("no edita a quien es dueño de otro negocio", async () => {
+      mockMembershipRepository.find.mockResolvedValue([
+        profesional,
+        {
+          ...profesional,
+          id: "m-2",
+          businessId: "su-negocio",
+          role: Role.OWNER,
+        },
+      ]);
+
+      await expect(
+        service.updateStaff("user-123", "business-123", { name: "Otro" })
+      ).rejects.toThrow("Es dueño de un negocio");
+    });
+  });
+
   describe("toggleActive", () => {
     const nonOwner = { ...mockMembership, role: Role.PROFESSIONAL };
 
@@ -861,7 +902,7 @@ describe("UsersService", () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it("desactiva cuenta y membresía e invalida sesiones", async () => {
+    it("desactiva la membresía, no la cuenta, e invalida sesiones", async () => {
       mockMembershipRepository.findOne.mockResolvedValue(nonOwner);
       mockUserRepository.update.mockResolvedValue({ affected: 1 } as never);
       mockMembershipRepository.update.mockResolvedValue({
@@ -876,13 +917,34 @@ describe("UsersService", () => {
         false
       );
 
-      expect(mockUserRepository.update).toHaveBeenCalledWith("user-123", {
-        active: false,
-      });
+      expect(mockMembershipRepository.update).toHaveBeenCalledWith(
+        nonOwner.id,
+        { active: false }
+      );
+      // La cuenta es global: desactivarla la sacaría de sus otros negocios.
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
       expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
         "user-123"
       );
       expect(result.message).toContain("desactivada");
+    });
+
+    it("al reactivar no toca la cuenta si tiene otras membresías", async () => {
+      mockMembershipRepository.findOne.mockResolvedValue(nonOwner);
+      mockMembershipRepository.count.mockResolvedValue(1);
+      mockMembershipRepository.update.mockResolvedValue({
+        affected: 1,
+      } as never);
+      mockAuditLogRepository.create.mockReturnValue({});
+      mockAuditLogRepository.save.mockResolvedValue({});
+
+      await service.toggleActive("user-123", "business-123", true);
+
+      expect(mockMembershipRepository.update).toHaveBeenCalledWith(
+        nonOwner.id,
+        { active: true }
+      );
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
     });
 
     it("reactiva la cuenta sin invalidar sesiones", async () => {

@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import {
+  exigirClienteDelNegocio,
   FichasDelUsuarioService,
   InternalHttpClient,
   OutboxService,
@@ -121,6 +122,11 @@ export class InvoicesService {
     // consulta y fuera de la transacción: hablar con otro servicio con la
     // transacción abierta alarga los bloqueos de la secuencia.
     const fiscales = await this.datosFiscalesDe(businessId);
+    // A mano, el cliente lo escribe quien factura: tiene que ser del negocio,
+    // o la factura mostraría los datos de una ficha ajena.
+    if (!dto.paymentId && dto.clientId) {
+      await exigirClienteDelNegocio(this.http, businessId, dto.clientId);
+    }
 
     const emision = dto.paymentId
       ? await this.desdeElCobro(businessId, dto.paymentId, fiscales.tasa)

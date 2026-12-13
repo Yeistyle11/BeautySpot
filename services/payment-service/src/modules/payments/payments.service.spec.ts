@@ -27,6 +27,16 @@ import {
 } from "@beautyspot/nest-common";
 import { EventNames } from "@beautyspot/event-types";
 
+/** Respuesta de core a `/internal/clients/names`: las fichas pedidas son del negocio. */
+function fichasDelNegocio(ruta: string): { id: string }[] | undefined {
+  if (!ruta.startsWith("/internal/clients/names")) return undefined;
+  const ids = new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "";
+  return ids
+    .split(",")
+    .filter(Boolean)
+    .map((id) => ({ id }));
+}
+
 describe("PaymentsService", () => {
   let service: PaymentsService;
   let mockRepo: jest.Mocked<Repository<PaymentEntity>>;
@@ -107,9 +117,11 @@ describe("PaymentsService", () => {
 
     // Cita de 100, que es el importe del pago del fixture.
     mockHttp = {
-      pedir: jest
-        .fn()
-        .mockResolvedValue({ clientId: "client-123", totalAmount: 100 }),
+      // La cita que devuelve booking, y la ficha del cobro es del negocio.
+      pedir: jest.fn(
+        async (_servicio: string, ruta: string) =>
+          fichasDelNegocio(ruta) ?? { clientId: "client-123", totalAmount: 100 }
+      ),
       // La reserva y la devolucion de puntos van por POST a core.
       enviar: jest.fn().mockResolvedValue({ loyaltyPoints: 460 }),
     };
@@ -589,7 +601,7 @@ describe("PaymentsService", () => {
         );
       });
 
-      it("no consulta a booking si el pago no viene de una cita", async () => {
+      it("sin cita no consulta a booking, pero sí a core por la ficha", async () => {
         await service.create("business-123", {
           clientId: "client-123",
           amount: 100,
@@ -597,7 +609,31 @@ describe("PaymentsService", () => {
           registeredBy: "user-123",
         });
 
-        expect(mockHttp.pedir).not.toHaveBeenCalled();
+        expect(mockHttp.pedir).toHaveBeenCalledTimes(1);
+        expect(mockHttp.pedir).toHaveBeenCalledWith(
+          "core",
+          "/internal/clients/names?businessId=business-123&ids=client-123"
+        );
+      });
+
+      it("sin cita rechaza una ficha de otro negocio", async () => {
+        mockHttp.pedir.mockResolvedValue([]);
+
+        await expect(
+          service.create("business-123", {
+            clientId: "ficha-de-otro",
+            amount: 100,
+            method: PaymentMethod.CARD,
+            registeredBy: "user-123",
+          })
+        ).rejects.toThrow("El cliente no es de este negocio");
+        expect(mockManagerRepo.save).not.toHaveBeenCalled();
+      });
+
+      it("rechaza cobrarle la cita a otra ficha que la de la cita", async () => {
+        await expect(
+          service.create("business-123", { ...conCita, clientId: "otra-ficha" })
+        ).rejects.toThrow("El cliente del cobro no es el de la cita");
       });
     });
 
@@ -1484,10 +1520,6 @@ describe("PaymentsService", () => {
     // Con puntos, `amount` es lo que el cliente pone de su bolsillo: que sea
     // cero significa que el canje cubrio el servicio entero.
     it("admite el cero cuando los puntos cubren el total", async () => {
-      mockHttp.pedir.mockResolvedValue({
-        clientId: "client-123",
-        totalAmount: 100,
-      });
       mockRepo.create.mockReturnValue(mockPayment);
       mockManagerRepo.save.mockResolvedValue(mockPayment);
 

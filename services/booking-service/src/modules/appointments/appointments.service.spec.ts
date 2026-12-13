@@ -52,6 +52,21 @@ function dentroDeMinutos(minutos: number): { date: string; startTime: string } {
   };
 }
 
+/** Respuesta de core a `/internal/clients/names`: todas las fichas pedidas son del negocio. */
+function fichasDelNegocio(ruta: string): { id: string }[] {
+  if (!ruta.startsWith("/internal/clients/names")) return [];
+  const ids = new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "";
+  return ids
+    .split(",")
+    .filter(Boolean)
+    .map((id) => ({ id }));
+}
+
+/** Core responde estas sedes y, a la pregunta por fichas, que son del negocio. */
+const conSedes =
+  (sedes: { id: string }[]) => async (_servicio: string, ruta: string) =>
+    ruta.startsWith("/internal/branches") ? sedes : fichasDelNegocio(ruta);
+
 describe("AppointmentsService", () => {
   let service: AppointmentsService;
   let mockApptRepo: jest.Mocked<Repository<Appointment>>;
@@ -198,7 +213,11 @@ describe("AppointmentsService", () => {
     };
 
     mockHttp = {
-      pedir: jest.fn().mockResolvedValue([]),
+      // Las fichas por las que se pregunta son del negocio; el resto de
+      // consultas a core no devuelven nada salvo que el test lo diga.
+      pedir: jest.fn(async (_servicio: string, ruta: string) =>
+        fichasDelNegocio(ruta)
+      ),
       enviar: jest.fn().mockResolvedValue([CORTE]),
     };
 
@@ -660,7 +679,7 @@ describe("AppointmentsService", () => {
       });
 
       it("acepta una sede del negocio", async () => {
-        mockHttp.pedir.mockResolvedValue([{ id: "branch-123" }]);
+        mockHttp.pedir.mockImplementation(conSedes([{ id: "branch-123" }]));
 
         await service.create("business-123", enSede);
 
@@ -672,7 +691,7 @@ describe("AppointmentsService", () => {
       });
 
       it("la sede viaja en el evento de la cita", async () => {
-        mockHttp.pedir.mockResolvedValue([{ id: "branch-123" }]);
+        mockHttp.pedir.mockImplementation(conSedes([{ id: "branch-123" }]));
 
         await service.create("business-123", enSede);
 
@@ -685,11 +704,21 @@ describe("AppointmentsService", () => {
       });
 
       it("rechaza una sede que no es del negocio", async () => {
-        mockHttp.pedir.mockResolvedValue([{ id: "branch-de-otro" }]);
+        mockHttp.pedir.mockImplementation(conSedes([{ id: "branch-de-otro" }]));
 
         await expect(service.create("business-123", enSede)).rejects.toThrow(
           BadRequestException
         );
+        expect(mockDataSource.transaction).not.toHaveBeenCalled();
+      });
+
+      it("rechaza una ficha de cliente de otro negocio", async () => {
+        // Core no encuentra la ficha en este negocio.
+        mockHttp.pedir.mockResolvedValue([]);
+
+        await expect(
+          service.create("business-123", { ...enSede, branchId: undefined })
+        ).rejects.toThrow("El cliente no es de este negocio");
         expect(mockDataSource.transaction).not.toHaveBeenCalled();
       });
 
@@ -1910,6 +1939,97 @@ describe("AppointmentsService", () => {
         where: Record<string, unknown>[];
       };
       expect(where[0].branchId).toBe("branch-1");
+    });
+  });
+
+  describe("exigirCitaPropia", () => {
+    const deLaCita = (perfil: { id: string } | null) =>
+      mockHttp.pedir.mockImplementation(async (_s: string, ruta: string) =>
+        ruta.startsWith("/internal/profiles/professional-by-user") ? perfil : []
+      );
+
+    it("deja operar al profesional que atiende la cita", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        professionalId: "pro-1",
+        appointmentServices: [],
+      } as never);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).resolves.toBeUndefined();
+      expect(mockHttp.pedir).toHaveBeenCalledWith(
+        "core",
+        "/internal/profiles/professional-by-user?userId=user-pro&businessId=business-123"
+      );
+    });
+
+    it("deja operar a quien atiende una de las líneas", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        professionalId: "pro-titular",
+        appointmentServices: [{ professionalId: "pro-1" }],
+      } as never);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).resolves.toBeUndefined();
+    });
+
+    it("rechaza la cita de otro profesional", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        professionalId: "pro-otro",
+        appointmentServices: [{ professionalId: null }],
+      } as never);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("rechaza al usuario sin perfil profesional en el negocio", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        appointmentServices: undefined,
+      } as never);
+      deLaCita(null);
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("responde 404 a la cita que no es del negocio", async () => {
+      mockApptRepo.findOne.mockResolvedValue(null);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe("búsqueda de quien no ve el contacto", () => {
+    it("con soloNombre pide a core que busque solo por nombre", async () => {
+      const pedirONulo = jest.fn().mockResolvedValue([]);
+      (mockHttp as unknown as { pedirONulo: jest.Mock }).pedirONulo =
+        pedirONulo;
+      mockApptRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findByBusiness(
+        "business-123",
+        { search: "300 123", soloNombre: true },
+        { page: 1, limit: 20, offset: 0, sort: "date", order: "DESC" }
+      );
+
+      expect(pedirONulo).toHaveBeenCalledWith(
+        "core",
+        "/internal/clients/search?businessId=business-123&q=300%20123&soloNombre=true"
+      );
     });
   });
 

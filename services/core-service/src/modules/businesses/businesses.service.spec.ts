@@ -11,6 +11,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { Role } from "@beautyspot/shared-types";
 import { ImagesService } from "../images/images.service";
@@ -437,6 +438,38 @@ describe("BusinessesService", () => {
   });
 
   describe("update", () => {
+    it("un ADMIN no da de baja ni reactiva el negocio", async () => {
+      await expect(
+        service.update(
+          "business-123",
+          { active: false },
+          "business-123",
+          Role.ADMIN
+        )
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("el dueño sí", async () => {
+      mockRepository.findOne.mockResolvedValue({
+        ...mockBusiness,
+        businessId: "business-123",
+        active: false,
+      } as any);
+      mockRepository.update.mockResolvedValue({ affected: 1 } as any);
+
+      await service.update(
+        "business-123",
+        { active: false },
+        "business-123",
+        Role.OWNER
+      );
+
+      expect(mockRepository.update).toHaveBeenCalledWith("business-123", {
+        active: false,
+      });
+    });
+
     it("debería actualizar el negocio correctamente", async () => {
       const updateData = {
         name: "Updated Beauty Center",

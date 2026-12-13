@@ -25,7 +25,7 @@ export class CreateInvoiceItemDto {
  */
 export class CreateInvoiceDto {
   @IsOptional() @IsUUID() paymentId?: string;
-  @IsOptional() @IsString() clientId?: string;
+  @IsOptional() @IsUUID() clientId?: string;
   @IsOptional() @EsFechaSola() date?: string;
   @IsOptional() @EsFechaSola() dueDate?: string;
   @IsOptional() @IsString() notes?: string;

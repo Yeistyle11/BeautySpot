@@ -206,6 +206,18 @@ describe("InternalClientsController", () => {
       ]);
     });
 
+    it("con soloNombre no encuentra a nadie por su correo ni su teléfono", async () => {
+      await expect(
+        controller.search(NEGOCIO, "gomez", "true")
+      ).resolves.toEqual(["a"]);
+      await expect(
+        controller.search(NEGOCIO, "beto@", "true")
+      ).resolves.toEqual([]);
+      await expect(
+        controller.search(NEGOCIO, "3211111111", "true")
+      ).resolves.toEqual([]);
+    });
+
     it("no busca sin negocio ni con el texto en blanco", async () => {
       await expect(controller.search("", "ana")).resolves.toEqual([]);
       await expect(controller.search(NEGOCIO, "   ")).resolves.toEqual([]);

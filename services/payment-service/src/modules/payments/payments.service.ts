@@ -10,6 +10,7 @@ import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource, EntityManager, In, IsNull } from "typeorm";
 import {
   ErrorDeServicioInterno,
+  exigirClienteDelNegocio,
   InternalHttpClient,
   ZonaDelNegocioService,
 } from "@beautyspot/nest-common";
@@ -161,13 +162,18 @@ export class PaymentsService {
 
     // Lo que se cobró solo lo sabe booking: payment guarda el importe, no el
     // detalle. Se toma de la misma consulta que ya valida la cita.
+    // El cliente tiene que ser del negocio: el de la cita si la hay, y si no
+    // lo confirma core.
     let services: ServicioDeLaCita[] | undefined;
     if (data.appointmentId) {
       services = await this.validarContraLaCita(
         businessId,
         data.appointmentId,
-        data.amount + descuento + descuentoComercial
+        data.amount + descuento + descuentoComercial,
+        data.clientId
       );
+    } else {
+      await exigirClienteDelNegocio(this.http, businessId, data.clientId);
     }
 
     // Los puntos se descuentan antes de escribir nada, porque es el descuento
@@ -423,13 +429,14 @@ export class PaymentsService {
   }
 
   /**
-   * Comprueba que la cita existe, es del negocio, no está ya cobrada y que el
-   * importe coincide con el suyo.
+   * Comprueba que la cita existe, es del negocio y de ese cliente, no está ya
+   * cobrada y que el importe coincide con el suyo.
    */
   private async validarContraLaCita(
     businessId: string,
     appointmentId: string,
-    amount: number
+    amount: number,
+    clientId: string
   ): Promise<ServicioDeLaCita[] | undefined> {
     const cita = await this.http.pedir<CobroDeCita | null>(
       "booking",
@@ -439,6 +446,11 @@ export class PaymentsService {
       throw new BadRequestException(
         "La cita no existe o no pertenece a este negocio"
       );
+    }
+    // La cita es del negocio; su cliente, también. Cobrársela a otra ficha
+    // colgaría el pago (y su factura) de quien no la tuvo.
+    if (cita.clientId !== clientId) {
+      throw new BadRequestException("El cliente del cobro no es el de la cita");
     }
     if (cita.status && CITAS_NO_COBRABLES.includes(cita.status)) {
       throw new BadRequestException(

@@ -1,5 +1,5 @@
 import { Test } from "@nestjs/testing";
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ROLES_KEY } from "@beautyspot/nest-common";
 import { Role } from "@beautyspot/shared-types";
@@ -116,6 +116,7 @@ describe("AppointmentsController", () => {
       findByIdForClientUser: jest.fn().mockResolvedValue({ id: CITA }),
       findById: jest.fn().mockResolvedValue({ id: CITA }),
       confirm: jest.fn().mockResolvedValue({ id: CITA }),
+      exigirCitaPropia: jest.fn().mockResolvedValue(undefined),
       startService: jest.fn().mockResolvedValue({ id: CITA }),
       complete: jest.fn().mockResolvedValue({ id: CITA }),
       cancel: jest.fn().mockResolvedValue({ id: CITA }),
@@ -246,10 +247,25 @@ describe("AppointmentsController", () => {
 
   describe("transiciones de estado", () => {
     it("confirma, inicia, completa y marca el plantón", async () => {
-      await controller.confirm(CITA, NEGOCIO);
-      await controller.start(CITA, NEGOCIO);
-      await controller.complete(CITA, NEGOCIO);
-      await controller.noShow(CITA, NEGOCIO);
+      await controller.confirm(CITA, NEGOCIO, {
+        userId: "user-1",
+        role: Role.ADMIN,
+      });
+      await controller.start(CITA, NEGOCIO, {
+        userId: "user-1",
+        role: Role.ADMIN,
+      });
+      await controller.complete(CITA, NEGOCIO, {
+        userId: "user-1",
+        role: Role.ADMIN,
+      });
+      await controller.noShow(CITA, NEGOCIO, {
+        userId: "user-1",
+        role: Role.ADMIN,
+      });
+
+      // Quien no es profesional opera cualquier cita del negocio.
+      expect(service.exigirCitaPropia).not.toHaveBeenCalled();
 
       expect(service.confirm).toHaveBeenCalledWith(CITA, NEGOCIO);
       expect(service.startService).toHaveBeenCalledWith(CITA, NEGOCIO);
@@ -297,10 +313,58 @@ describe("AppointmentsController", () => {
     });
   });
 
+  it("el profesional solo opera sus citas", async () => {
+    const pro = { userId: "user-pro", role: Role.PROFESSIONAL };
+
+    await controller.complete(CITA, NEGOCIO, pro);
+
+    expect(service.exigirCitaPropia).toHaveBeenCalledWith(
+      CITA,
+      NEGOCIO,
+      "user-pro"
+    );
+    expect(service.complete).toHaveBeenCalled();
+  });
+
+  it("al profesional que no es el de la cita no lo deja operarla", async () => {
+    service.exigirCitaPropia.mockRejectedValueOnce(
+      new ForbiddenException("Solo puedes operar tus propias citas")
+    );
+
+    await expect(
+      controller.confirm(CITA, NEGOCIO, {
+        userId: "user-pro",
+        role: Role.PROFESSIONAL,
+      })
+    ).rejects.toThrow(ForbiddenException);
+    expect(service.confirm).not.toHaveBeenCalled();
+  });
+
+  it("el profesional busca citas solo por el nombre del cliente", async () => {
+    await controller.findAll(
+      NEGOCIO,
+      undefined,
+      Role.PROFESSIONAL,
+      {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "3001234567"
+    );
+
+    expect(service.findByBusiness).toHaveBeenCalledWith(
+      NEGOCIO,
+      expect.objectContaining({ soloNombre: true }),
+      expect.anything()
+    );
+  });
+
   it("el listado del negocio acota por sede y por estado", async () => {
     await controller.findAll(
       NEGOCIO,
       "sede-1",
+      Role.ADMIN,
       { sort: "date" },
       "PENDING" as never,
       "2026-09-20",
@@ -321,6 +385,7 @@ describe("AppointmentsController", () => {
         branchId: "sede-1",
         vencidas: true,
         ordenPedido: true,
+        soloNombre: false,
       }),
       expect.anything()
     );
@@ -328,7 +393,7 @@ describe("AppointmentsController", () => {
 
   it("el resumen lleva los estados y las que quedan por cerrar", async () => {
     expect(
-      await controller.resumenPorEstado("biz-1", undefined, "ana")
+      await controller.resumenPorEstado("biz-1", undefined, Role.ADMIN, "ana")
     ).toEqual({
       PENDING: 11,
       VENCIDAS: 15,
@@ -336,6 +401,21 @@ describe("AppointmentsController", () => {
     expect(service.contarVencidas).toHaveBeenCalledWith("biz-1", {
       search: "ana",
       branchId: undefined,
+      soloNombre: false,
     });
+  });
+
+  it("los contadores del profesional tampoco buscan por contacto", async () => {
+    await controller.resumenPorEstado(
+      "biz-1",
+      undefined,
+      Role.PROFESSIONAL,
+      "ana"
+    );
+
+    expect(service.contarPorEstado).toHaveBeenCalledWith(
+      "biz-1",
+      expect.objectContaining({ soloNombre: true })
+    );
   });
 });

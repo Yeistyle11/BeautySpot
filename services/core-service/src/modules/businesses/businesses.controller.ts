@@ -98,7 +98,9 @@ export class BusinessesController {
     return this.service.update(id, dto, businessId, role);
   }
 
+  /** Solo el dueño: el ADMIN gestiona el negocio, pero no lo da de baja. */
   @Delete(":id")
+  @Roles(Role.OWNER, Role.SUPER_ADMIN)
   async deactivate(
     @BusinessId() businessId: string,
     @CurrentUser("role") role: Role,

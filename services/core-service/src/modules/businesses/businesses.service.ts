@@ -35,6 +35,9 @@ import { IPaginatedResponse, Role } from "@beautyspot/shared-types";
  * CRUD de negocios con control de acceso por tenant: cada llamante solo ve y
  * modifica su propio negocio, salvo SUPER_ADMIN que accede a todos.
  */
+/** Quién puede dar de baja (o reactivar) un negocio. */
+export const ROLES_QUE_DAN_DE_BAJA: Role[] = [Role.OWNER, Role.SUPER_ADMIN];
+
 @Injectable()
 export class BusinessesService {
   private readonly logger = new Logger(BusinessesService.name);
@@ -347,6 +350,17 @@ export class BusinessesService {
     callerBusinessId?: string,
     callerRole?: Role
   ): Promise<Business> {
+    // Dar de baja o de alta el negocio es del dueño: el ADMIN lo gestiona,
+    // pero no decide si existe.
+    if (
+      data.active !== undefined &&
+      callerRole !== undefined &&
+      !ROLES_QUE_DAN_DE_BAJA.includes(callerRole)
+    ) {
+      throw new ForbiddenException(
+        "Solo el dueño puede activar o dar de baja el negocio"
+      );
+    }
     const previo = await this.findById(id, callerBusinessId, callerRole);
     asegurarImagenPropia(data.logo, previo.logo, id);
     asegurarImagenPropia(data.coverImage, previo.coverImage, id);

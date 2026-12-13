@@ -4,6 +4,7 @@ import { PaymentMethod } from "@beautyspot/shared-types";
 import { entities } from "../orm-entities";
 import { PaymentEntity } from "../modules/payments/payment.entity";
 import { PaymentsService } from "../modules/payments/payments.service";
+import { pedirSimulado } from "./core-simulado";
 
 const NEGOCIO = "11111111-1111-4111-8111-111111111111";
 const OTRO_NEGOCIO = "99999999-9999-4999-8999-999999999999";
@@ -45,7 +46,7 @@ describe("Integración: un intento de cobro se cobra una vez", () => {
       dataSource,
       new OutboxService(),
       { de: jest.fn().mockResolvedValue("America/Bogota") } as never,
-      { pedir: jest.fn() } as never
+      { pedir: pedirSimulado() } as never
     );
   }, 60000);
 

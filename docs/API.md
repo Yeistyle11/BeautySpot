@@ -277,7 +277,14 @@ dispara el correo de recuperación al titular (el mismo flujo que «olvidé mi
 contraseña»), que es quien la cambia. No se puede sobre el OWNER ni sobre una
 membresía inactiva. `PATCH /:id/staff` protege igual al OWNER, y al cambiar el
 correo de un miembro lo deja sin verificar, cierra sus sesiones y le manda la
-verificación a la dirección nueva. Los correos se normalizan (minúsculas y sin
+verificación a la dirección nueva.
+
+La cuenta es global y la membresía es del negocio. Por eso `PATCH /:id/staff`
+responde **403** si el miembro es dueño de algún negocio o tiene otra membresía
+activa: lo que se editaría es suyo en todos, y solo él lo cambia desde `/me`.
+`PATCH /:id/status` activa o desactiva **la membresía**, no la cuenta;
+desactivar cierra además sus sesiones. El listado de `/business` da `active`
+como el estado en este negocio. Los correos se normalizan (minúsculas y sin
 espacios) en el alta, el login y la recuperación.
 
 `PATCH /me` acepta `name`, `phone`, `avatar` y `birthDate` (`null` la quita),
@@ -334,8 +341,8 @@ Roles a nivel de clase: **OWNER, ADMIN, SUPER_ADMIN**.
 | GET    | `/`           | Lista negocios (paginado)                                                                           |
 | GET    | `/slug/:slug` | Busca por slug                                                                                      |
 | GET    | `/:id`        | Detalle                                                                                             |
-| PATCH  | `/:id`        | Actualiza                                                                                           |
-| DELETE | `/:id`        | Desactiva (borrado lógico)                                                                          |
+| PATCH  | `/:id`        | Actualiza; el campo `active` solo lo cambian OWNER y SUPER_ADMIN (403 a un ADMIN)                   |
+| DELETE | `/:id`        | Desactiva (borrado lógico) — **solo OWNER, SUPER_ADMIN**                                            |
 
 `POST /` **siembra el negocio según su `businessType`**: los servicios típicos
 de su sector con duración y precio orientativos, las categorías de servicio y de
@@ -591,26 +598,27 @@ elegido, el precio del catálogo es un «desde» y no una promesa. Un
 
 ### Internos
 
-| Método | Ruta                                    | Descripción                                                                                                                                       |
-| ------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/internal/businesses/:id/imagenes`     | Logo y portada del negocio, que el escaparate copia al darse de alta                                                                              |
-| POST   | `/internal/images/descartar`            | Borra del almacén imágenes que otro servicio dejó sin uso; solo las de ese negocio                                                                |
-| GET    | `/internal/businesses/resolve`          | Resuelve negocio por slug (lo usa el gateway)                                                                                                     |
-| POST   | `/internal/businesses`                  | Crea negocio a petición de otro servicio                                                                                                          |
-| POST   | `/internal/businesses/names`            | Nombres de varios negocios, para etiquetar listas                                                                                                 |
-| POST   | `/internal/clients/find-or-create`      | Busca o crea la ficha de quien reserva; con sesión identifica por el token, no por el contacto del cuerpo; 409 si el contacto ya es de otra ficha |
-| GET    | `/internal/clients/:id/puntos`          | Puntos disponibles, para quien vaya a canjearlos                                                                                                  |
-| POST   | `/internal/clients/:id/puntos/reservar` | Descuenta los puntos si alcanzan; 409 si no                                                                                                       |
-| POST   | `/internal/clients/:id/puntos/devolver` | Devuelve unos puntos reservados por un cobro que no llegó a registrarse                                                                           |
-| GET    | `/internal/clients/by-user/:userId`     | Fichas del usuario, una por negocio donde reservó                                                                                                 |
-| GET    | `/internal/clients/search`              | Ids que casan con un texto (búsqueda de citas)                                                                                                    |
-| GET    | `/internal/clients/names`               | Nombre de los clientes pedidos, acotado al negocio                                                                                                |
-| GET    | `/internal/profiles/resolve`            | Resuelve perfiles                                                                                                                                 |
-| GET    | `/internal/branches`                    | Sedes activas del negocio                                                                                                                         |
-| GET    | `/internal/branches/:id/professionals`  | Quién atiende en una sede, acotado al negocio; booking lo usa para no asignar a alguien del otro local                                            |
-| GET    | `/internal/business-hours`              | Horario semanal de apertura                                                                                                                       |
-| GET    | `/internal/business-hours/dia`          | Apertura de una fecha, ya resuelta contra los días especiales; lo consume la agenda                                                               |
-| POST   | `/internal/services/resolve`            | Precio y duración reales de los servicios de una cita                                                                                             |
+| Método | Ruta                                      | Descripción                                                                                                                                       |
+| ------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/internal/businesses/:id/imagenes`       | Logo y portada del negocio, que el escaparate copia al darse de alta                                                                              |
+| POST   | `/internal/images/descartar`              | Borra del almacén imágenes que otro servicio dejó sin uso; solo las de ese negocio                                                                |
+| GET    | `/internal/businesses/resolve`            | Resuelve negocio por slug (lo usa el gateway)                                                                                                     |
+| POST   | `/internal/businesses`                    | Crea negocio a petición de otro servicio                                                                                                          |
+| POST   | `/internal/businesses/names`              | Nombres de varios negocios, para etiquetar listas                                                                                                 |
+| POST   | `/internal/clients/find-or-create`        | Busca o crea la ficha de quien reserva; con sesión identifica por el token, no por el contacto del cuerpo; 409 si el contacto ya es de otra ficha |
+| GET    | `/internal/clients/:id/puntos`            | Puntos disponibles, para quien vaya a canjearlos                                                                                                  |
+| POST   | `/internal/clients/:id/puntos/reservar`   | Descuenta los puntos si alcanzan; 409 si no                                                                                                       |
+| POST   | `/internal/clients/:id/puntos/devolver`   | Devuelve unos puntos reservados por un cobro que no llegó a registrarse                                                                           |
+| GET    | `/internal/clients/by-user/:userId`       | Fichas del usuario, una por negocio donde reservó                                                                                                 |
+| GET    | `/internal/clients/search`                | Ids que casan con un texto (búsqueda de citas); con `soloNombre=true` no mira correo ni teléfono                                                  |
+| GET    | `/internal/clients/names`                 | Nombre de los clientes pedidos, acotado al negocio                                                                                                |
+| GET    | `/internal/profiles/resolve`              | Resuelve perfiles; cliente y profesional exigen `businessId` y se buscan dentro de él (400 sin él)                                                |
+| GET    | `/internal/profiles/professional-by-user` | Perfil profesional activo del usuario en el negocio, o `null`                                                                                     |
+| GET    | `/internal/branches`                      | Sedes activas del negocio                                                                                                                         |
+| GET    | `/internal/branches/:id/professionals`    | Quién atiende en una sede, acotado al negocio; booking lo usa para no asignar a alguien del otro local                                            |
+| GET    | `/internal/business-hours`                | Horario semanal de apertura                                                                                                                       |
+| GET    | `/internal/business-hours/dia`            | Apertura de una fecha, ya resuelta contra los días especiales; lo consume la agenda                                                               |
+| POST   | `/internal/services/resolve`              | Precio y duración reales de los servicios de una cita                                                                                             |
 
 **Qué identifica a quien reserva.** `find-or-create` recibe `userId` y
 `userEmail`, y el correo solo identifica si viaja junto al usuario: es el que el
@@ -668,6 +676,14 @@ ocurrir, y lo que queda por decir es si se atendió o si no se presentó. Por es
 atendió— y el listado acepta `?vencidas=true`, que devuelve las pendientes y
 confirmadas cuya hora pasó. `resumen-por-estado` las cuenta bajo la clave
 `VENCIDAS`, que no es un estado de la cita sino el cruce de esos dos.
+
+Un PROFESSIONAL ve la agenda entera, pero solo **opera sus citas**: confirmar,
+empezar, completar y marcar no presentado responden **403** si la cita la atiende
+otro y él no tiene ninguna de sus líneas. Tampoco busca por el contacto del
+cliente: su `search`, en el listado y en el resumen, mira solo el nombre.
+
+Crear una cita o un walk-in exige que `clientId` sea una ficha del negocio
+(400 si no).
 
 Cada cambio de estado (confirmar, empezar, completar, cancelar, no presentado,
 reagendar) se escribe condicionado al estado que tenía la cita. Si otra petición
@@ -808,9 +824,11 @@ de emitir factura ofrece.
 
 Un cobro puede llevar `appointmentId`: entonces el importe tiene que coincidir
 con el de la cita —contando lo que rebajen los puntos y el descuento
-concedido—, esa cita no se puede cobrar dos veces mientras el cobro siga vivo, y
-el evento `payment.registered` sale con los servicios que se vendieron. Sin él
-es una venta suelta, con el importe tecleado a mano.
+concedido—, el `clientId` tiene que ser el de la cita, esa cita no se puede
+cobrar dos veces mientras el cobro siga vivo, y el evento `payment.registered`
+sale con los servicios que se vendieron. Sin él es una venta suelta, con el
+importe tecleado a mano, y `clientId` tiene que ser una ficha del negocio. Los
+dos ids son UUID; cualquier otro caso responde **400**.
 
 `amount` es lo cobrado por los servicios. Encima puede llevar:
 
@@ -877,7 +895,8 @@ completado: el cliente y las líneas se toman de él —los servicios de su cita
 una sola línea si es un cobro suelto— y el importe cobrado es el **total**, con
 el impuesto dentro, así que la base se calcula descontándolo y la factura cuadra
 al peso con lo que se pagó. Con **`clientId` + `items`** se factura a mano y el
-impuesto se suma sobre las líneas. Un cobro se factura una vez
+impuesto se suma sobre las líneas; `clientId` tiene que ser una ficha del
+negocio (400 si no). Un cobro se factura una vez
 (`uq_invoices_cobro`, que deja fuera las anuladas): repetirlo responde 409.
 RECEPTIONIST solo emite con `paymentId`; sin él responde 403.
 

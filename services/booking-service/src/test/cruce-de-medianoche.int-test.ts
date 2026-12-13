@@ -113,7 +113,14 @@ describe("Integración: la cita de anoche ocupa la madrugada", () => {
 
     const outbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
     const http = {
-      pedir: jest.fn(),
+      // Las fichas por las que se pregunta son del negocio de la prueba.
+      pedir: jest.fn(async (_servicio: string, ruta: string) =>
+        ruta.startsWith("/internal/clients/names")
+          ? (new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "")
+              .split(",")
+              .map((id) => ({ id }))
+          : null
+      ),
       enviar: jest
         .fn()
         .mockImplementation(async (_servicio: string, ruta: string) =>

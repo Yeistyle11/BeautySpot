@@ -243,6 +243,14 @@ export class RateLimitGuard implements CanActivate {
     return "general";
   }
 
+  /** Qué ruta de credenciales es (`login`, `forgot-password`…). */
+  private operacionDeCredenciales(path: string): string {
+    const ruta = RUTAS_DE_CREDENCIALES.find((r) =>
+      path.replace(/^(\/api\/v\d+\/[a-z]+)-service\//, "$1/").includes(r)
+    );
+    return ruta ? ruta.replace("/auth/", "") : "otra";
+  }
+
   /** Contadores que se aplican a la petición: por IP y por a quién señala. */
   private buildBuckets(request: Request, trafico: Trafico): string[] {
     const ip = this.resolveIp(request);
@@ -256,7 +264,11 @@ export class RateLimitGuard implements CanActivate {
 
     if (trafico === "credenciales") {
       const email = this.extractEmail(request);
-      if (email) buckets.push(`rate-limit:account:${email}`);
+      // Uno por operación: si fuera uno solo, quien agota los intentos de
+      // login contra el correo de otro le impediría además recuperar la
+      // contraseña, que es su salida de un bloqueo.
+      const operacion = this.operacionDeCredenciales(request.path);
+      if (email) buckets.push(`rate-limit:account:${operacion}:${email}`);
     }
 
     if (trafico === "reservaPublica") {

@@ -115,8 +115,12 @@ export class UsersService {
       relations: ["user"],
     });
 
+    // `active` es el de este negocio: lo que se activa y desactiva desde aquí
+    // es la membresía, no la cuenta, que puede ser de alguien que trabaja
+    // también en otro sitio.
     return memberships.map((m) => ({
       ...toSafeUser(m.user),
+      active: m.active && m.user.active,
       membershipId: m.id,
       role: m.role,
       membershipActive: m.active,
@@ -340,6 +344,11 @@ export class UsersService {
       throw new NotFoundException("Usuario no encontrado");
     }
 
+    // La cuenta es global. Si su titular trabaja también en otro negocio, o es
+    // dueño de alguno, un admin de este no la toca: cambiarle el correo le
+    // daría la cuenta entera vía «olvidé mi contraseña».
+    await this.exigirCuentaSoloDeEsteNegocio(userId, businessId);
+
     const emailCambia = dto.email !== undefined && dto.email !== actual.email;
     if (emailCambia) {
       const existing = await this.userRepository.findOne({
@@ -395,6 +404,29 @@ export class UsersService {
   }
 
   /**
+   * Rechaza editar una cuenta cuyo titular es dueño de algún negocio o tiene
+   * otra membresía activa: lo que se cambiaría es suyo en todos ellos.
+   */
+  private async exigirCuentaSoloDeEsteNegocio(
+    userId: string,
+    businessId: string
+  ): Promise<void> {
+    const membresias = await this.membershipRepository.find({
+      where: { userId, active: true },
+    });
+    if (membresias.some((m) => m.role === Role.OWNER)) {
+      throw new ForbiddenException(
+        "Es dueño de un negocio: solo él puede cambiar los datos de su cuenta"
+      );
+    }
+    if (membresias.some((m) => m.businessId !== businessId)) {
+      throw new ForbiddenException(
+        "Trabaja también en otro negocio: solo él puede cambiar los datos de su cuenta"
+      );
+    }
+  }
+
+  /**
    * A petición de un admin, envía al miembro del staff un enlace para que sea él
    * quien restablezca su contraseña. El admin no la elige: así no puede tomar la
    * cuenta de otro cambiándole la clave. La contraseña solo cambia cuando el
@@ -438,8 +470,10 @@ export class UsersService {
   }
 
   /**
-   * Activa o desactiva la cuenta de usuario y su membresia; el perfil
-   * profesional del core-service es independiente y no se toca.
+   * Activa o desactiva la membresía en este negocio. La cuenta es global y no
+   * se toca: desactivarla sacaría a su titular de todos sus negocios, y
+   * reactivarla desharía una baja hecha en otro. El perfil profesional del
+   * core-service es independiente y tampoco se toca.
    */
   async toggleActive(
     userId: string,
@@ -465,7 +499,6 @@ export class UsersService {
 
       if (!active) {
         await membershipRepo.update(membership.id, { active: false });
-        await userRepo.update(userId, { active: false });
         await this.logAction(
           userId,
           "STAFF_ACCOUNT_DEACTIVATED",
@@ -475,8 +508,13 @@ export class UsersService {
           manager
         );
       } else {
-        await userRepo.update(userId, { active: true });
         await membershipRepo.update(membership.id, { active: true });
+        // Una baja anterior desactivaba también la cuenta. Si esta es su única
+        // membresía, esa baja solo pudo venir de aquí y se deshace con ella.
+        const otras = await membershipRepo.count({
+          where: { userId, id: Not(membership.id) },
+        });
+        if (otras === 0) await userRepo.update(userId, { active: true });
         await this.logAction(
           userId,
           "STAFF_ACCOUNT_ACTIVATED",

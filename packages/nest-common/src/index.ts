@@ -76,6 +76,7 @@ export {
   esRechazoDeLaPeticion,
   type SobreDeError,
 } from "./http/internal-http.client";
+export { exigirClienteDelNegocio } from "./http/cliente-del-negocio";
 export type {
   ServicioInterno,
   OpcionesLlamada,

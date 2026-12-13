@@ -7,6 +7,7 @@ import { CashSessionEntity } from "../modules/cash-register/cash-session.entity"
 import { CashMovementEntity } from "../modules/cash-register/cash-movement.entity";
 import { CashRegisterService } from "../modules/cash-register/cash-register.service";
 import { PaymentsService } from "../modules/payments/payments.service";
+import { pedirSimulado } from "./core-simulado";
 
 const NEGOCIO = "11111111-1111-4111-8111-111111111111";
 const CLIENTE = "22222222-2222-4222-8222-222222222222";
@@ -76,7 +77,7 @@ describe("Integración: el arqueo de caja cuadra", () => {
       outbox,
       { de: jest.fn().mockResolvedValue("America/Bogota") } as never,
       // Sin cita que validar: estos cobros no consultan a booking.
-      { pedir: jest.fn() } as never
+      { pedir: pedirSimulado() } as never
     );
   }, 60000);
 

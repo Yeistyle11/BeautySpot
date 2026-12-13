@@ -35,6 +35,8 @@ interface CalendarViewProps {
   onCancel: (id: string) => void;
   onNoShow: (id: string) => void;
   canConfirm: boolean;
+  /** Si se da, solo se ofrecen las acciones en las citas que devuelve true. */
+  puedeOperar?: (cita: Appointment) => boolean;
   canCancel: boolean;
   /** Nombre de cada cliente por id; las citas solo traen el identificador. */
   clientNames: Record<string, string>;
@@ -64,6 +66,7 @@ export function CalendarView({
   onCancel,
   onNoShow,
   canConfirm,
+  puedeOperar,
   canCancel,
   clientNames,
   bloqueos = [],
@@ -171,7 +174,7 @@ export function CalendarView({
       servicios={selectedAppt.appointmentServices
         .map((s) => s.serviceName)
         .join(", ")}
-      canConfirm={canConfirm}
+      canConfirm={canConfirm && (puedeOperar?.(selectedAppt) ?? true)}
       canCancel={canCancel}
       onComplete={onComplete}
       onConfirm={onConfirm}

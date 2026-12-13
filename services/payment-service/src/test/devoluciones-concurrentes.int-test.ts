@@ -7,6 +7,7 @@ import { CashMovementEntity } from "../modules/cash-register/cash-movement.entit
 import { CashRegisterService } from "../modules/cash-register/cash-register.service";
 import { CashSessionEntity } from "../modules/cash-register/cash-session.entity";
 import { PaymentsService } from "../modules/payments/payments.service";
+import { pedirSimulado } from "./core-simulado";
 
 const NEGOCIO = "11111111-1111-4111-8111-111111111111";
 const CLIENTE = "22222222-2222-4222-8222-222222222222";
@@ -41,7 +42,7 @@ describe("Integración: devoluciones a la vez del mismo cobro", () => {
       dataSource,
       new OutboxService(),
       { de: jest.fn().mockResolvedValue("America/Bogota") } as never,
-      { pedir: jest.fn() } as never
+      { pedir: pedirSimulado() } as never
     );
   }, 60000);
 

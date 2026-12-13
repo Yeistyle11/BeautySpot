@@ -37,10 +37,6 @@ const SIN_NEGOCIO_A_PROPOSITO: Record<string, string> = {
     "Los datos personales del usuario se actualizan en todas sus fichas, sea cual sea el negocio",
   "core-service/src/modules/internal-clients/internal-clients.controller.ts#findByUser":
     "Ruta interna: devuelve precisamente las fichas del usuario en todos los negocios",
-  "core-service/src/modules/internal-profiles/internal-profiles.controller.ts#resolveClient":
-    "Ruta interna: otro servicio pide por id el cliente que ya tiene en la mano",
-  "core-service/src/modules/internal-profiles/internal-profiles.controller.ts#resolveProfessional":
-    "Ruta interna: otro servicio pide por id el profesional que ya tiene en la mano",
   "notification-service/src/modules/notifications/notifications.service.ts#markAsRead":
     "El aviso se busca por su id y por el usuario que lo lee, que es su dueño",
   "payment-service/src/modules/invoices/invoices.service.ts#facturaDelUsuario":

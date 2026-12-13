@@ -35,6 +35,16 @@ const PERFILES = {
   },
 };
 
+/** Respuesta de core a `/internal/clients/names`: las fichas pedidas son del negocio. */
+function fichasDelNegocio(ruta: string): { id: string }[] | undefined {
+  if (!ruta.startsWith("/internal/clients/names")) return undefined;
+  const ids = new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "";
+  return ids
+    .split(",")
+    .filter(Boolean)
+    .map((id) => ({ id }));
+}
+
 describe("InvoicesService", () => {
   let service: InvoicesService;
   let mockInvoiceRepo: jest.Mocked<Repository<InvoiceEntity>>;
@@ -100,7 +110,11 @@ describe("InvoicesService", () => {
     } as any;
 
     mockHttp = {
-      pedir: jest.fn().mockResolvedValue(PERFILES),
+      // Los perfiles que resuelve core, y la ficha de la factura es del negocio.
+      pedir: jest.fn(
+        async (_servicio: string, ruta: string) =>
+          fichasDelNegocio(ruta) ?? PERFILES
+      ),
       // La serie de numeración sale de los datos fiscales del negocio.
       pedirONulo: jest.fn().mockResolvedValue(PERFILES),
     };

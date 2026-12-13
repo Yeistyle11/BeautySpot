@@ -426,10 +426,27 @@ export class AuthService {
     await this.dataSource.transaction(async (manager) => {
       const userRepo = manager.getRepository(User);
       const resetRepo = manager.getRepository(PasswordReset);
-      await userRepo.update(reset.userId, { password: hashedPassword });
+      const usadoEn = new Date();
+      // El token se consume condicionado a que siga sin usar: de dos
+      // peticiones a la vez con el mismo enlace, solo una cambia la contraseña.
+      const { affected } = await resetRepo.update(
+        { id: reset.id, usedAt: IsNull() },
+        { usedAt: usadoEn }
+      );
+      if (!affected) {
+        throw new BadRequestException("Token inválido o expirado");
+      }
+      // Recuperar la contraseña es la salida de un bloqueo: si no lo levantara,
+      // quien bloquea la cuenta a propósito dejaría al titular fuera igual.
+      await userRepo.update(reset.userId, {
+        password: hashedPassword,
+        failedLoginAttempts: 0,
+        lockoutCount: 0,
+        lockedUntil: null,
+      });
       await resetRepo.update(
         { userId: reset.userId, usedAt: IsNull() },
-        { usedAt: new Date() }
+        { usedAt: usadoEn }
       );
 
       await this.logAction(
@@ -564,27 +581,46 @@ export class AuthService {
    * encadenado dobla la espera del siguiente, hasta el tope.
    */
   private async anotarFalloDeAcceso(user: User): Promise<void> {
-    const intentos = user.failedLoginAttempts + 1;
+    // El incremento lo hace la base. Con el valor leído antes del bcrypt,
+    // muchos intentos a la vez escribían todos el mismo número y el bloqueo no
+    // llegaba nunca.
+    const { raw } = await this.userRepository
+      .createQueryBuilder()
+      .update(User)
+      .set({ failedLoginAttempts: () => "failed_login_attempts + 1" })
+      .where("id = :id", { id: user.id })
+      .andWhere("(locked_until IS NULL OR locked_until <= now())")
+      .returning('"failed_login_attempts", "lockout_count"')
+      .execute();
+    const fila = (
+      raw as { failed_login_attempts: number; lockout_count: number }[]
+    )[0];
+    if (!fila || fila.failed_login_attempts < MAX_INTENTOS_FALLIDOS) return;
 
-    if (intentos < MAX_INTENTOS_FALLIDOS) {
-      await this.userRepository.update(user.id, {
-        failedLoginAttempts: intentos,
-      });
-      return;
-    }
-
-    const bloqueos = user.lockoutCount + 1;
+    const bloqueos = fila.lockout_count + 1;
     const minutos = Math.min(
       BLOQUEO_BASE_MINUTOS * 2 ** (bloqueos - 1),
       BLOQUEO_MAXIMO_MINUTOS
     );
 
-    await this.userRepository.update(user.id, {
-      failedLoginAttempts: 0,
-      lockoutCount: bloqueos,
-      lockedUntil: new Date(Date.now() + minutos * 60000),
-    });
-    await this.logAction(user.id, "USER_LOCKED_OUT", "users", user.id);
+    // De los intentos que llegan al máximo a la vez bloquea uno: los demás ya
+    // encuentran el contador a cero.
+    const { affected } = await this.userRepository
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        failedLoginAttempts: 0,
+        lockoutCount: bloqueos,
+        lockedUntil: new Date(Date.now() + minutos * 60000),
+      })
+      .where("id = :id", { id: user.id })
+      .andWhere("failed_login_attempts >= :maximo", {
+        maximo: MAX_INTENTOS_FALLIDOS,
+      })
+      .execute();
+    if (affected) {
+      await this.logAction(user.id, "USER_LOCKED_OUT", "users", user.id);
+    }
   }
 
   /** Devuelve la cuenta a su estado limpio tras un acceso correcto. */

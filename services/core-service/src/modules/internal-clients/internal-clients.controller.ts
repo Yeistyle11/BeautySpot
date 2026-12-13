@@ -134,17 +134,23 @@ export class InternalClientsController {
   @Get("search")
   async search(
     @Query("businessId") businessId: string,
-    @Query("q") q: string
+    @Query("q") q: string,
+    @Query("soloNombre") soloNombre?: string
   ): Promise<string[]> {
     if (!businessId || !q?.trim()) return [];
 
+    // Con `soloNombre` no se busca por correo ni teléfono: quien no puede ver
+    // el contacto del cliente tampoco puede averiguarlo a base de búsquedas.
     const patron = `%${escapeLikePattern(q.trim())}%`;
     const clientes = await this.clientRepo.find({
-      where: [
-        { businessId, name: ILike(patron) },
-        { businessId, email: ILike(patron) },
-        { businessId, phone: ILike(patron) },
-      ],
+      where:
+        soloNombre === "true"
+          ? [{ businessId, name: ILike(patron) }]
+          : [
+              { businessId, name: ILike(patron) },
+              { businessId, email: ILike(patron) },
+              { businessId, phone: ILike(patron) },
+            ],
       select: ["id"],
       take: MAXIMO_CLIENTES_BUSCADOS,
     });

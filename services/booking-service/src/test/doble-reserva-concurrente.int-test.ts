@@ -102,7 +102,14 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
     // Las dos llamadas a core se simulan —el cliente invitado y el catálogo—:
     // aquí interesa cómo persiste la reserva, no de dónde salen esos datos.
     const http = {
-      pedir: jest.fn(),
+      // Las fichas por las que se pregunta son del negocio de la prueba.
+      pedir: jest.fn(async (_servicio: string, ruta: string) =>
+        ruta.startsWith("/internal/clients/names")
+          ? (new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "")
+              .split(",")
+              .map((id) => ({ id }))
+          : null
+      ),
       enviar: jest
         .fn()
         .mockImplementation(async (_servicio: string, ruta: string) =>

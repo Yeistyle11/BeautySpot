@@ -34,6 +34,8 @@ function hashResetToken(token: string): string {
 }
 
 describe("AuthService", () => {
+  /** Query builder de los fallos de acceso; `set` guarda lo que se escribe. */
+  let consultaDeFallos: Record<string, jest.Mock>;
   let mockTokenVersionStore: any;
   let mockRefreshTokens: any;
   let service: AuthService;
@@ -94,11 +96,24 @@ describe("AuthService", () => {
   };
 
   beforeEach(async () => {
+    // Los fallos de acceso se anotan con UPDATE atómicos por query builder.
+    consultaDeFallos = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      returning: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({
+        raw: [{ failed_login_attempts: 1, lockout_count: 0 }],
+        affected: 1,
+      }),
+    };
     mockUserRepository = {
       findOne: jest.fn(),
       create: jest.fn(),
       save: jest.fn(),
       update: jest.fn(),
+      createQueryBuilder: jest.fn(() => consultaDeFallos),
     } as any;
 
     mockPasswordResetRepository = {
@@ -799,9 +814,20 @@ describe("AuthService", () => {
         where: { tokenHash: hashResetToken(resetDto.token) },
       });
       expect(bcrypt.hash).toHaveBeenCalledWith(resetDto.newPassword, 12);
+      // Cambiar la contraseña también levanta un bloqueo por intentos.
       expect(mockUserRepository.update).toHaveBeenCalledWith(
         mockPasswordReset.userId,
-        { password: "new-hashed-password" }
+        {
+          password: "new-hashed-password",
+          failedLoginAttempts: 0,
+          lockoutCount: 0,
+          lockedUntil: null,
+        }
+      );
+      // El token se consume condicionado a que siga sin usar.
+      expect(mockPasswordResetRepository.update).toHaveBeenCalledWith(
+        { id: mockPasswordReset.id, usedAt: IsNull() },
+        { usedAt: expect.any(Date) }
       );
       // Anula todos los tokens pendientes del usuario, no solo el consumido
       expect(mockPasswordResetRepository.update).toHaveBeenCalledWith(
@@ -810,6 +836,21 @@ describe("AuthService", () => {
       );
       expect(mockAuditLogRepository.create).toHaveBeenCalled();
       expect(result.message).toBe("Contraseña actualizada correctamente");
+    });
+
+    it("de dos usos a la vez del mismo enlace, solo uno cambia la contraseña", async () => {
+      mockPasswordResetRepository.findOne.mockResolvedValue(mockPasswordReset);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      (bcrypt.hash as jest.Mock).mockResolvedValue("new-hashed-password");
+      // Otro ya lo consumió entre la lectura y la escritura.
+      mockPasswordResetRepository.update.mockResolvedValue({
+        affected: 0,
+      } as any);
+
+      await expect(service.resetPassword(resetDto)).rejects.toThrow(
+        "Token inválido o expirado"
+      );
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
     });
 
     it("debería lanzar BadRequestException con token inválido", async () => {
@@ -1190,56 +1231,89 @@ describe("AuthService", () => {
     const validar = (usuario: any) =>
       (service as any).validateUser(usuario.email, "Password123");
 
-    it("suma el fallo sin bloquear mientras no llegue al máximo", async () => {
+    /** Lo que deja la base tras sumar el fallo. */
+    const trasElFallo = (intentos: number, bloqueos = 0) =>
+      consultaDeFallos.execute
+        .mockResolvedValueOnce({
+          raw: [{ failed_login_attempts: intentos, lockout_count: bloqueos }],
+        })
+        .mockResolvedValueOnce({ affected: 1 });
+
+    /** Lo que escribió el segundo UPDATE, el del bloqueo. */
+    const bloqueoEscrito = () => consultaDeFallos.set.mock.calls[1]?.[0];
+
+    it("suma el fallo en la base, sin leerlo antes", async () => {
       mockUserRepository.findOne.mockResolvedValue({
         ...mockUser,
         failedLoginAttempts: 1,
       });
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      trasElFallo(2);
 
       await expect(validar(mockUser)).rejects.toThrow(UnauthorizedException);
 
-      expect(mockUserRepository.update).toHaveBeenCalledWith(mockUser.id, {
-        failedLoginAttempts: 2,
-      });
+      const suma = consultaDeFallos.set.mock.calls[0][0].failedLoginAttempts;
+      expect(suma()).toBe("failed_login_attempts + 1");
+      // Sin llegar al máximo no hay bloqueo.
+      expect(consultaDeFallos.set).toHaveBeenCalledTimes(1);
     });
 
     it("bloquea al llegar al máximo, con la espera base el primer bloqueo", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        failedLoginAttempts: MAX_INTENTOS_FALLIDOS - 1,
-      });
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      trasElFallo(MAX_INTENTOS_FALLIDOS);
       mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
       mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
 
       const antes = Date.now();
       await expect(validar(mockUser)).rejects.toThrow(UnauthorizedException);
 
-      const cambios = mockUserRepository.update.mock.calls[0][1] as any;
+      const cambios = bloqueoEscrito();
       expect(cambios.lockoutCount).toBe(1);
+      expect(cambios.failedLoginAttempts).toBe(0);
       expect(cambios.lockedUntil.getTime() - antes).toBeGreaterThanOrEqual(
         BLOQUEO_BASE_MINUTOS * 60000 - 1000
       );
+      expect(mockAuditLogRepository.save).toHaveBeenCalled();
+    });
+
+    it("de los intentos que llegan al máximo a la vez, bloquea uno", async () => {
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      // Otro intento ya bloqueó y dejó el contador a cero.
+      consultaDeFallos.execute
+        .mockResolvedValueOnce({
+          raw: [
+            {
+              failed_login_attempts: MAX_INTENTOS_FALLIDOS + 1,
+              lockout_count: 0,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ affected: 0 });
+
+      await expect(validar(mockUser)).rejects.toThrow(UnauthorizedException);
+
+      expect(consultaDeFallos.andWhere).toHaveBeenCalledWith(
+        "failed_login_attempts >= :maximo",
+        { maximo: MAX_INTENTOS_FALLIDOS }
+      );
+      expect(mockAuditLogRepository.save).not.toHaveBeenCalled();
     });
 
     it("dobla la espera en cada bloqueo encadenado, hasta el tope", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        failedLoginAttempts: MAX_INTENTOS_FALLIDOS - 1,
-        lockoutCount: 99,
-      });
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      trasElFallo(MAX_INTENTOS_FALLIDOS, 99);
       mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
       mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
 
       const antes = Date.now();
       await expect(validar(mockUser)).rejects.toThrow(UnauthorizedException);
 
-      const cambios = mockUserRepository.update.mock.calls[0][1] as any;
-      expect(cambios.lockedUntil.getTime() - antes).toBeLessThanOrEqual(
-        BLOQUEO_MAXIMO_MINUTOS * 60000 + 1000
-      );
+      expect(
+        bloqueoEscrito().lockedUntil.getTime() - antes
+      ).toBeLessThanOrEqual(BLOQUEO_MAXIMO_MINUTOS * 60000 + 1000);
     });
 
     it("rechaza el intento mientras el bloqueo sigue vigente", async () => {
@@ -1275,6 +1349,7 @@ describe("AuthService", () => {
       await expect(validar(mockUser)).rejects.toThrow(/no son correctos/);
 
       expect(mockUserRepository.update).not.toHaveBeenCalled();
+      expect(consultaDeFallos.execute).not.toHaveBeenCalled();
     });
 
     it("limpia los fallos tras un acceso correcto", async () => {

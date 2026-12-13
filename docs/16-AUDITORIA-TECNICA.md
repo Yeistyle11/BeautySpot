@@ -118,11 +118,15 @@ No tocar sin motivo:
   fuente de verdad, así que perder la caché no revive un token revocado.
 - **Rate limit** (`rate-limit/rate-limit.guard.ts`): por IP **y por cuenta
   objetivo** en las rutas de credenciales, de modo que un ataque distribuido
-  contra un mismo correo se frena aunque cada intento venga de otra IP. El
+  contra un mismo correo se frena aunque cada intento venga de otra IP. La
+  cuenta lleva un contador por operación (login, recuperación, reenvío…): agotar
+  los logins de alguien no le impide pedir el enlace de recuperación. El
   contador es un script Lua con `INCR`+`EXPIRE` atómicos: por separado, morir
   entre ambos deja la clave sin TTL y bloquea a esa IP para siempre.
 - **Bloqueo de cuenta** con espera que se dobla en cada bloqueo encadenado, hasta
-  24 h.
+  24 h. El contador de fallos lo incrementa la base (`UPDATE … + 1`), así que
+  muchos intentos en paralelo no lo esquivan, y restablecer la contraseña levanta
+  el bloqueo.
 - **Aislamiento de tenant** (`BusinessScopeGuard`): comprueba que el negocio
   pedido esté entre los del token, no solo que la cabecera exista. El filtro por
   `businessId` en cada consulta lo escribe quien programa —TypeORM 0.3 no tiene

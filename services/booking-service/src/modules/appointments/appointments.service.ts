@@ -28,6 +28,7 @@ import {
   ServicioDeLaCita,
 } from "@beautyspot/event-types";
 import {
+  exigirClienteDelNegocio,
   FichasDelUsuarioService,
   InternalHttpClient,
   OutboxService,
@@ -319,7 +320,10 @@ export class AppointmentsService {
       asignaciones?: { serviceId: string; professionalId: string }[];
     }
   ): Promise<Appointment> {
-    await this.validarSede(businessId, data.branchId);
+    await Promise.all([
+      this.validarSede(businessId, data.branchId),
+      exigirClienteDelNegocio(this.http, businessId, data.clientId),
+    ]);
     // El orden es el que se pidió, y de él sale el reparto de la agenda.
     const lineas = await this.lineasDeLaCita(
       businessId,
@@ -462,7 +466,10 @@ export class AppointmentsService {
       asignaciones?: { serviceId: string; professionalId: string }[];
     }
   ): Promise<Appointment> {
-    await this.validarSede(businessId, data.branchId);
+    await Promise.all([
+      this.validarSede(businessId, data.branchId),
+      exigirClienteDelNegocio(this.http, businessId, data.clientId),
+    ]);
 
     const zona = await this.zonas.de(businessId);
     const date = fechaDeHoyEn(zona);
@@ -848,6 +855,41 @@ export class AppointmentsService {
     return appt;
   }
 
+  /**
+   * Exige que la cita sea del profesional que la opera: la atiende él, o una
+   * de sus líneas. Un PROFESSIONAL ve la agenda entera, pero solo mueve sus
+   * citas. Falla cerrado: si core no responde, no se opera.
+   */
+  async exigirCitaPropia(
+    id: string,
+    businessId: string,
+    userId: string
+  ): Promise<void> {
+    const [cita, perfil] = await Promise.all([
+      this.apptRepo.findOne({
+        where: { id, businessId },
+        relations: { appointmentServices: true },
+      }),
+      this.http.pedir<{ id: string } | null>(
+        "core",
+        `/internal/profiles/professional-by-user?userId=${encodeURIComponent(userId)}&businessId=${encodeURIComponent(businessId)}`
+      ),
+    ]);
+    if (!cita) throw new NotFoundException("Cita no encontrada");
+
+    const propia =
+      !!perfil &&
+      (cita.professionalId === perfil.id ||
+        (cita.appointmentServices ?? []).some(
+          (linea) => linea.professionalId === perfil.id
+        ));
+    if (!propia) {
+      throw new ForbiddenException(
+        "Solo puedes operar tus propias citas: esta la atiende otro profesional"
+      );
+    }
+  }
+
   /** Lista las citas del negocio con filtros (estado, fecha, profesional, cliente) y paginación. */
   async findByBusiness(
     businessId: string,
@@ -862,6 +904,8 @@ export class AppointmentsService {
       vencidas?: boolean;
       /** Quien pregunta pidio un orden concreto por columna. */
       ordenPedido?: boolean;
+      /** La búsqueda no mira el correo ni el teléfono del cliente. */
+      soloNombre?: boolean;
     },
     pagination: PaginateParams
   ): Promise<IPaginatedResponse<Appointment>> {
@@ -875,7 +919,8 @@ export class AppointmentsService {
     const where = await this.condicionesDeBusqueda(
       businessId,
       base,
-      filters.search
+      filters.search,
+      filters.soloNombre
     );
 
     return paginate(this.apptRepo, pagination, {
@@ -926,14 +971,15 @@ export class AppointmentsService {
   /** Cuantas citas quedan por cerrar, para el contador de su pestaña. */
   async contarVencidas(
     businessId: string,
-    filters: { search?: string; branchId?: string } = {}
+    filters: { search?: string; branchId?: string; soloNombre?: boolean } = {}
   ): Promise<number> {
     const base: Record<string, unknown> = { businessId };
     if (filters.branchId) base.branchId = filters.branchId;
     const where = await this.condicionesDeBusqueda(
       businessId,
       base,
-      filters.search
+      filters.search,
+      filters.soloNombre
     );
 
     return this.apptRepo.count({
@@ -944,14 +990,15 @@ export class AppointmentsService {
   /** Cuantas citas hay de cada estado, respetando la busqueda. */
   async contarPorEstado(
     businessId: string,
-    filters: { search?: string; branchId?: string } = {}
+    filters: { search?: string; branchId?: string; soloNombre?: boolean } = {}
   ): Promise<Record<string, number>> {
     const base: Record<string, unknown> = { businessId };
     if (filters.branchId) base.branchId = filters.branchId;
     const where = await this.condicionesDeBusqueda(
       businessId,
       base,
-      filters.search
+      filters.search,
+      filters.soloNombre
     );
 
     // `condicionesDeBusqueda` puede devolver varias condiciones (un OR): se
@@ -980,14 +1027,15 @@ export class AppointmentsService {
   private async condicionesDeBusqueda(
     businessId: string,
     base: Record<string, unknown>,
-    search?: string
+    search?: string,
+    soloNombre = false
   ): Promise<Record<string, unknown> | Record<string, unknown>[]> {
     const texto = search?.trim();
     if (!texto) return base;
 
     const clientIds = await this.http.pedirONulo<string[]>(
       "core",
-      `/internal/clients/search?businessId=${businessId}&q=${encodeURIComponent(texto)}`
+      `/internal/clients/search?businessId=${businessId}&q=${encodeURIComponent(texto)}${soloNombre ? "&soloNombre=true" : ""}`
     );
 
     const patron = ILike(`%${escapeLikePattern(texto)}%`);
