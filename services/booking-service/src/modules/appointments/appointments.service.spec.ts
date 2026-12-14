@@ -332,7 +332,21 @@ describe("AppointmentsService", () => {
         ],
       });
       expect(mockDataSource.transaction).toHaveBeenCalled();
-      expect(mockOutbox.enqueue).toHaveBeenCalled();
+      // El evento de la cita nueva, con lo que necesitan sus consumidores.
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: EventNames.BOOKING_APPOINTMENT_CREATED,
+          aggregateType: "appointment",
+          payload: expect.objectContaining({
+            businessId: "business-123",
+            professionalId: "prof-123",
+            clientId: "client-123",
+            date: FECHA_CITA,
+            startTime: "10:00",
+          }),
+        })
+      );
     });
 
     it("deja anidar una cita en el hueco de procesado de otra", async () => {

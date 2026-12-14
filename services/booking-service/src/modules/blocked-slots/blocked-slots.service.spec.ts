@@ -6,15 +6,20 @@ import { BlockedSlot } from "../../entities/blocked-slot.entity";
 import { Appointment } from "../../entities/appointment.entity";
 import { ZonaDelNegocioService } from "@beautyspot/nest-common";
 import { RepeticionDeBloqueo } from "@beautyspot/shared-types";
+import { fechaDeHoyEn } from "@beautyspot/shared-utils";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 
-/** Bloquear exige futuro, así que las fechas del fixture se calculan al vuelo. */
+const ZONA = "America/Bogota";
+
+/**
+ * Bloquear exige futuro, así que las fechas del fixture se calculan al vuelo,
+ * contando desde el día del negocio, que es contra el que compara el servicio,
+ * y no desde el del proceso que corre la prueba.
+ */
 function dentroDeDias(dias: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + dias);
-  // Componentes locales: el servicio compara contra el día del negocio.
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+  const d = new Date(`${fechaDeHoyEn(ZONA)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
 }
 
 describe("BlockedSlotsService", () => {
@@ -73,7 +78,7 @@ describe("BlockedSlotsService", () => {
         },
         {
           provide: ZonaDelNegocioService,
-          useValue: { de: jest.fn().mockResolvedValue("America/Bogota") },
+          useValue: { de: jest.fn().mockResolvedValue(ZONA) },
         },
       ],
     }).compile();

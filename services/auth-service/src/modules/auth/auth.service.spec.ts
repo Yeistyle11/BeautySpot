@@ -276,9 +276,19 @@ describe("AuthService", () => {
         where: { email: registerDto.email },
       });
       expect(bcrypt.hash).toHaveBeenCalledWith(registerDto.password, 12);
-      expect(mockUserRepository.create).toHaveBeenCalled();
-      expect(mockUserRepository.save).toHaveBeenCalled();
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockUserRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: registerDto.email,
+          password: "hashed-password",
+        })
+      );
+      expect(mockUserRepository.save).toHaveBeenCalledWith(mockUser);
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "USER_REGISTERED",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       // El evento se encola en la misma transacción que el alta del usuario.
       expect(mockOutboxService.enqueue).toHaveBeenCalledWith(
         expect.anything(),
@@ -393,7 +403,12 @@ describe("AuthService", () => {
         loginDto.password,
         mockUser.password
       );
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "USER_LOGGED_IN",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       // Por el outbox y no por el bus: asi el aviso no se pierde cuando
       // RabbitMQ no responde, y el login no depende de que responda.
       expect(mockOutboxService.enqueue).toHaveBeenCalledWith(
@@ -709,8 +724,15 @@ describe("AuthService", () => {
           expiresAt: expect.any(Date),
         })
       );
-      expect(mockPasswordResetRepository.save).toHaveBeenCalled();
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockPasswordResetRepository.save).toHaveBeenCalledWith(
+        mockPasswordReset
+      );
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "PASSWORD_RESET_REQUESTED",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       expect(mockOutboxService.enqueue).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
@@ -868,7 +890,12 @@ describe("AuthService", () => {
         { userId: mockPasswordReset.userId, usedAt: IsNull() },
         { usedAt: expect.any(Date) }
       );
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockPasswordReset.userId,
+        action: "PASSWORD_RESET_COMPLETED",
+        entity: "users",
+        entityId: mockPasswordReset.userId,
+      });
       expect(result.message).toBe("Contraseña actualizada correctamente");
     });
 
@@ -953,7 +980,12 @@ describe("AuthService", () => {
       expect(mockUserRepository.update).toHaveBeenCalledWith(mockUser.id, {
         password: "new-hashed-password",
       });
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "PASSWORD_CHANGED",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       expect(result.message).toBe("Contraseña actualizada correctamente");
     });
 
@@ -1162,7 +1194,7 @@ describe("AuthService", () => {
         entity: "users",
         entityId: mockUser.id,
       });
-      expect(mockAuditLogRepository.save).toHaveBeenCalled();
+      expect(mockAuditLogRepository.save).toHaveBeenCalledWith(mockAuditLog);
     });
   });
 
@@ -1308,7 +1340,13 @@ describe("AuthService", () => {
       expect(cambios.lockedUntil.getTime() - antes).toBeGreaterThanOrEqual(
         BLOQUEO_BASE_MINUTOS * 60000 - 1000
       );
-      expect(mockAuditLogRepository.save).toHaveBeenCalled();
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "USER_LOCKED_OUT",
+        entity: "users",
+        entityId: mockUser.id,
+      });
+      expect(mockAuditLogRepository.save).toHaveBeenCalledWith(mockAuditLog);
     });
 
     it("de los intentos que llegan al máximo a la vez, bloquea uno", async () => {
