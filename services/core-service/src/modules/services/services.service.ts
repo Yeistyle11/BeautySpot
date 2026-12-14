@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { TenantCrudService } from "@beautyspot/nest-common";
 import { Repository } from "typeorm";
@@ -90,6 +94,10 @@ export class ServicesService extends TenantCrudService<Service> {
 
   /** Da de baja (baja lógica) un servicio del catálogo. */
   async softDelete(id: string, businessId: string): Promise<void> {
-    await this.repo.update({ id, businessId }, { active: false });
+    const { affected } = await this.repo.update(
+      { id, businessId },
+      { active: false }
+    );
+    if (!affected) throw new NotFoundException("Servicio no encontrado");
   }
 }

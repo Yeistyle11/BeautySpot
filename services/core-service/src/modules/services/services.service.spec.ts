@@ -368,6 +368,14 @@ describe("ServicesService", () => {
         { active: false }
       );
     });
+
+    it("responde 404 si el servicio no es del negocio", async () => {
+      mockRepo.update.mockResolvedValue({ affected: 0 } as any);
+
+      await expect(
+        service.softDelete("servicio-de-otro", "business-123")
+      ).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe("configuración", () => {

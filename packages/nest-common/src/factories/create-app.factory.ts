@@ -117,6 +117,34 @@ export async function createMicroserviceApp(
     abortOnError: false,
   });
 
+  configurarMicroservicio(app);
+
+  // Permite que Nest cierre conexiones a BD, Redis y RabbitMQ al recibir
+  // SIGTERM, en lugar de que el orquestador mate el proceso en caliente.
+  app.enableShutdownHooks();
+
+  await app.init();
+
+  // Las migraciones compiladas quedan junto a main.js, en dist/migrations.
+  const baseDeDatos = baseDeDatosDe(app);
+  if (baseDeDatos) {
+    await exigirMigracionesAlDia(
+      baseDeDatos,
+      path.join(path.dirname(require.main?.filename ?? "."), "migrations")
+    );
+  }
+
+  const port = Number(process.env.PORT ?? DEFAULT_PORT);
+  await app.listen(port);
+  logger.log(`Servicio corriendo en puerto ${port}`);
+}
+
+/**
+ * Seguridad, validación, guards globales, filtro de errores e interceptores de
+ * un microservicio. La usa el arranque y la usan las pruebas que levantan la
+ * aplicación por HTTP, para probar con la misma configuración que producción.
+ */
+export function configurarMicroservicio(app: INestApplication): void {
   const configService = app.get(ConfigService);
 
   // Va primero: todo lo que se registre después cita el identificador de la
@@ -150,25 +178,6 @@ export async function createMicroserviceApp(
     new TransformInterceptor(),
     new ClassSerializerInterceptor(reflector)
   );
-
-  // Permite que Nest cierre conexiones a BD, Redis y RabbitMQ al recibir
-  // SIGTERM, en lugar de que el orquestador mate el proceso en caliente.
-  app.enableShutdownHooks();
-
-  await app.init();
-
-  // Las migraciones compiladas quedan junto a main.js, en dist/migrations.
-  const baseDeDatos = baseDeDatosDe(app);
-  if (baseDeDatos) {
-    await exigirMigracionesAlDia(
-      baseDeDatos,
-      path.join(path.dirname(require.main?.filename ?? "."), "migrations")
-    );
-  }
-
-  const port = Number(process.env.PORT ?? DEFAULT_PORT);
-  await app.listen(port);
-  logger.log(`Servicio corriendo en puerto ${port}`);
 }
 
 /**

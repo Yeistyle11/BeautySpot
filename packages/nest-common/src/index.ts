@@ -109,6 +109,7 @@ export type { TokenVersionResolver } from "./security/token-version.resolver";
 export {
   createMicroserviceApp,
   bootstrapMicroservice,
+  configurarMicroservicio,
 } from "./factories/create-app.factory";
 export {
   exigirMigracionesAlDia,

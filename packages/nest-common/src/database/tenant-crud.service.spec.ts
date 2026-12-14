@@ -197,5 +197,14 @@ describe("TenantCrudService", () => {
         { active: false }
       );
     });
+
+    // Un 200 a un id de otro negocio le diría que lo borró.
+    it("responde 404 si el elemento no es del negocio", async () => {
+      repo.update.mockResolvedValueOnce({ affected: 0 } as never);
+
+      await expect(
+        service.deactivate("sede-de-otro", "negocio-1")
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });

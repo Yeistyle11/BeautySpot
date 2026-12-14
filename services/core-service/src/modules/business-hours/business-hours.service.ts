@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { DataSource, EntityManager, Repository } from "typeorm";
 import { OutboxService } from "@beautyspot/nest-common";
@@ -92,7 +96,7 @@ export class BusinessHoursService {
         data as Parameters<typeof repo.update>[1]
       );
       const hour = await repo.findOne({ where: { id, businessId } });
-      if (!hour) throw new Error("Horario no encontrado");
+      if (!hour) throw new NotFoundException("Horario no encontrado");
 
       await this.anunciarCambio(manager, businessId);
       return hour;
