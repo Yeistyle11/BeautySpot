@@ -1,6 +1,6 @@
 import { DataSource } from "typeorm";
 import { join } from "path";
-import { ConflictException } from "@nestjs/common";
+import { BadRequestException, ConflictException } from "@nestjs/common";
 import {
   FichasDelUsuarioService,
   InternalHttpClient,
@@ -124,7 +124,12 @@ describe("Integración: los cambios de estado de una cita no se pisan", () => {
     const [rechazo] = resultados.filter(
       (r): r is PromiseRejectedResult => r.status === "rejected"
     );
-    expect(rechazo.reason).toBeInstanceOf(ConflictException);
+    // El perdedor cae en la comprobación previa (400, si lee la cita ya
+    // completada) o en el UPDATE condicionado (409, si leyó antes): depende de
+    // quién llegue antes, y las dos son correctas.
+    expect([ConflictException, BadRequestException]).toContainEqual(
+      rechazo.reason.constructor
+    );
     expect(eventos()).toEqual([EventNames.BOOKING_APPOINTMENT_COMPLETED]);
     expect(await estado()).toBe(AppointmentStatus.COMPLETED);
   });
