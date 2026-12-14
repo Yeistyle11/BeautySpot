@@ -1,17 +1,15 @@
-import { INestApplication, RequestMethod } from "@nestjs/common";
-import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
-import { ModulesContainer } from "@nestjs/core";
+import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { randomUUID } from "crypto";
-import * as jwt from "jsonwebtoken";
 import { DataSource } from "typeorm";
 import Redis from "ioredis";
-import { Role } from "@beautyspot/shared-types";
 import { insertarFila } from "@beautyspot/database";
 import {
-  IS_INTERNAL_KEY,
-  IS_PUBLIC_KEY,
+  RutaConParametros as Ruta,
   configurarMicroservicio,
+  pedirComo,
+  rutasConParametros as rutasDe,
+  tokenDePrueba,
 } from "@beautyspot/nest-common";
 
 const NEGOCIO_A = randomUUID();
@@ -19,20 +17,6 @@ const NEGOCIO_B = randomUUID();
 const DUENO_A = randomUUID();
 const DUENO_B = randomUUID();
 const SECRETO = "secreto-de-la-prueba-de-aislamiento-0123456789";
-
-/** Una ruta de la aplicación, como la declara su controlador. */
-interface Ruta {
-  metodo: string;
-  ruta: string;
-}
-
-const METODOS: Partial<Record<RequestMethod, string>> = {
-  [RequestMethod.GET]: "GET",
-  [RequestMethod.POST]: "POST",
-  [RequestMethod.PATCH]: "PATCH",
-  [RequestMethod.PUT]: "PUT",
-  [RequestMethod.DELETE]: "DELETE",
-};
 
 /**
  * Aislamiento entre negocios por HTTP, con la aplicación real: módulos,
@@ -51,21 +35,6 @@ describe("Integración: un negocio no alcanza los recursos de otro (HTTP)", () =
   let base: string;
   /** Ids del negocio A, por el nombre con que los piden las rutas. */
   const delNegocioA: Record<string, string> = {};
-
-  const token = (usuario: string, negocio: string) =>
-    jwt.sign(
-      {
-        sub: usuario,
-        email: `${usuario}@prueba.local`,
-        role: Role.OWNER,
-        businessId: negocio,
-        businessIds: [negocio],
-        memberships: [{ businessId: negocio, role: Role.OWNER }],
-        tokenVersion: 0,
-      },
-      SECRETO,
-      { algorithm: "HS256", expiresIn: "10m" }
-    );
 
   beforeAll(async () => {
     process.env.JWT_SECRET = SECRETO;
@@ -153,46 +122,7 @@ describe("Integración: un negocio no alcanza los recursos de otro (HTTP)", () =
     await app?.close();
   });
 
-  /** Rutas con parámetros de los controladores que atiende un usuario. */
-  const rutasConParametros = (): Ruta[] => {
-    const rutas: Ruta[] = [];
-    for (const modulo of app.get(ModulesContainer).values()) {
-      for (const envoltorio of modulo.controllers.values()) {
-        const clase = envoltorio.metatype as
-          | (new (...a: unknown[]) => unknown)
-          | undefined;
-        if (!clase) continue;
-        const base = String(Reflect.getMetadata(PATH_METADATA, clase) ?? "");
-        if (
-          Reflect.getMetadata(IS_INTERNAL_KEY, clase) ||
-          Reflect.getMetadata(IS_PUBLIC_KEY, clase)
-        )
-          continue;
-
-        for (const nombre of Object.getOwnPropertyNames(clase.prototype)) {
-          const manejador = clase.prototype[nombre];
-          if (typeof manejador !== "function" || nombre === "constructor")
-            continue;
-          const sub = Reflect.getMetadata(PATH_METADATA, manejador);
-          const metodo =
-            METODOS[
-              Reflect.getMetadata(METHOD_METADATA, manejador) as RequestMethod
-            ];
-          if (sub === undefined || !metodo) continue;
-          if (
-            Reflect.getMetadata(IS_PUBLIC_KEY, manejador) ||
-            Reflect.getMetadata(IS_INTERNAL_KEY, manejador)
-          )
-            continue;
-          const ruta = `/${[base, String(sub)].filter(Boolean).join("/")}`
-            .replace(/\/+/g, "/")
-            .replace(/\/$/, "");
-          if (ruta.includes(":")) rutas.push({ metodo, ruta });
-        }
-      }
-    }
-    return rutas;
-  };
+  const rutasConParametros = () => rutasDe(app);
 
   /**
    * Qué recurso del negocio A pide cada parámetro, según el controlador: un
@@ -246,22 +176,14 @@ describe("Integración: un negocio no alcanza los recursos de otro (HTTP)", () =
   };
 
   /** Status y error con que responde la ruta, pedida como ese usuario. */
-  const pedir = async (r: Ruta, usuario: string, negocio: string) => {
-    const cuerpo = CUERPOS[`${r.metodo} ${r.ruta}`]?.() ?? {};
-    const respuesta = await fetch(`${base}${resolver(r)}`, {
-      method: r.metodo,
-      headers: {
-        Authorization: `Bearer ${token(usuario, negocio)}`,
-        "X-Business-Id": negocio,
-        "Content-Type": "application/json",
-      },
-      body: r.metodo === "GET" ? undefined : JSON.stringify(cuerpo),
+  const pedir = (r: Ruta, usuario: string, negocio: string) =>
+    pedirComo(base, {
+      metodo: r.metodo,
+      url: resolver(r),
+      token: tokenDePrueba(SECRETO, { usuario, negocio }),
+      negocio,
+      cuerpo: CUERPOS[`${r.metodo} ${r.ruta}`]?.(),
     });
-    const json = (await respuesta.json().catch(() => null)) as {
-      error?: unknown;
-    } | null;
-    return { status: respuesta.status, error: json?.error };
-  };
 
   it("encuentra las rutas que barrer", () => {
     const rutas = rutasConParametros();
@@ -274,6 +196,7 @@ describe("Integración: un negocio no alcanza los recursos de otro (HTTP)", () =
   // del otro negocio no probaría nada.
   it("el dueño del negocio A lee sus propios recursos", async () => {
     const lecturas = rutasConParametros().filter((r) => r.metodo === "GET");
+    expect(lecturas.length).toBeGreaterThan(0);
     const fallos: string[] = [];
     for (const r of lecturas) {
       const respuesta = await pedir(r, DUENO_A, NEGOCIO_A);

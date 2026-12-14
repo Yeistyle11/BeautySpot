@@ -149,3 +149,9 @@ export {
   EsNacimientoPosible,
   EDAD_MAXIMA,
 } from "./decorators/es-fecha-de-nacimiento.decorator";
+export {
+  rutasConParametros,
+  tokenDePrueba,
+  pedirComo,
+} from "./pruebas/aislamiento-http";
+export type { RutaConParametros } from "./pruebas/aislamiento-http";
