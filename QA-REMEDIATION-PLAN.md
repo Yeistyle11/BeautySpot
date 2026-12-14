@@ -2003,19 +2003,19 @@ Grupos por causa raíz:
 | BS-148 | Media   | G14   | Sesión       | Bloqueo dirigido de cuenta ajena que el reseteo no levanta     | S        | 🟨     |
 | BS-149 | Media   | G14   | Sesión       | Pre-secuestro de cuenta con un correo ajeno                    | S        | ⬜     |
 | BS-150 | Baja    | G14   | Varios       | Staff de otro negocio, campos sin tope, imágenes externas      | XS       | ⬜     |
-| BS-151 | Alta    | G15   | Clientes     | Fusionar fichas con contactos complementarios da 500           | S        | ⬜     |
-| BS-152 | Alta    | G15   | Marketplace  | Los perfiles de profesional no se crean en producción          | M        | ⬜     |
+| BS-151 | Alta    | G15   | Clientes     | Fusionar fichas con contactos complementarios da 500           | S        | ✅     |
+| BS-152 | Alta    | G15   | Marketplace  | Los perfiles de profesional no se crean en producción          | M        | ✅     |
 | BS-153 | Media   | G15   | Agenda       | La reserva serializable choca entre profesionales              | M        | ⬜     |
 | BS-154 | Media   | G15   | Agenda       | Bloqueos y reservas no se excluyen                             | M        | ⬜     |
 | BS-155 | Media   | G15   | Sesión       | Re-invitar a un miembro dado de baja da 500                    | S        | ⬜     |
 | BS-156 | Media   | G15   | Marketplace  | Reseñas: votos no atómicos, huérfanos, rating perdido          | S        | ⬜     |
-| BS-157 | Media   | G15   | Común        | Paginación sin desempate estable                               | XS       | ⬜     |
-| BS-158 | Media   | G15   | Común        | Índices que faltan para las consultas reales                   | S        | ⬜     |
-| BS-159 | Media   | G15   | Común        | Migraciones de producción con `statement_timeout` de 30 s      | XS       | ⬜     |
-| BS-160 | Media   | G15   | Común        | El log de TypeORM imprime parámetros (tokens, hashes)          | S        | ⬜     |
+| BS-157 | Media   | G15   | Común        | Paginación sin desempate estable                               | XS       | ✅     |
+| BS-158 | Media   | G15   | Común        | Índices que faltan para las consultas reales                   | S        | ✅     |
+| BS-159 | Media   | G15   | Común        | Migraciones de producción con `statement_timeout` de 30 s      | XS       | ✅     |
+| BS-160 | Media   | G15   | Común        | El log de TypeORM imprime parámetros (tokens, hashes)          | S        | ✅     |
 | BS-161 | Media   | G15   | Negocio      | Alta de negocio llama a auth dentro de la transacción          | M        | ⬜     |
 | BS-162 | Baja    | G15   | Varios       | Preferencias sin unicidad, `take: 100`, purgas, 409 perdido    | S        | ⬜     |
-| BS-163 | Alta    | G16   | Analytics    | Reembolsos y reprogramaciones no llegan a los KPI              | M        | ⬜     |
+| BS-163 | Alta    | G16   | Analytics    | Reembolsos y reprogramaciones no llegan a los KPI              | M        | ✅     |
 | BS-164 | Crítica | G17   | Operación    | Sin backups automáticos, externos ni probados                  | M        | ✅     |
 | BS-165 | Alta    | G17   | Operación    | Redis sin AOF: perderlo revoca todas las sesiones              | XS       | ✅     |
 | BS-166 | Alta    | G17   | Operación    | Sin métricas ni alertas                                        | S        | ✅     |
@@ -2061,6 +2061,10 @@ Grupos por causa raíz:
 | BS-133 | El respaldo se usa pero no se cachea; huso, política y horario siguen fallando en abierto mientras core no responda                  |
 | BS-136 | Cierre de caja sin nombres y ficha sin cumpleaños se aceptan: lo primero se resuelve al leer, lo segundo en la siguiente reserva     |
 | BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                           |
+| BS-152 | Los profesionales anteriores reciben perfil en su primera edición en core, no con un relleno masivo                                  |
+| BS-152 | La baja oculta el perfil (`active`) sin borrar lo que el negocio configuró; si vuelve, reaparece como estaba                         |
+| BS-163 | La devolución resta ingresos en el día del cobro y no descuenta la venta; el ingreso por profesional no se toca                      |
+| BS-159 | `lock_timeout` 10 s en app y migraciones; `idle_in_transaction_session_timeout` 60 s solo en producción                              |
 
 ## Pendiente de decidir
 
@@ -2117,6 +2121,35 @@ Grupos por causa raíz:
 - **Tests de integración:** `transiciones-concurrentes` (booking) y
   `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
   han ejecutado: Docker no estaba levantado.
+
+### G15 / G16 · Consistencia (BS-151, BS-152, BS-157…BS-160, BS-163) ✅
+
+- **Fusión de fichas (BS-151):** la fusión bloquea las dos fichas en orden de
+  id y las revalida dentro de la transacción. Vacía correo, teléfono y puntos
+  de la absorbida antes de guardar la superviviente, así que los índices únicos
+  por negocio ya no rechazan el caso más habitual (una ficha con teléfono y otra
+  con correo). El canje rechaza las fichas fusionadas. El int-test
+  `fusion-de-fichas` está escrito pero no se ha ejecutado aquí.
+- **Perfiles de profesional (BS-152):** marketplace consume
+  `core.professional.created` y `updated` con un `sincronizar` idempotente.
+  Core publica también la baja (`active` y `specialties` en el payload).
+  Índice único `(business_id, professional_id)`, con migración que conserva el
+  perfil más antiguo. Fuera las rutas internas `sync` y `deactivate`, que
+  nadie llamaba.
+- **Paginación (BS-157):** `paginate` y `paginarQueryBuilder` desempatan por
+  la clave primaria cuando el orden no la incluye.
+- **Índices (BS-158):** entidad y migración en booking (citas abiertas, negocio
+  y estado), payment (movimientos por cobro, cobros y facturas por cliente),
+  auth (reseteos y verificaciones por usuario) y core (profesionales por sede y
+  categoría, servicios por categoría, asignaciones por servicio).
+- **Migraciones (BS-159):** el DataSource de migraciones quita
+  `statement_timeout` y `query_timeout` y pone `lock_timeout` de 10 s.
+- **Log (BS-160):** `RegistroSinParametros` escribe el SQL sin sus parámetros.
+- **Analytics (BS-163):** las devoluciones restan de los ingresos del día del
+  cobro (el payload lleva ese día) y las citas reagendadas pasan del día viejo
+  al nuevo.
+- **Pendientes del grupo:** BS-153/154 (por decidir), BS-155, BS-156, BS-161 y
+  BS-162.
 
 ### G12 · Degradación (BS-133, BS-134, BS-136) ✅
 
