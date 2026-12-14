@@ -1,9 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-/**
- * Índices de las consultas que hoy recorren el historial entero: los contadores
- * de citas vencidas y de cada pestaña filtran por negocio y estado.
- */
+/** Los contadores de citas vencidas y de cada pestaña filtran por negocio y estado. */
 export class IndicesDeConsultas1700000000015 implements MigrationInterface {
   name = "IndicesDeConsultas1700000000015";
 

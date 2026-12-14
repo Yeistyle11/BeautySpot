@@ -49,10 +49,8 @@ const configCon = (valores: Record<string, string | undefined>) =>
   ({ get: (clave: string) => valores[clave] }) as unknown as ConfigService;
 
 /**
- * El cliente interno contra un controlador `@Internal` de verdad, con el
- * guard del secreto, el filtro de errores y el interceptor del sobre que usa
- * cada servicio. Los unit tests del cliente simulan `fetch`: aquí se ve que lo
- * que manda un lado es lo que entiende el otro.
+ * El cliente interno contra un controlador `@Internal` real, con el guard del
+ * secreto, el filtro de errores y el interceptor del sobre de cada servicio.
  */
 describe("InternalHttpClient contra un controlador @Internal real", () => {
   let app: INestApplication;

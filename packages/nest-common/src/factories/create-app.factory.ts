@@ -141,8 +141,7 @@ export async function createMicroserviceApp(
 
 /**
  * Seguridad, validación, guards globales, filtro de errores e interceptores de
- * un microservicio. La usa el arranque y la usan las pruebas que levantan la
- * aplicación por HTTP, para probar con la misma configuración que producción.
+ * un microservicio. La comparten el arranque y las pruebas por HTTP.
  */
 export function configurarMicroservicio(app: INestApplication): void {
   const configService = app.get(ConfigService);

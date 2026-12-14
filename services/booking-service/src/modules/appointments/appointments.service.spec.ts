@@ -332,7 +332,6 @@ describe("AppointmentsService", () => {
         ],
       });
       expect(mockDataSource.transaction).toHaveBeenCalled();
-      // El evento de la cita nueva, con lo que necesitan sus consumidores.
       expect(mockOutbox.enqueue).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({

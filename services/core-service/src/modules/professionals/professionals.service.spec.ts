@@ -461,7 +461,6 @@ describe("ProfessionalsService", () => {
       );
     });
 
-    // Sin el evento, el escaparate seguía mostrando al profesional dado de baja.
     it("publica la baja para que el escaparate lo oculte", async () => {
       mockRepo.findOne
         .mockResolvedValueOnce(mockProfessional)

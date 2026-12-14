@@ -49,9 +49,8 @@ describe("Integración: las migraciones reproducen el esquema de las entidades",
     expect(pendiente.upQueries.map((q) => q.query)).toEqual([]);
   });
 
-  // Lo que sigue corre sobre el esquema de las migraciones, que es el de
-  // producción: el comparador de arriba no ve los predicados de los índices
-  // parciales ni los CHECK, así que se prueban insertando lo prohibido.
+  // Sobre el esquema de las migraciones, que es el de producción: el
+  // comparador de arriba no ve predicados de índices parciales ni CHECK.
   describe("invariantes del negocio", () => {
     const fila = (tabla: string, valores: Record<string, unknown>) =>
       insertarFila(dataSource, tabla, valores);

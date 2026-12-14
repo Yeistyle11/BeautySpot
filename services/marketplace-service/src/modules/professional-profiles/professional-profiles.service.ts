@@ -29,11 +29,8 @@ export class ProfessionalProfilesService {
   ) {}
 
   /**
-   * Crea o actualiza el perfil con lo que core publica del profesional. Es
-   * idempotente: una reentrega, o el alta y la primera edición en cualquier
-   * orden, dejan una sola fila con el último estado. La baja lo saca del
-   * escaparate sin tocar lo que el negocio configuró, para recuperarlo si
-   * vuelve.
+   * Crea o actualiza el perfil con lo que core publica, de forma idempotente.
+   * La baja lo oculta sin tocar lo que el negocio configuró.
    */
   async sincronizar(ficha: FichaDeProfesional): Promise<void> {
     const { professionalId, businessId } = ficha;

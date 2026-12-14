@@ -95,10 +95,7 @@ export class MarketplaceEventListeners {
     await this.profiles.invalidarCache(event.payload.businessId);
   }
 
-  /**
-   * Nombre, foto y si sigue activo. Crea el perfil si no existía: los
-   * profesionales anteriores a la sincronía lo reciben en su primera edición.
-   */
+  /** Nombre, foto y si sigue activo; crea el perfil si no existe. */
   @RabbitSubscribe(
     suscripcion("marketplace", EventNames.CORE_PROFESSIONAL_UPDATED)
   )

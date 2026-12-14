@@ -1,10 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-/**
- * Índices de búsquedas por columnas que no tenían: los movimientos de caja de
- * un cobro (nombres en el cierre, devoluciones) y los cobros y facturas de un
- * cliente (su historial, fusionar fichas).
- */
+/** Movimientos de caja por cobro, y cobros y facturas por cliente. */
 export class IndicesDeConsultas1700000000023 implements MigrationInterface {
   name = "IndicesDeConsultas1700000000023";
 

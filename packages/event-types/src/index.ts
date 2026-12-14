@@ -158,10 +158,7 @@ export interface ProfessionalUpdatedPayload {
   businessId: string;
   name: string;
   photo: string | null;
-  /**
-   * Si sigue en el equipo. Se publica también al darlo de baja, y el
-   * escaparate lo oculta. Ausente en eventos anteriores a este campo.
-   */
+  /** Si sigue en el equipo; en `false`, el escaparate oculta su perfil. */
   active?: boolean;
   /** Para crear el perfil del escaparate si aún no existía. */
   specialties?: string[];

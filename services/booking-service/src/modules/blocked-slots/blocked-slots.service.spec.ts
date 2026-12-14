@@ -11,11 +11,7 @@ import { BadRequestException, NotFoundException } from "@nestjs/common";
 
 const ZONA = "America/Bogota";
 
-/**
- * Bloquear exige futuro, así que las fechas del fixture se calculan al vuelo,
- * contando desde el día del negocio, que es contra el que compara el servicio,
- * y no desde el del proceso que corre la prueba.
- */
+/** Fecha a esos días del día del negocio, que es contra el que compara el servicio. */
 function dentroDeDias(dias: number): string {
   const d = new Date(`${fechaDeHoyEn(ZONA)}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + dias);

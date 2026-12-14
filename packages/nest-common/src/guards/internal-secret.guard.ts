@@ -44,9 +44,8 @@ export class InternalSecretGuard implements CanActivate {
     );
 
     if (!vigentes.some((esperado) => this.isValidSecret(secret, esperado))) {
-      // Con su propio código, en el sobre que el filtro respeta: quien llama
-      // sabe que es el secreto y no la lógica de la ruta, y puede reintentar
-      // con el anterior.
+      // Código propio, en el sobre que respeta el filtro: quien llama sabe que
+      // falló el secreto y reintenta con el anterior.
       throw new ForbiddenException({
         error: {
           code: CODIGO_SECRETO_INTERNO_RECHAZADO,

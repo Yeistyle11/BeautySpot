@@ -512,7 +512,6 @@ describe("AnalyticsEventListeners", () => {
         },
       }) as any;
 
-    // Un reembolso del 100 % seguía sumando en los ingresos.
     it("resta lo devuelto en el día del cobro, sin descontar la venta", async () => {
       await service.handleRefundProcessed(devolucion());
 
@@ -555,7 +554,6 @@ describe("AnalyticsEventListeners", () => {
         },
       }) as any;
 
-    // Una cita movida de día inflaba el viejo y dejaba el nuevo sin ella.
     it("mueve la cita del día viejo al nuevo, para el negocio y el profesional", async () => {
       await service.handleAppointmentRescheduled(
         reagendada("2026-12-20", "2026-12-18")

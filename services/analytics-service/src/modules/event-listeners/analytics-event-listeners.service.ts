@@ -302,7 +302,7 @@ export class AnalyticsEventListeners {
   async handleRefundProcessed(event: RefundProcessedEvent): Promise<void> {
     this.logger.log(`Devolución de pago: ${event.payload.paymentId}`);
     const { businessId, refundAmount } = event.payload;
-    // Un evento publicado antes de llevar el día cae en el de la devolución.
+    // Sin `date` en el payload, cuenta en el día de la devolución.
     const dia = await this.diaDelEvento(businessId, event, event.payload.date);
     await this.aplicar(event, "devolución", (manager) =>
       this.metricsService.incrementDailyMetric(

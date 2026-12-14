@@ -1,9 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * Un perfil por profesional y negocio, que es lo que los eventos de core
- * mantienen. Antes de crear el índice se conserva el más antiguo de los que
- * hubiera: lo que el negocio configuró lo hizo sobre ese.
+ * Un perfil por profesional y negocio. De los duplicados se conserva el más
+ * antiguo, que es sobre el que el negocio configuró.
  */
 export class PerfilUnicoPorProfesional1700000000013 implements MigrationInterface {
   name = "PerfilUnicoPorProfesional1700000000013";

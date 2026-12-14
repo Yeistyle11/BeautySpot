@@ -1,9 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * Claves foráneas sin índice: filtrar por sede o categoría, y borrar una sede,
- * una categoría o un servicio, recorrían la tabla entera. La única de
- * professional_services empieza por el profesional y no sirve para el servicio.
+ * Índices de las claves foráneas por sede, categoría y servicio, que se usan
+ * para filtrar y al borrar.
  */
 export class IndicesDeConsultas1700000000021 implements MigrationInterface {
   name = "IndicesDeConsultas1700000000021";

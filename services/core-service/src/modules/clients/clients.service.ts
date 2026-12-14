@@ -522,17 +522,16 @@ export class ClientsService extends TenantCrudService<Client> {
 
       const fusionada = this.combinar(sobrevive, absorbe);
 
-      // Primero se vacía la absorbida: su correo o su teléfono pasan a la
-      // superviviente, y los índices únicos por negocio no admiten tenerlos
-      // dos fichas a la vez ni un instante. Sus puntos también pasan, y a
-      // cero no se pueden canjear dos veces.
+      // Primero se vacía la absorbida: los índices únicos por negocio no
+      // admiten el mismo contacto en dos fichas, y sin puntos no se canjean
+      // dos veces.
       await repo.update(
         { id: absorbidoId, businessId },
         {
           mergedIntoId: supervivienteId,
           mergedAt: new Date(),
-          // Deja de aparecer en la cartera; la fila se conserva porque el
-          // historial viejo la referencia.
+          // Sale de la cartera; la fila se conserva porque el historial la
+          // referencia.
           active: false,
           email: null,
           phone: null,

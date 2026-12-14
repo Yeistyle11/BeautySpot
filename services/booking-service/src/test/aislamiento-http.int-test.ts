@@ -120,11 +120,8 @@ describe("Integración: un negocio no alcanza las citas de otro (HTTP)", () => {
   };
 
   /**
-   * Rutas por profesional que aceptan el id de un profesional ajeno: booking
-   * no sabe de quién es (lo sabe core) y lee y escribe solo dentro del negocio
-   * de quien llama, así que el otro negocio ve una agenda vacía y lo que
-   * escribe se queda en la suya. La última prueba comprueba que la del negocio
-   * A no cambia.
+   * Aceptan el id de un profesional ajeno: booking no sabe de quién es, pero
+   * solo lee y escribe en el negocio de quien llama.
    */
   const SOLO_DENTRO_DEL_NEGOCIO_PROPIO = new Set([
     "GET /professionals/:professionalId/availability",

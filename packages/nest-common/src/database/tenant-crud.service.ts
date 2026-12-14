@@ -67,10 +67,7 @@ export abstract class TenantCrudService<T extends EntidadDeNegocio> {
     });
   }
 
-  /**
-   * Da de baja un elemento del negocio sin borrarlo. 404 si no es del negocio:
-   * responder 200 a un id ajeno le diría a quien llama que lo borró.
-   */
+  /** Da de baja un elemento del negocio sin borrarlo; 404 si no es suyo. */
   async deactivate(id: string, businessId: string): Promise<void> {
     const { affected } = await this.repo.update(
       { id, businessId } as FindOptionsWhere<T>,

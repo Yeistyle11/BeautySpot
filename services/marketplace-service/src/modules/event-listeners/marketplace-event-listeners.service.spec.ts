@@ -145,7 +145,6 @@ describe("MarketplaceEventListeners", () => {
     });
   });
 
-  // Sin consumir el alta, el escaparate no tenía perfiles de profesionales.
   it("abre el perfil del profesional nuevo", async () => {
     const payload = {
       professionalId: "pro-2",
