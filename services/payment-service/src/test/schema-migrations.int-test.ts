@@ -1,6 +1,12 @@
 import { DataSource } from "typeorm";
 import { join } from "path";
-import { createMigrationDataSourceOptions } from "@beautyspot/database";
+import { randomUUID } from "crypto";
+import {
+  createMigrationDataSourceOptions,
+  insertarFila,
+  VIOLA_CHECK,
+  VIOLA_UNICIDAD,
+} from "@beautyspot/database";
 import { entities } from "../orm-entities";
 
 /**
@@ -41,5 +47,129 @@ describe("Integración: las migraciones reproducen el esquema de las entidades",
     const pendiente = await dataSource.driver.createSchemaBuilder().log();
 
     expect(pendiente.upQueries.map((q) => q.query)).toEqual([]);
+  });
+
+  // Lo que sigue corre sobre el esquema de las migraciones, que es el de
+  // producción: el comparador de arriba no ve los predicados de los índices
+  // parciales ni los CHECK, así que se prueban insertando lo prohibido.
+  describe("invariantes del negocio", () => {
+    const fila = (tabla: string, valores: Record<string, unknown>) =>
+      insertarFila(dataSource, tabla, valores);
+
+    it("una sola caja abierta por negocio, y otra tras cerrarla", async () => {
+      const negocio = randomUUID();
+      const caja = { business_id: negocio, branch_id: null };
+
+      expect(await fila("cash_sessions", caja)).toBeNull();
+      expect(await fila("cash_sessions", caja)).toMatchObject({
+        code: VIOLA_UNICIDAD,
+        constraint: "uq_cash_sessions_open_per_business",
+      });
+      expect(
+        await fila("cash_sessions", { ...caja, closed_at: new Date() })
+      ).toBeNull();
+    });
+
+    it("una caja abierta por sede, y cada sede la suya", async () => {
+      const negocio = randomUUID();
+      const sede = randomUUID();
+
+      expect(
+        await fila("cash_sessions", { business_id: negocio, branch_id: sede })
+      ).toBeNull();
+      expect(
+        await fila("cash_sessions", { business_id: negocio, branch_id: sede })
+      ).toMatchObject({
+        code: VIOLA_UNICIDAD,
+        constraint: "uq_cash_sessions_open_per_branch",
+      });
+      expect(
+        await fila("cash_sessions", {
+          business_id: negocio,
+          branch_id: randomUUID(),
+        })
+      ).toBeNull();
+    });
+
+    it("un solo cobro vivo por cita; uno devuelto no cuenta", async () => {
+      const negocio = randomUUID();
+      const cita = randomUUID();
+      const cobro = (status: string) =>
+        fila("payments", {
+          business_id: negocio,
+          appointment_id: cita,
+          status,
+          method: "CASH",
+        });
+
+      expect(await cobro("REFUNDED")).toBeNull();
+      expect(await cobro("COMPLETED")).toBeNull();
+      expect(await cobro("PENDING")).toMatchObject({
+        code: VIOLA_UNICIDAD,
+        constraint: "uq_payments_cita_viva",
+      });
+    });
+
+    it("una solicitud de cobro no se registra dos veces", async () => {
+      const cobro = {
+        business_id: randomUUID(),
+        solicitud_id: randomUUID(),
+        status: "COMPLETED",
+        method: "CASH",
+      };
+
+      expect(await fila("payments", cobro)).toBeNull();
+      expect(await fila("payments", cobro)).toMatchObject({
+        code: VIOLA_UNICIDAD,
+        constraint: "uq_payments_solicitud",
+      });
+    });
+
+    it("estado y medio de pago, solo del catálogo", async () => {
+      const base = { business_id: randomUUID(), method: "CASH" };
+
+      expect(
+        await fila("payments", { ...base, status: "APROBADO" })
+      ).toMatchObject({ code: VIOLA_CHECK, constraint: "CHK_payments_status" });
+      expect(
+        await fila("payments", {
+          ...base,
+          status: "COMPLETED",
+          method: "BITCOIN",
+        })
+      ).toMatchObject({ code: VIOLA_CHECK, constraint: "CHK_payments_method" });
+    });
+
+    it("una factura viva por cobro; anulada, se puede emitir otra", async () => {
+      const negocio = randomUUID();
+      const cobro = randomUUID();
+      const factura = (status: string) =>
+        fila("invoices", {
+          business_id: negocio,
+          payment_id: cobro,
+          number: `F-${randomUUID()}`,
+          status,
+        });
+
+      expect(await factura("CANCELLED")).toBeNull();
+      expect(await factura("SENT")).toBeNull();
+      expect(await factura("SENT")).toMatchObject({
+        code: VIOLA_UNICIDAD,
+        constraint: "uq_invoices_cobro",
+      });
+      expect(await factura("PAGADA")).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_invoices_status",
+      });
+    });
+
+    it("tipo y medio de un movimiento de caja, solo del catálogo", async () => {
+      expect(
+        await fila("cash_movements", { type: "PRESTAMO", method: "CASH" })
+      ).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_cash_movements_type",
+      });
+    });
   });
 });

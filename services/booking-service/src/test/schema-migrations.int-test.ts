@@ -1,6 +1,11 @@
 import { DataSource } from "typeorm";
 import { join } from "path";
-import { createMigrationDataSourceOptions } from "@beautyspot/database";
+import { randomUUID } from "crypto";
+import {
+  createMigrationDataSourceOptions,
+  insertarFila,
+  VIOLA_CHECK,
+} from "@beautyspot/database";
 import { entities } from "../orm-entities";
 
 /**
@@ -41,5 +46,24 @@ describe("Integración: las migraciones reproducen el esquema de las entidades",
     const pendiente = await dataSource.driver.createSchemaBuilder().log();
 
     expect(pendiente.upQueries.map((q) => q.query)).toEqual([]);
+  });
+
+  // Sobre el esquema de las migraciones, que es el de producción: el
+  // comparador de arriba no ve predicados de índices parciales ni CHECK.
+  describe("invariantes del negocio", () => {
+    const fila = (tabla: string, valores: Record<string, unknown>) =>
+      insertarFila(dataSource, tabla, valores);
+
+    it("el motivo de cancelación, solo del catálogo", async () => {
+      expect(
+        await fila("appointments", {
+          business_id: randomUUID(),
+          cancel_reason_type: "ME_ABURRI",
+        })
+      ).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_appointments_cancel_reason_type",
+      });
+    });
   });
 });
