@@ -112,7 +112,7 @@ describe("InternalSecretGuard", () => {
           fail("debía rechazar");
         } catch (error) {
           expect((error as ForbiddenException).getResponse()).toMatchObject({
-            code: "INTERNAL_SECRET_REJECTED",
+            error: { code: "INTERNAL_SECRET_REJECTED" },
           });
         }
       });
@@ -137,9 +137,16 @@ describe("InternalSecretGuard", () => {
       const context = mockExecutionContext("/internal/test");
 
       expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
-      expect(() => guard.canActivate(context)).toThrow(
-        "Acceso denegado al endpoint interno"
-      );
+      try {
+        guard.canActivate(context);
+      } catch (error) {
+        expect((error as ForbiddenException).getResponse()).toEqual({
+          error: {
+            code: "INTERNAL_SECRET_REJECTED",
+            message: "Acceso denegado al endpoint interno",
+          },
+        });
+      }
     });
 
     it("debería lanzar ForbiddenException con secret incorrecto", () => {

@@ -44,11 +44,14 @@ export class InternalSecretGuard implements CanActivate {
     );
 
     if (!vigentes.some((esperado) => this.isValidSecret(secret, esperado))) {
-      // Con su propio código: quien llama sabe que es el secreto y no la
-      // lógica de la ruta, y puede reintentar con el anterior.
+      // Con su propio código, en el sobre que el filtro respeta: quien llama
+      // sabe que es el secreto y no la lógica de la ruta, y puede reintentar
+      // con el anterior.
       throw new ForbiddenException({
-        code: CODIGO_SECRETO_INTERNO_RECHAZADO,
-        message: "Acceso denegado al endpoint interno",
+        error: {
+          code: CODIGO_SECRETO_INTERNO_RECHAZADO,
+          message: "Acceso denegado al endpoint interno",
+        },
       });
     }
 
