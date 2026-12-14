@@ -2027,11 +2027,11 @@ Grupos por causa raíz:
 | BS-172 | Media   | G17   | Operación    | Build no reproducible; cadena de suministro sin vigilar        | M        | 🟨     |
 | BS-173 | Media   | G17   | Operación    | Sin procedimiento de rotación de secretos                      | S        | ✅     |
 | BS-174 | Baja    | G17   | Operación    | Imágenes sin fijar, corte al desplegar, Caddyfile fuera        | XS       | ✅     |
-| BS-175 | Alta    | G18   | Tests        | Nadie prueba el aislamiento entre negocios con datos reales    | L        | ⬜     |
-| BS-176 | Alta    | G18   | Tests        | Outbox → RabbitMQ → consumidor nunca se ejecuta                | L        | ⬜     |
-| BS-177 | Alta    | G18   | Tests        | Rate limit y sesión solo con Redis simulado                    | M        | ⬜     |
-| BS-178 | Media   | G18   | Tests        | `schema-migrations` no prueba índices parciales ni CHECK       | M        | ⬜     |
-| BS-179 | Media   | G18   | Tests        | Asserts débiles y tests que dependen del reloj                 | S        | ⬜     |
+| BS-175 | Alta    | G18   | Tests        | Nadie prueba el aislamiento entre negocios con datos reales    | L        | ✅     |
+| BS-176 | Alta    | G18   | Tests        | Outbox → RabbitMQ → consumidor nunca se ejecuta                | L        | ✅     |
+| BS-177 | Alta    | G18   | Tests        | Rate limit y sesión solo con Redis simulado                    | M        | ✅     |
+| BS-178 | Media   | G18   | Tests        | `schema-migrations` no prueba índices parciales ni CHECK       | M        | ✅     |
+| BS-179 | Media   | G18   | Tests        | Asserts débiles y tests que dependen del reloj                 | S        | ✅     |
 | BS-180 | Media   | G19   | Código       | Servicios dios y controladores de categorías clonados          | M        | ⬜     |
 | BS-181 | Media   | G19   | Docs         | Documentos 🟢 que contradicen el código                        | XS       | ⬜     |
 | BS-182 | Media   | G19   | Arquitectura | Acoplamiento síncrono en ciclo (core↔booking, core↔auth)       | M        | ⬜     |
@@ -2065,6 +2065,10 @@ Grupos por causa raíz:
 | BS-152 | La baja oculta el perfil (`active`) sin borrar lo que el negocio configuró; si vuelve, reaparece como estaba                         |
 | BS-163 | La devolución resta ingresos en el día del cobro y no descuenta la venta; el ingreso por profesional no se toca                      |
 | BS-159 | `lock_timeout` 10 s en app y migraciones; `idle_in_transaction_session_timeout` 60 s solo en producción                              |
+| BS-175 | Agenda y bloqueos por profesional aceptan un id ajeno: booking no sabe de quién es y solo lee y escribe en el negocio de quien llama |
+| BS-175 | Votar útil y denunciar una reseña publicada son de cualquier usuario, también de otro negocio                                        |
+| BS-175 | Borrar un recurso ajeno responde 404, como leerlo, y no 200 con cero filas tocadas                                                   |
+| BS-179 | Un error con código propio se lanza en el sobre `{ error: { code, message } }`, el único que el filtro respeta                       |
 
 ## Pendiente de decidir
 
@@ -2121,6 +2125,38 @@ Grupos por causa raíz:
 - **Tests de integración:** `transiciones-concurrentes` (booking) y
   `devoluciones-concurrentes` (payment). Están escritos y compilan, pero no se
   han ejecutado: Docker no estaba levantado.
+
+### G18 · Tests (BS-175…BS-179) ✅
+
+- **Aislamiento por HTTP (BS-175):** una matriz por servicio (core, booking,
+  payment, marketplace) levanta la aplicación real (módulos, guards globales,
+  pipes) sobre la base de integración. Saca las rutas con parámetros de los
+  propios controladores y el dueño del negocio B pide cada una sobre los
+  recursos del negocio A: tiene que recibir 404 o 403. Un control comprueba que
+  el dueño de A sí llega, y una ruta nueva que la matriz no sepa resolver hace
+  fallar la prueba. Lo común está en `@beautyspot/nest-common`
+  (`rutasConParametros`, `tokenDePrueba`, `pedirComo`). La matriz encontró
+  que desactivar un recurso ajeno respondía 200 sin tocar nada (base de
+  `TenantCrudService`, servicios y horario): ahora es 404.
+- **Bus de punta a punta (BS-176):** `recorrido-del-bus` en analytics: outbox,
+  relay, RabbitMQ real y consumidor, con cobro, redelivery deduplicado,
+  devolución y reagendado. Los nombres de evento de `suscripcion` y del outbox
+  se tipan contra `EventNames`.
+- **Redis real (BS-177):** el límite de peticiones del gateway (por IP, por
+  cuenta, concurrencia, TTL del script, ventana y Redis caído: cierra en
+  credenciales y reserva pública, abre en lo demás) y los refresh vivos de auth.
+- **Invariantes (BS-178):** `insertarFila` en `@beautyspot/database` rellena las
+  columnas obligatorias y devuelve el código de Postgres. Cada
+  `schema-migrations` comprueba que sus índices únicos parciales y sus CHECK
+  rechazan lo que dicen, y dejan pasar lo que no cuentan (un cobro devuelto,
+  una factura anulada, un correo vacío).
+- **Asserts y reloj (BS-179):** auth comprueba qué se audita y sobre quién;
+  crear una cita, el evento que encola. Los bloqueos cuentan las fechas desde
+  el día del negocio. `doble-reserva-concurrente` ya usaba el día del negocio.
+  La prueba nueva de `InternalHttpClient` contra un controlador `@Internal`
+  real destapó que el guard del secreto rechazaba sin el sobre que el filtro
+  respeta, así que el reintento con el secreto anterior no se disparaba nunca
+  durante una rotación: corregido.
 
 ### G15 / G16 · Consistencia (BS-151, BS-152, BS-157…BS-160, BS-163) ✅
 
