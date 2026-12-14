@@ -1,10 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "typeorm";
+import type { NombreDeEvento } from "@beautyspot/event-types";
 import { OutboxMessageEntity } from "./outbox-message.entity";
 
 /** Datos de un evento a encolar en el outbox: tipo, agregado de origen y payload. */
 export interface OutboxMessageInput {
-  eventType: string;
+  eventType: NombreDeEvento;
   aggregateType: string;
   aggregateId: string;
   payload: Record<string, unknown>;

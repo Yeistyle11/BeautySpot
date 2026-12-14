@@ -545,6 +545,12 @@ export const EventNames = {
 } as const;
 
 /**
+ * Una routing key del catálogo. Quien publica o se suscribe la pide con este
+ * tipo: una errata en un lado deja de compilar en vez de dejar de entregar.
+ */
+export type NombreDeEvento = (typeof EventNames)[keyof typeof EventNames];
+
+/**
  * Eventos cuyo payload transporta un secreto de un solo uso: el enlace de
  * contraseña y el de confirmacion de correo. El relay borra su fila del outbox
  * al publicarlos, para que el secreto no siga legible en la base.

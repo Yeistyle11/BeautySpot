@@ -12,6 +12,7 @@ import {
   EVENTS_EXCHANGE,
   REINTENTOS_EXCHANGE,
   nombreDeCola,
+  type NombreDeEvento,
 } from "@beautyspot/event-types";
 
 /** Lo que espera un evento aparcado antes de volver a su consumidor. */
@@ -67,7 +68,7 @@ export function opcionesDeRabbitMQ(config: ConfigService): RabbitMQConfig {
  * propia cola. Si el handler lanza, el evento se aparca y vuelve a intentarse
  * hasta `MAXIMO_DE_REINTENTOS` veces; agotados, va a la cola de fallidos.
  */
-export function suscripcion(servicio: string, evento: string) {
+export function suscripcion(servicio: string, evento: NombreDeEvento) {
   const cola = nombreDeCola(servicio, evento);
   return {
     exchange: EVENTS_EXCHANGE,

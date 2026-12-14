@@ -1,3 +1,4 @@
+import { EventNames } from "@beautyspot/event-types";
 import { OutboxService } from "./outbox.service";
 import { OutboxMessageEntity } from "./outbox-message.entity";
 
@@ -21,7 +22,7 @@ describe("OutboxService", () => {
 
   it("debería crear y guardar el mensaje con el repositorio del manager", async () => {
     const result = await service.enqueue(mockManager, {
-      eventType: "payment.registered",
+      eventType: EventNames.PAYMENT_PAYMENT_REGISTERED,
       aggregateType: "payment",
       aggregateId: "pay-123",
       payload: { amount: 100 },
@@ -29,7 +30,7 @@ describe("OutboxService", () => {
 
     expect(mockManager.getRepository).toHaveBeenCalledWith(OutboxMessageEntity);
     expect(mockRepo.create).toHaveBeenCalledWith({
-      eventType: "payment.registered",
+      eventType: EventNames.PAYMENT_PAYMENT_REGISTERED,
       aggregateType: "payment",
       aggregateId: "pay-123",
       payload: { amount: 100 },
@@ -40,7 +41,7 @@ describe("OutboxService", () => {
 
   it("debería usar exclusivamente el manager provisto (misma transacción que el caller)", async () => {
     await service.enqueue(mockManager, {
-      eventType: "x",
+      eventType: EventNames.PAYMENT_PAYMENT_REGISTERED,
       aggregateType: "y",
       aggregateId: "z",
       payload: {},

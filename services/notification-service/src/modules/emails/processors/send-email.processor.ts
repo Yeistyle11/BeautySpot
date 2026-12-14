@@ -3,7 +3,7 @@ import { Logger } from "@nestjs/common";
 import { Job } from "bullmq";
 import { AdjuntoDeFactura, EmailService } from "../email.service";
 import { AmqpConnection } from "@golevelup/nestjs-rabbitmq";
-import { EVENTS_EXCHANGE } from "@beautyspot/event-types";
+import { EVENTS_EXCHANGE, EventNames } from "@beautyspot/event-types";
 
 /** Datos de un trabajo de la cola de emails: destinatario, plantilla, contexto y prioridad. */
 export interface EmailJobData {
@@ -123,9 +123,9 @@ export class SendEmailProcessor extends WorkerHost {
     try {
       await this.amqpConnection.publish(
         EVENTS_EXCHANGE,
-        "notification.email.sent",
+        EventNames.NOTIFICATION_EMAIL_SENT,
         {
-          eventType: "notification.email.sent",
+          eventType: EventNames.NOTIFICATION_EMAIL_SENT,
           timestamp: new Date(),
           correlationId: messageId,
           payload: {
@@ -156,9 +156,9 @@ export class SendEmailProcessor extends WorkerHost {
     try {
       await this.amqpConnection.publish(
         EVENTS_EXCHANGE,
-        "notification.email.failed",
+        EventNames.NOTIFICATION_EMAIL_FAILED,
         {
-          eventType: "notification.email.failed",
+          eventType: EventNames.NOTIFICATION_EMAIL_FAILED,
           timestamp: new Date(),
           correlationId: jobId,
           payload: {
