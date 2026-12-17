@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "async_hooks";
 import { randomUUID } from "crypto";
+import { ServiceUnavailableException } from "@nestjs/common";
 import type { NextFunction, Request, Response } from "express";
 
 /** Cabecera que transporta el identificador de la petición entre servicios. */
@@ -57,6 +58,18 @@ export function tiempoRestanteMs(): number | undefined {
 export function quedaTiempo(): boolean {
   const restante = tiempoRestanteMs();
   return restante === undefined || restante > 0;
+}
+
+/**
+ * Lanza un 503 si quien hizo la petición ya no espera la respuesta. Va justo
+ * antes de la escritura: confirmar algo cuando el gateway ya respondió 504
+ * deja al usuario reintentando contra lo que en realidad sí se guardó.
+ */
+export function exigirTiempoRestante(): void {
+  if (quedaTiempo()) return;
+  throw new ServiceUnavailableException(
+    "La operación tardó demasiado y no se completó. Vuelve a intentarlo."
+  );
 }
 
 /** Si un identificador entrante puede usarse tal cual. */

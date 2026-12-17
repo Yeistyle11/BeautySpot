@@ -3,6 +3,10 @@ import { ForbiddenException } from "@nestjs/common";
 import { Role } from "@beautyspot/shared-types";
 import { ProxyService } from "./proxy.service";
 import { ServiceUrlsConfig } from "../../config/service-urls";
+import {
+  PROXY_MARGEN_DEADLINE_MS,
+  PROXY_TIMEOUT_MS,
+} from "@beautyspot/shared-constants";
 
 describe("ProxyService", () => {
   let service: ProxyService;
@@ -97,6 +101,32 @@ describe("ProxyService", () => {
       const headers = service.buildForwardedHeaders(req as never);
 
       expect(headers["x-branch-id"]).toBe("sede-1");
+    });
+
+    // El servicio no debe empezar escrituras cuya respuesta ya no llegaría:
+    // el deadline cae antes de que el gateway corte por su lado.
+    it("fija el deadline un poco antes de su propio tiempo límite", () => {
+      const antes = Date.now();
+      const headers = service.buildForwardedHeaders(peticion(undefined));
+      const deadline = Number(headers["x-deadline"]);
+
+      expect(deadline).toBeGreaterThanOrEqual(
+        antes + PROXY_TIMEOUT_MS - PROXY_MARGEN_DEADLINE_MS
+      );
+      expect(deadline).toBeLessThan(Date.now() + PROXY_TIMEOUT_MS);
+    });
+
+    it("a una subida le da el tiempo límite de las subidas", () => {
+      const req = {
+        method: "POST",
+        headers: {
+          "content-type": "multipart/form-data; boundary=x",
+          "content-length": "10",
+        },
+      } as never;
+      const deadline = Number(service.buildForwardedHeaders(req)["x-deadline"]);
+
+      expect(deadline).toBeGreaterThan(Date.now() + PROXY_TIMEOUT_MS);
     });
 
     it("sin sede no manda la cabecera", () => {

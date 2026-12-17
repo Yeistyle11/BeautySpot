@@ -34,6 +34,7 @@ import {
   OutboxService,
   RedisCacheService,
   withSerializableRetry,
+  exigirTiempoRestante,
   ZonaDelNegocioService,
 } from "@beautyspot/nest-common";
 import {
@@ -376,6 +377,10 @@ export class AppointmentsService {
     ) {
       throw new BadRequestException("Ya existe una cita en ese horario");
     }
+
+    // Las comprobaciones de arriba llaman a core; si se comieron el tiempo de
+    // la petición, el gateway ya respondió y la cita no debe guardarse.
+    exigirTiempoRestante();
 
     // Dentro de la transaccion SERIALIZABLE se repite la comprobacion de
     // conflicto; el error 40001 lo reintenta withSerializableRetry.
@@ -799,6 +804,8 @@ export class AppointmentsService {
       await this.disponibilidad.hayConflicto(businessId, newDate, reparto, id)
     )
       throw new BadRequestException("Ya existe una cita en el nuevo horario");
+
+    exigirTiempoRestante();
 
     // Dentro de la transaccion SERIALIZABLE se repite la comprobacion de
     // conflicto; el error 40001 lo reintenta withSerializableRetry.

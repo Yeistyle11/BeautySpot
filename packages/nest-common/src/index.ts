@@ -58,6 +58,7 @@ export {
   deadlineActual,
   tiempoRestanteMs,
   quedaTiempo,
+  exigirTiempoRestante,
   esRequestIdValido,
   conContextoPeticion,
   REQUEST_ID_HEADER,

@@ -328,6 +328,7 @@ describe("ProxyController (reenvío)", () => {
       expect(fetchMock.mock.calls[0][1].headers).toEqual({
         authorization: "Bearer token",
         "x-business-id": "negocio-1",
+        "x-deadline": expect.stringMatching(/^\d+$/),
       });
     });
     // El navegador manda la cookie httpOnly; los servicios leen Authorization.
@@ -403,7 +404,9 @@ describe("ProxyController (reenvío)", () => {
         res
       );
 
-      expect(fetchMock.mock.calls[0][1].headers).toEqual({});
+      expect(fetchMock.mock.calls[0][1].headers).toEqual({
+        "x-deadline": expect.stringMatching(/^\d+$/),
+      });
     });
 
     it("serializa el cuerpo y fija content-type en métodos con payload", async () => {

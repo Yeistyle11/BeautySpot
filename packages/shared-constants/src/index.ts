@@ -10,6 +10,12 @@ export const PROXY_TIMEOUT_MS = 10_000;
 export const PROXY_TIMEOUT_SUBIDA_MS = 30_000;
 
 /**
+ * Lo que el gateway resta a su propio tiempo límite al fijar el `x-deadline`
+ * de la petición: lo que necesita para leer la respuesta y devolverla.
+ */
+export const PROXY_MARGEN_DEADLINE_MS = 500;
+
+/**
  * Lo más que el gateway deja pasar en una petición multipart: la imagen más el
  * margen del propio formato. Lo que pase de ahí no llega a ningún servicio.
  */

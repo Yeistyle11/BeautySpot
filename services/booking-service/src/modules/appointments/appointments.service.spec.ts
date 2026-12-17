@@ -24,7 +24,7 @@ import {
   BadRequestException,
   ForbiddenException,
 } from "@nestjs/common";
-import { OutboxService } from "@beautyspot/nest-common";
+import { OutboxService, conContextoPeticion } from "@beautyspot/nest-common";
 import { EventNames } from "@beautyspot/event-types";
 
 /** Las fechas del fixture se calculan al vuelo: agendar exige futuro. */
@@ -346,6 +346,28 @@ describe("AppointmentsService", () => {
           }),
         })
       );
+    });
+
+    // Si las comprobaciones contra core se comieron el tiempo, el gateway ya
+    // respondió 504: guardar la cita haría que el reintento del usuario
+    // chocara con su propia cita.
+    it("no guarda la cita si la petición ya agotó su tiempo", async () => {
+      mockAvailRepo.find.mockResolvedValue(JORNADAS);
+      mockBlockRepo.find.mockResolvedValue([]);
+      mockApptRepo.find.mockResolvedValue([]);
+
+      await expect(
+        conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () =>
+          service.create("business-123", {
+            professionalId: "prof-123",
+            clientId: "client-123",
+            serviceIds: [SERVICIO_CORTE],
+            date: FECHA_CITA,
+            startTime: "10:00",
+          })
+        )
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
     });
 
     it("deja anidar una cita en el hueco de procesado de otra", async () => {

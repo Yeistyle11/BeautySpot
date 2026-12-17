@@ -12,10 +12,6 @@ import { Readable } from "node:stream";
 import { Request, Response } from "express";
 import { ProxyService, type CuerpoBinario } from "./proxy.service";
 import { CircuitBreakerService } from "../circuit-breaker/circuit-breaker.service";
-import {
-  PROXY_TIMEOUT_MS,
-  PROXY_TIMEOUT_SUBIDA_MS,
-} from "@beautyspot/shared-constants";
 import { UMBRAL_LENTO_MS } from "@beautyspot/nest-common";
 import { SessionService } from "../session/session.service";
 
@@ -171,9 +167,7 @@ export class ProxyController {
               (Readable.toWeb(req) as unknown as BodyInit)
             : JSON.stringify(cuerpo),
         // Cubre también la lectura del cuerpo, no solo la espera de cabeceras.
-        signal: AbortSignal.timeout(
-          subida ? PROXY_TIMEOUT_SUBIDA_MS : PROXY_TIMEOUT_MS
-        ),
+        signal: AbortSignal.timeout(this.proxyService.tiempoLimite(req)),
         ...(subida ? { duplex: "half" } : {}),
       } as RequestInit);
       this.medirSalto(service, req, response.status, comienzo);

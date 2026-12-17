@@ -5,6 +5,7 @@ import {
   REQUEST_ID_HEADER,
   conContextoPeticion,
   deadlineActual,
+  exigirTiempoRestante,
   quedaTiempo,
   requestContextMiddleware,
   requestIdActual,
@@ -167,5 +168,22 @@ describe("quedaTiempo", () => {
       expect(quedaTiempo()).toBe(true);
       expect(tiempoRestanteMs()).toBeGreaterThan(0);
     });
+  });
+});
+
+describe("exigirTiempoRestante", () => {
+  it("no lanza sin deadline ni antes de él", () => {
+    expect(() => exigirTiempoRestante()).not.toThrow();
+    conContextoPeticion({ requestId: "r", deadline: Date.now() + 1000 }, () =>
+      expect(() => exigirTiempoRestante()).not.toThrow()
+    );
+  });
+
+  it("lanza un 503 con el deadline vencido", () => {
+    conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () =>
+      expect(() => exigirTiempoRestante()).toThrow(
+        expect.objectContaining({ status: 503 })
+      )
+    );
   });
 });
