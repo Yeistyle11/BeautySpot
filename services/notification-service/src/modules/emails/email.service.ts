@@ -444,6 +444,23 @@ export class EmailService {
     });
   }
 
+  /**
+   * Aviso al titular de que se bloqueó el acceso a su cuenta (prioridad alta).
+   * `desdeTodas` distingue el bloqueo de la cuenta entera del de una IP.
+   */
+  async queueCuentaBloqueada(
+    to: string,
+    data: { clientName: string; minutos: number; desdeTodas: boolean }
+  ): Promise<CorreoEncolado> {
+    return this.queueEmail({
+      to,
+      template: "cuenta-bloqueada",
+      data: { ...data, recoveryLink: `${this.appUrl()}/forgot-password` },
+      subject: "Bloqueamos el acceso a tu cuenta de BeautySpot",
+      priority: "high",
+    });
+  }
+
   /** Resumen del mes del negocio (prioridad baja). Los importes van en número. */
   async queueMonthlyReport(
     to: string,

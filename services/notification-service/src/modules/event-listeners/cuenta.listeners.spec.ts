@@ -241,4 +241,37 @@ describe("CuentaListeners", () => {
       expect(JSON.stringify(datos)).not.toContain("token");
     });
   });
+
+  describe("handleCuentaBloqueada", () => {
+    const bloqueo = (motivo: "ip" | "cuenta") => ({
+      eventType: "auth.cuenta.bloqueada",
+      eventId: "evt-148",
+      correlationId: "corr-148",
+      timestamp: new Date(),
+      payload: {
+        userId: "user-1",
+        email: "duena@example.com",
+        name: "Dueña de la cuenta",
+        hasta: new Date(Date.now() + 15 * 60000).toISOString(),
+        motivo,
+      },
+    });
+
+    it("avisa al titular de cuánto dura el bloqueo de una IP", async () => {
+      await listeners.handleCuentaBloqueada(bloqueo("ip"));
+
+      expect(mockEmailService.queueCuentaBloqueada).toHaveBeenCalledWith(
+        "duena@example.com",
+        { clientName: "Dueña de la cuenta", minutos: 15, desdeTodas: false }
+      );
+      expect(mockAmqpConnection.publish).toHaveBeenCalled();
+    });
+
+    it("distingue el bloqueo de la cuenta entera", async () => {
+      await listeners.handleCuentaBloqueada(bloqueo("cuenta"));
+
+      const [, datos] = mockEmailService.queueCuentaBloqueada.mock.calls[0];
+      expect(datos.desdeTodas).toBe(true);
+    });
+  });
 });

@@ -49,6 +49,7 @@ describe("UsersService", () => {
     failedLoginAttempts: 0,
     lockedUntil: null,
     lockoutCount: 0,
+    ultimoAvisoDeBloqueo: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     memberships: [],

@@ -49,6 +49,18 @@ describe("ProxyService", () => {
       } as never;
     }
 
+    // Auth bloquea por cuenta e IP: si valiera la que manda el cliente, quien
+    // ataca rotaría la cabecera y quien bloquea al titular pondría la suya.
+    it("envía la IP que resolvió el gateway, no la que dice el cliente", () => {
+      const headers = service.buildForwardedHeaders({
+        method: "POST",
+        ip: "203.0.113.7",
+        headers: { "x-client-ip": "198.51.100.1" },
+      } as never);
+
+      expect(headers["x-client-ip"]).toBe("203.0.113.7");
+    });
+
     it("usa el negocio por defecto cuando el cliente no pide ninguno", () => {
       const headers = service.buildForwardedHeaders(
         peticion({ businessId: NEGOCIO_A, businessIds: [NEGOCIO_A] })

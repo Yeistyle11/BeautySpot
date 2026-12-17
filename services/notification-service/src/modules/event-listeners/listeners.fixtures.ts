@@ -59,6 +59,9 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
     queueRegistroDuplicado: jest
       .fn()
       .mockResolvedValue({ jobId: "job-131", subject: "Asunto" }),
+    queueCuentaBloqueada: jest
+      .fn()
+      .mockResolvedValue({ jobId: "job-148", subject: "Asunto" }),
     queueReviewRequest: jest
       .fn()
       .mockResolvedValue({ jobId: "job-131", subject: "Asunto" }),

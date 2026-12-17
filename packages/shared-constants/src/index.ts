@@ -162,8 +162,20 @@ export const MENSAJE_TELEFONO =
 /** Horas que vale el enlace de confirmación de correo. */
 export const HORAS_VERIFICACION_CORREO = 24;
 
-/** Fallos de contraseña seguidos que bloquean la cuenta. */
+/** Fallos de contraseña seguidos que bloquean la cuenta desde una IP. */
 export const MAX_INTENTOS_FALLIDOS = 5;
+
+/**
+ * Fallos seguidos que bloquean una cuenta desde todas las IP. Es el tope de un
+ * ataque repartido entre muchas; el de cada IP es `MAX_INTENTOS_FALLIDOS`.
+ */
+export const MAX_INTENTOS_FALLIDOS_CUENTA = 50;
+
+/** Horas mínimas entre dos avisos de bloqueo al titular de una cuenta. */
+export const HORAS_ENTRE_AVISOS_DE_BLOQUEO = 1;
+
+/** Horas que vale el enlace con el que alguien del equipo elige su contraseña. */
+export const HORAS_ALTA_DE_STAFF = 72;
 
 /** Minutos que dura el primer bloqueo; los siguientes doblan la espera. */
 export const BLOQUEO_BASE_MINUTOS = 15;

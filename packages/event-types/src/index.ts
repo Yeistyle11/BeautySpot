@@ -82,6 +82,37 @@ export interface RegistroDuplicadoPayload {
 
 export type RegistroDuplicadoEvent = IBaseEvent<RegistroDuplicadoPayload>;
 
+/**
+ * Se bloqueó el acceso a una cuenta por intentos fallidos: desde una IP
+ * (`ip`) o desde todas (`cuenta`). Avisa al titular, que es quien puede
+ * reconocer si los intentos fueron suyos.
+ */
+export interface CuentaBloqueadaPayload {
+  userId: string;
+  email: string;
+  name: string;
+  /** Hasta cuándo dura el bloqueo, en ISO 8601. */
+  hasta: string;
+  motivo: "ip" | "cuenta";
+}
+
+export type CuentaBloqueadaEvent = IBaseEvent<CuentaBloqueadaPayload>;
+
+/**
+ * Un administrador dio de alta a alguien en el equipo de un negocio. Lleva el
+ * enlace de un solo uso con el que esa persona elige su contraseña.
+ */
+export interface AltaDeStaffPayload {
+  userId: string;
+  email: string;
+  name: string;
+  businessId: string;
+  token: string;
+  expiresAt: string;
+}
+
+export type AltaDeStaffEvent = IBaseEvent<AltaDeStaffPayload>;
+
 export interface MembershipCreatedPayload {
   membershipId: string;
   userId: string;
@@ -502,6 +533,8 @@ export const EventNames = {
   AUTH_USER_REGISTERED: "auth.user.registered",
   AUTH_USER_PROFILE_UPDATED: "auth.user.profile-updated",
   AUTH_REGISTRO_DUPLICADO: "auth.registro.duplicado",
+  AUTH_CUENTA_BLOQUEADA: "auth.cuenta.bloqueada",
+  AUTH_STAFF_ALTA: "auth.staff.alta",
   AUTH_USER_LOGGED_IN: "auth.user.logged-in",
   AUTH_PASSWORD_RESET_REQUESTED: "auth.password-reset.requested",
   AUTH_EMAIL_VERIFICATION_REQUESTED: "auth.email-verification.requested",
@@ -551,10 +584,11 @@ export type NombreDeEvento = (typeof EventNames)[keyof typeof EventNames];
 
 /**
  * Eventos cuyo payload transporta un secreto de un solo uso: el enlace de
- * contraseña y el de confirmacion de correo. El relay borra su fila del outbox
+ * contraseña (también el del alta de staff) y el de confirmacion de correo. El relay borra su fila del outbox
  * al publicarlos, para que el secreto no siga legible en la base.
  */
 export const EVENTOS_CON_SECRETO: readonly string[] = [
   EventNames.AUTH_PASSWORD_RESET_REQUESTED,
   EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED,
+  EventNames.AUTH_STAFF_ALTA,
 ];

@@ -54,6 +54,12 @@ export const EJEMPLOS_DE_CORREO: Record<string, Record<string, unknown>> = {
     recoveryLink: `${APP}/forgot-password`,
     loginLink: `${APP}/login`,
   },
+  "cuenta-bloqueada": {
+    clientName: "Yeison García",
+    minutos: 15,
+    desdeTodas: false,
+    recoveryLink: `${APP}/forgot-password`,
+  },
   "welcome-email": {
     clientName: "Camila Restrepo",
     enlaceExplorar: `${APP}/marketplace`,

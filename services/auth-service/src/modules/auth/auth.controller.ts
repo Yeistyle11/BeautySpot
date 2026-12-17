@@ -18,6 +18,7 @@ import {
   CurrentUser,
   SkipBusinessScope,
   SesionVerificable,
+  IpDelCliente,
 } from "@beautyspot/nest-common";
 
 /** Endpoints HTTP de autenticación; las rutas @Public no requieren token. */
@@ -52,8 +53,8 @@ export class AuthController {
   @Public()
   @Post("login")
   @HttpCode(HttpStatus.OK)
-  async login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  async login(@Body() dto: LoginDto, @IpDelCliente() ip: string) {
+    return this.authService.login(dto, ip);
   }
 
   /** Emite un nuevo par de tokens a partir de un refresh token válido. */

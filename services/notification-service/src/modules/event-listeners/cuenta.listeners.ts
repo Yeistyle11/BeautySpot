@@ -9,6 +9,7 @@ import {
   PasswordResetRequestedEvent,
   EmailVerificationRequestedEvent,
   RegistroDuplicadoEvent,
+  CuentaBloqueadaEvent,
   EventNames,
 } from "@beautyspot/event-types";
 import { EmailService } from "../emails/email.service";
@@ -16,8 +17,8 @@ import { DataEnricherService } from "../data-enricher/data-enricher.service";
 import { AvisosService } from "./avisos.service";
 
 /**
- * Correos de la cuenta: bienvenidas, restablecer contrasena, confirmar el correo
- * y alta repetida.
+ * Correos de la cuenta: bienvenidas, restablecer contrasena, confirmar el correo,
+ * alta repetida y bloqueo por intentos fallidos.
  */
 @Injectable()
 export class CuentaListeners {
@@ -155,6 +156,50 @@ export class CuentaListeners {
       );
     } catch (error) {
       this.avisos.logError("alta repetida", error);
+    }
+  }
+
+  /**
+   * Avisa al titular de que se bloqueó el acceso a su cuenta por intentos
+   * fallidos. Es quien puede reconocer si fueron suyos, y el correo le da la
+   * salida: cambiar la contraseña levanta el bloqueo.
+   */
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_CUENTA_BLOQUEADA)
+  )
+  async handleCuentaBloqueada(event: CuentaBloqueadaEvent) {
+    const { email, name, hasta, motivo } = event.payload;
+
+    this.logger.log(
+      `Acceso bloqueado (${motivo}) a la cuenta ${ocultarCorreo(email)}`
+    );
+
+    try {
+      await this.processedEvents.once(
+        event,
+        "notification:cuenta bloqueada",
+        async () => {
+          const minutos = Math.max(
+            1,
+            Math.ceil((new Date(hasta).getTime() - Date.now()) / 60000)
+          );
+          const { jobId, subject } =
+            await this.emailService.queueCuentaBloqueada(email, {
+              clientName: name,
+              minutos,
+              desdeTodas: motivo === "cuenta",
+            });
+
+          await this.avisos.emitEmailQueuedEvent(
+            jobId,
+            email,
+            "cuenta-bloqueada",
+            subject
+          );
+        }
+      );
+    } catch (error) {
+      this.avisos.logError("cuenta bloqueada", error);
     }
   }
 

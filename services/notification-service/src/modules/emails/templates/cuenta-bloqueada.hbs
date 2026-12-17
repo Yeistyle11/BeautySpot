@@ -1,0 +1,16 @@
+{{!-- Aviso al titular de que se bloqueó el acceso a su cuenta por fallos de contraseña. --}}
+{{#> layout
+  titulo="Bloqueamos el acceso a tu cuenta"
+  preheader="Hubo varios intentos fallidos de entrar con tu correo."
+  icono="escudo"
+  motivo="Recibes este correo porque hubo varios intentos fallidos de entrar en tu cuenta."
+}}
+  {{> titulo texto="Hubo varios intentos fallidos de entrar"}}
+  {{#if desdeTodas}}
+    {{#> parrafo}}Hola {{primerNombre clientName}}, alguien falló la contraseña de tu cuenta muchas veces y desde distintos lugares. Por seguridad bloqueamos el acceso durante {{plural minutos "minuto" "minutos"}}.{{/parrafo}}
+  {{else}}
+    {{#> parrafo}}Hola {{primerNombre clientName}}, alguien falló varias veces la contraseña de tu cuenta desde un mismo dispositivo o red. Bloqueamos el acceso desde ahí durante {{plural minutos "minuto" "minutos"}}; desde los tuyos puedes seguir entrando.{{/parrafo}}
+  {{/if}}
+  {{> boton texto="Cambiar mi contraseña" url=recoveryLink}}
+  {{#> aviso tono="neutro" icono="escudo"}}Si fuiste tú, espera a que pase el bloqueo o cambia la contraseña para entrar ya. Si no fuiste tú, cámbiala: cambiarla también levanta el bloqueo.{{/aviso}}
+{{/layout}}

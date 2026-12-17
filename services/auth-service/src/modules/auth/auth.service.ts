@@ -22,12 +22,7 @@ import { LoginDto } from "./dto/login.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { Role, IJwtPayload, Membresia } from "@beautyspot/shared-types";
-import {
-  BLOQUEO_BASE_MINUTOS,
-  BLOQUEO_MAXIMO_MINUTOS,
-  HORAS_VERIFICACION_CORREO,
-  MAX_INTENTOS_FALLIDOS,
-} from "@beautyspot/shared-constants";
+import { HORAS_VERIFICACION_CORREO } from "@beautyspot/shared-constants";
 import { EmailVerification } from "../../entities/email-verification.entity";
 import { EventNames } from "@beautyspot/event-types";
 import {
@@ -35,10 +30,12 @@ import {
   assertJwtSecret,
   TokenVersionStore,
   TOKEN_VERSION_DEFAULT,
+  IP_DESCONOCIDA,
   secretosJwtVigentes,
   probarSecretos,
 } from "@beautyspot/nest-common";
 import { toSafeUser, SafeUser } from "../users/dto/user-response.dto";
+import { BloqueosDeAccesoService } from "./bloqueos-de-acceso.service";
 
 /**
  * Lo que responde el alta, exista ya la cuenta o no. Es el mismo mensaje a
@@ -81,7 +78,8 @@ export class AuthService {
     private readonly dataSource: DataSource,
     private readonly outboxService: OutboxService,
     private readonly refreshTokens: RefreshTokenStore,
-    private readonly tokenVersionStore: TokenVersionStore
+    private readonly tokenVersionStore: TokenVersionStore,
+    private readonly bloqueos: BloqueosDeAccesoService
   ) {}
 
   /**
@@ -236,13 +234,19 @@ export class AuthService {
     return generico;
   }
 
-  /** Valida credenciales y emite un nuevo par de tokens para el usuario. */
-  async login(dto: LoginDto): Promise<{
+  /**
+   * Valida credenciales y emite un nuevo par de tokens para el usuario. `ip`
+   * es la de quien lo intenta: los fallos se cuentan por cuenta e IP.
+   */
+  async login(
+    dto: LoginDto,
+    ip: string = IP_DESCONOCIDA
+  ): Promise<{
     user: SafeUser;
     accessToken: string;
     refreshToken: string;
   }> {
-    const user = await this.validateUser(dto.email, dto.password);
+    const user = await this.validateUser(dto.email, dto.password, ip);
 
     // La traza y el aviso salen por el outbox, en la misma escritura.
     await this.dataSource.transaction(async (manager) => {
@@ -438,14 +442,10 @@ export class AuthService {
       if (!affected) {
         throw new BadRequestException("Token inválido o expirado");
       }
+      await userRepo.update(reset.userId, { password: hashedPassword });
       // Recuperar la contraseña es la salida de un bloqueo: si no lo levantara,
       // quien bloquea la cuenta a propósito dejaría al titular fuera igual.
-      await userRepo.update(reset.userId, {
-        password: hashedPassword,
-        failedLoginAttempts: 0,
-        lockoutCount: 0,
-        lockedUntil: null,
-      });
+      await this.bloqueos.levantarTodos(manager, reset.userId);
       await resetRepo.update(
         { userId: reset.userId, usedAt: IsNull() },
         { usedAt: usadoEn }
@@ -525,7 +525,11 @@ export class AuthService {
    * Compara siempre contra un hash —el real o uno señuelo— para que el tiempo
    * de respuesta no permita enumerar cuentas.
    */
-  private async validateUser(email: string, password: string): Promise<User> {
+  private async validateUser(
+    email: string,
+    password: string,
+    ip: string = IP_DESCONOCIDA
+  ): Promise<User> {
     const user = await this.userRepository.findOne({
       where: { email },
       relations: ["memberships"],
@@ -533,12 +537,23 @@ export class AuthService {
 
     const hashToCompare = user?.password ?? (await this.getDecoyHash());
     const isPasswordValid = await bcrypt.compare(password, hashToCompare);
+    const bloqueadoHasta = user
+      ? await this.bloqueos.bloqueoVigente(user, ip)
+      : null;
 
     if (!user || !isPasswordValid) {
       // Mientras dura un bloqueo no se suman intentos: si no, quien prueba a
-      // ciegas podría mantener la cuenta bloqueada para siempre.
-      if (user && !this.estaBloqueada(user)) {
-        await this.anotarFalloDeAcceso(user);
+      // ciegas podría mantenerlo para siempre.
+      if (user && !bloqueadoHasta) {
+        const bloqueados = await this.bloqueos.anotarFallo(user, ip);
+        for (const motivo of bloqueados) {
+          await this.logAction(
+            user.id,
+            motivo === "ip" ? "USER_LOCKED_OUT_IP" : "USER_LOCKED_OUT",
+            "users",
+            user.id
+          );
+        }
       }
       // El mensaje no dice cual de los dos falla.
       throw new UnauthorizedException(
@@ -548,7 +563,14 @@ export class AuthService {
 
     // Después de comprobar la contraseña: decirle a quien no la ha acertado
     // que la cuenta está bloqueada revela que ese correo tiene cuenta.
-    this.rechazarSiEstaBloqueada(user);
+    if (bloqueadoHasta) {
+      const minutos = Math.ceil(
+        (bloqueadoHasta.getTime() - Date.now()) / 60000
+      );
+      throw new UnauthorizedException(
+        `Acceso bloqueado por varios intentos fallidos. Vuelve a intentarlo en ${conCantidad(minutos, "minuto", "minutos")} o recupera tu contraseña.`
+      );
+    }
     if (!user.active) {
       throw new UnauthorizedException(MENSAJE_CUENTA_DESACTIVADA);
     }
@@ -558,82 +580,8 @@ export class AuthService {
       );
     }
 
-    await this.limpiarFallosDeAcceso(user);
+    await this.bloqueos.limpiarTrasAcceso(user, ip);
     return user;
-  }
-
-  /** Si la cuenta sigue dentro de su ventana de bloqueo. */
-  private estaBloqueada(user: User): boolean {
-    return !!user.lockedUntil && user.lockedUntil.getTime() > Date.now();
-  }
-
-  /** Corta el intento mientras el bloqueo siga vigente. */
-  private rechazarSiEstaBloqueada(user: User): void {
-    const hasta = user.lockedUntil;
-    if (!hasta || hasta.getTime() <= Date.now()) return;
-
-    const minutos = Math.ceil((hasta.getTime() - Date.now()) / 60000);
-    throw new UnauthorizedException(
-      `Cuenta bloqueada por varios intentos fallidos. Vuelve a intentarlo en ${conCantidad(minutos, "minuto", "minutos")}.`
-    );
-  }
-
-  /**
-   * Suma un fallo y bloquea la cuenta al llegar al máximo. Cada bloqueo
-   * encadenado dobla la espera del siguiente, hasta el tope.
-   */
-  private async anotarFalloDeAcceso(user: User): Promise<void> {
-    // El incremento lo hace la base. Con el valor leído antes del bcrypt,
-    // muchos intentos a la vez escribían todos el mismo número y el bloqueo no
-    // llegaba nunca.
-    const { raw } = await this.userRepository
-      .createQueryBuilder()
-      .update(User)
-      .set({ failedLoginAttempts: () => "failed_login_attempts + 1" })
-      .where("id = :id", { id: user.id })
-      .andWhere("(locked_until IS NULL OR locked_until <= now())")
-      .returning('"failed_login_attempts", "lockout_count"')
-      .execute();
-    const fila = (
-      raw as { failed_login_attempts: number; lockout_count: number }[]
-    )[0];
-    if (!fila || fila.failed_login_attempts < MAX_INTENTOS_FALLIDOS) return;
-
-    const bloqueos = fila.lockout_count + 1;
-    const minutos = Math.min(
-      BLOQUEO_BASE_MINUTOS * 2 ** (bloqueos - 1),
-      BLOQUEO_MAXIMO_MINUTOS
-    );
-
-    // De los intentos que llegan al máximo a la vez bloquea uno: los demás ya
-    // encuentran el contador a cero.
-    const { affected } = await this.userRepository
-      .createQueryBuilder()
-      .update(User)
-      .set({
-        failedLoginAttempts: 0,
-        lockoutCount: bloqueos,
-        lockedUntil: new Date(Date.now() + minutos * 60000),
-      })
-      .where("id = :id", { id: user.id })
-      .andWhere("failed_login_attempts >= :maximo", {
-        maximo: MAX_INTENTOS_FALLIDOS,
-      })
-      .execute();
-    if (affected) {
-      await this.logAction(user.id, "USER_LOCKED_OUT", "users", user.id);
-    }
-  }
-
-  /** Devuelve la cuenta a su estado limpio tras un acceso correcto. */
-  private async limpiarFallosDeAcceso(user: User): Promise<void> {
-    if (user.failedLoginAttempts === 0 && user.lockoutCount === 0) return;
-
-    await this.userRepository.update(user.id, {
-      failedLoginAttempts: 0,
-      lockoutCount: 0,
-      lockedUntil: null,
-    });
   }
 
   /**

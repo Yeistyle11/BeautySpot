@@ -1196,14 +1196,14 @@ circulan 30; el detalle de quién publica y quién consume cada uno está en
 [04-ARQUITECTURA.md](04-ARQUITECTURA.md#71-catalogo-de-eventos)—. Siguen el
 patrón `{servicio}.{agregado}.{acción}`:
 
-| Familia          | Eventos                                                                                                                                                                                                         |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth.*`         | `user.registered`, `user.profile-updated`, `registro.duplicado`, `user.logged-in`, `password-reset.requested`, `email-verification.requested`, `membership.created`, `membership.role-changed`                  |
-| `core.*`         | `business.created`, `business.updated`, `business-hours.updated`, `business-config.updated`, `professional.created`, `service.created`, `service.updated`, `client.created`, `client.birthday`, `client.merged` |
-| `booking.*`      | `appointment.created`, `.confirmed`, `.cancelled`, `.completed`, `.no-showed`, `.rescheduled`, `.reminder-due`                                                                                                  |
-| `payment.*`      | `payment.registered`, `payment.corrected`, `invoice.generated`, `points.redeemed`, `refund.processed`, `cash.session.closed`                                                                                    |
-| `marketplace.*`  | `review.created`, `review.updated`                                                                                                                                                                              |
-| `notification.*` | `email.queued`, `email.sent`, `email.failed`                                                                                                                                                                    |
+| Familia          | Eventos                                                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth.*`         | `user.registered`, `user.profile-updated`, `registro.duplicado`, `cuenta.bloqueada`, `user.logged-in`, `password-reset.requested`, `email-verification.requested`, `membership.created`, `membership.role-changed` |
+| `core.*`         | `business.created`, `business.updated`, `business-hours.updated`, `business-config.updated`, `professional.created`, `service.created`, `service.updated`, `client.created`, `client.birthday`, `client.merged`    |
+| `booking.*`      | `appointment.created`, `.confirmed`, `.cancelled`, `.completed`, `.no-showed`, `.rescheduled`, `.reminder-due`                                                                                                     |
+| `payment.*`      | `payment.registered`, `payment.corrected`, `invoice.generated`, `points.redeemed`, `refund.processed`, `cash.session.closed`                                                                                       |
+| `marketplace.*`  | `review.created`, `review.updated`                                                                                                                                                                                 |
+| `notification.*` | `email.queued`, `email.sent`, `email.failed`                                                                                                                                                                       |
 
 Los servicios que publican eventos de forma crítica (auth, booking, core,
 marketplace y payment) usan el patrón **Transactional Outbox**: el evento se

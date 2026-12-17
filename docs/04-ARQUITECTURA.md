@@ -98,12 +98,13 @@ primera.
 
 ### Que se reenvia
 
-| Cabecera        | De donde sale                                               |
-| --------------- | ----------------------------------------------------------- |
-| `authorization` | La cabecera entrante o, si no viene, la cookie `bs_access`  |
-| `x-business-id` | El negocio resuelto del token                               |
-| `x-branch-id`   | La sede que el panel tenga seleccionada, si la manda        |
-| `x-request-id`  | El identificador de correlacion, para poder seguir el salto |
+| Cabecera        | De donde sale                                                                           |
+| --------------- | --------------------------------------------------------------------------------------- |
+| `authorization` | La cabecera entrante o, si no viene, la cookie `bs_access`                              |
+| `x-business-id` | El negocio resuelto del token                                                           |
+| `x-branch-id`   | La sede que el panel tenga seleccionada, si la manda                                    |
+| `x-request-id`  | El identificador de correlacion, para poder seguir el salto                             |
+| `x-client-ip`   | La IP del cliente segun el gateway (`TRUST_PROXY`); la que mande el cliente se descarta |
 
 La forma de la URL y la trampa del sufijo `-service` estan en
 [API.md](API.md#url-base-y-enrutado-del-gateway).
@@ -241,23 +242,29 @@ dueño de la cuenta con el enlace para recuperar la contraseña.
 1. Cliente envia POST /api/v1/auth/login
    { email, password }
 
-2. Auth Service busca usuario por email
-   - Verificar estado activo y correo confirmado
-   - Verificar bloqueo vigente (users.locked_until)
+2. Auth Service busca usuario por email y compara password (bcrypt.compare)
 
-3. Auth Service compara password (bcrypt.compare)
+3. Verifica el bloqueo vigente para esa cuenta desde esa IP (la de
+   x-client-ip): el de la IP en bloqueos_de_acceso o el de la cuenta entera
+   en users.locked_until. Solo lo dice a quien acierta la contraseña, y
+   despues comprueba estado activo y correo confirmado
 
 4. Si es correcto:
    a. Access token (HS256 con JWT_SECRET, 15 min por defecto)
       { sub, email, role, businessId, businessIds, memberships, tokenVersion }
    b. Refresh token (HS256 con JWT_REFRESH_SECRET, 7 dias), con su propio
       jti, que se guarda en el conjunto de refresh vivos del usuario en Redis
-   c. Reiniciar el contador de intentos fallidos
+   c. Borrar los fallos de esa IP y reiniciar los de la cuenta
 
-5. Si falla:
-   a. Incrementar users.failed_login_attempts
-   b. Al llegar a 5: bloquear 15 min; cada bloqueo encadenado dobla la
-      espera, hasta 24 h
+5. Si falla, suma un fallo a dos contadores:
+   a. El de la cuenta desde esa IP (bloqueos_de_acceso): al llegar a 5
+      bloquea esa IP 15 min, y cada bloqueo encadenado dobla la espera hasta
+      24 h. Quien prueba contraseñas ajenas se bloquea a si mismo; el titular
+      sigue entrando desde la suya
+   b. El de la cuenta entera (users.failed_login_attempts): al llegar a 50,
+      el mismo bloqueo para todas las IP, contra un ataque repartido
+   c. Cada bloqueo avisa al titular por correo (auth.cuenta.bloqueada), a lo
+      sumo una vez por hora. Recuperar la contraseña levanta todos
 
 6. Respuesta: el gateway pone el access en la cookie httpOnly bs_access y
    una cookie legible bs_session con rol, negocio y vencimiento, para que el
@@ -391,13 +398,14 @@ el negocio, pero vive en la base de auth, junto a `users`.
 
 Los nombres canonicos viven en `packages/event-types/src/index.ts` (`EventNames`),
 compartidos por productores y consumidores para que nadie escriba la cadena a
-mano. Son **35 nombres declarados** con el patron `{servicio}.{agregado}.{accion}`,
-de los que hoy circulan 30.
+mano. Son **39 nombres declarados** con el patron `{servicio}.{agregado}.{accion}`,
+de los que hoy circulan 35.
 
 | Routing key                         | Publica          | Consume                                  |
 | ----------------------------------- | ---------------- | ---------------------------------------- |
 | `auth.user.registered`              | Auth             | Notification                             |
 | `auth.registro.duplicado`           | Auth             | Notification                             |
+| `auth.cuenta.bloqueada`             | Auth             | Notification                             |
 | `auth.user.logged-in`               | Auth             | —                                        |
 | `auth.password-reset.requested`     | Auth             | Notification                             |
 | `auth.email-verification.requested` | Auth             | Notification                             |

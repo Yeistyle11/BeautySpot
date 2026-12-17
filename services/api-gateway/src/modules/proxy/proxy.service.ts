@@ -7,6 +7,7 @@ import {
 import { Request } from "express";
 import {
   BRANCH_ID_HEADER,
+  CLIENT_IP_HEADER,
   DEADLINE_HEADER,
   REQUEST_ID_HEADER,
 } from "@beautyspot/nest-common";
@@ -100,6 +101,13 @@ export class ProxyService {
     const requestId = req.headers[REQUEST_ID_HEADER];
     if (typeof requestId === "string") {
       headers[REQUEST_ID_HEADER] = requestId;
+    }
+
+    // La IP que resolvió el gateway, nunca la que dice el cliente: con ella
+    // auth bloquea los intentos fallidos de quien los hace y no los del titular.
+    const ip = req.ip || req.socket?.remoteAddress;
+    if (ip) {
+      headers[CLIENT_IP_HEADER] = ip;
     }
 
     // Hasta cuándo espera el gateway: el servicio no debe empezar llamadas ni

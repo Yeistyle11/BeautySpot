@@ -343,6 +343,13 @@ describe("EmailService", () => {
         "Ya tienes una cuenta en BeautySpot",
       ],
       [
+        "queueCuentaBloqueada",
+        { clientName: "Pedro", minutos: 15, desdeTodas: false },
+        "cuenta-bloqueada",
+        "high",
+        "Bloqueamos el acceso a tu cuenta de BeautySpot",
+      ],
+      [
         "queueWelcomeEmail",
         { clientName: "Pedro" },
         "welcome-email",

@@ -63,6 +63,15 @@ export class User extends BaseEntity {
   @Column({ type: "int", default: 0, name: "lockout_count" })
   lockoutCount!: number;
 
+  /** Cuándo se avisó al titular del último bloqueo; espacia los avisos. */
+  @Exclude()
+  @Column({
+    type: "timestamptz",
+    nullable: true,
+    name: "ultimo_aviso_de_bloqueo",
+  })
+  ultimoAvisoDeBloqueo!: Date | null;
+
   @OneToMany(() => Membership, (membership) => membership.user)
   memberships!: Membership[];
 

@@ -23,6 +23,7 @@ describe("AuthController", () => {
     failedLoginAttempts: 0,
     lockedUntil: null,
     lockoutCount: 0,
+    ultimoAvisoDeBloqueo: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     memberships: [],
@@ -114,9 +115,13 @@ describe("AuthController", () => {
 
       mockAuthService.login.mockResolvedValue(mockAuthResponse);
 
-      const result = await controller.login(loginDto as any);
+      const result = await controller.login(loginDto as any, "203.0.113.7");
 
-      expect(mockAuthService.login).toHaveBeenCalledWith(loginDto);
+      // La IP que reenvía el gateway llega al servicio, que bloquea por ella.
+      expect(mockAuthService.login).toHaveBeenCalledWith(
+        loginDto,
+        "203.0.113.7"
+      );
       expect(result).toEqual(mockAuthResponse);
     });
 
@@ -130,9 +135,9 @@ describe("AuthController", () => {
         new UnauthorizedException("Credenciales inválidas")
       );
 
-      await expect(controller.login(loginDto as any)).rejects.toThrow(
-        UnauthorizedException
-      );
+      await expect(
+        controller.login(loginDto as any, "203.0.113.7")
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 
