@@ -1991,10 +1991,10 @@ Grupos por causa raíz:
 | BS-136 | Media   | G12   | Común        | `pedirONulo` en lecturas que cambian el dato guardado          | S        | ✅     |
 | BS-137 | Crítica | G13   | Gateway      | Cualquier cliente abre el circuit breaker de un servicio       | S        | ✅     |
 | BS-138 | Alta    | G13   | Común        | `InternalHttpClient` convierte todo 4xx en 503                 | S        | ✅     |
-| BS-139 | Media   | G13   | Gateway      | Timeouts internos que no caben en el del gateway               | M        | ⬜     |
-| BS-140 | Media   | G13   | Gateway      | Rutas públicas duplicadas a mano en el gateway                 | M        | ⬜     |
-| BS-141 | Baja    | G13   | Gateway      | Breaker half-open, `/health` sin caché, cookie `%` → 500       | S        | ⬜     |
-| BS-142 | Media   | G13   | Común        | El `requestId` no cruza las llamadas internas ni el outbox     | S        | ⬜     |
+| BS-139 | Media   | G13   | Gateway      | Timeouts internos que no caben en el del gateway               | M        | ✅     |
+| BS-140 | Media   | G13   | Gateway      | Rutas públicas duplicadas a mano en el gateway                 | M        | ✅     |
+| BS-141 | Baja    | G13   | Gateway      | Breaker half-open, `/health` sin caché, cookie `%` → 500       | S        | ✅     |
+| BS-142 | Media   | G13   | Común        | El `requestId` no cruza las llamadas internas ni el outbox     | S        | ✅     |
 | BS-143 | Alta    | G14   | Sesión       | ADMIN toma la cuenta global de un miembro de varios negocios   | M        | ✅     |
 | BS-144 | Alta    | G14   | Clientes     | Ficha de otro negocio usable y legible (`resolve` sin tenant)  | S        | ✅     |
 | BS-145 | Media   | G14   | Agenda       | PROFESSIONAL extrae contactos buscando en la agenda            | S        | ✅     |
@@ -2039,36 +2039,39 @@ Grupos por causa raíz:
 
 ## Decisiones tomadas
 
-| Tema   | Decisión                                                                                                                             |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Ronda  | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden                                                              |
-| Ramas  | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):`                                                             |
-| BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos        |
-| BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                            |
-| BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                                    |
-| BS-124 | Hecha la fábrica compartida de RabbitMQ; quedan los eventos sin consumidor y las routing keys literales del correo                   |
-| BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                          |
-| BS-128 | Estado `PARTIALLY_REFUNDED` (no tabla de reembolsos): `refund_amount` acumula; motivo, fecha y autor son los de la última devolución |
-| BS-128 | Un cobro devuelto en parte se factura por lo que se quedó el negocio                                                                 |
-| BS-125 | El cambio de estado de una cita que otro acaba de cambiar responde 409, no 400                                                       |
-| BS-145 | Un PROFESSIONAL ve toda la agenda pero solo opera sus citas (las que atiende o donde tiene una línea); con las demás, 403            |
-| BS-145 | El PROFESSIONAL busca citas solo por el nombre del cliente, nunca por correo ni teléfono                                             |
-| BS-143 | Activar y desactivar desde el staff toca la membresía; la cuenta global solo la edita su titular si trabaja en más de un negocio     |
-| BS-171 | Sin autoheal: reiniciar un contenedor `unhealthy` exige montar `docker.sock`; lo avisa la vigilancia y lo decide una persona         |
-| BS-168 | La vuelta atrás es a las imágenes de la versión anterior, que se quedan en el servidor; las migraciones no se revierten              |
-| BS-172 | typeorm se queda en 0.3: sus avisos (glob, minimatch) solo afectan a rutas de la configuración, no a datos del usuario               |
-| BS-174 | Infraestructura fijada a parche (Postgres 16.16, Redis 7.4.12, RabbitMQ 3.13.7); RabbitMQ 4 se hace con Docker a mano                |
-| BS-133 | El respaldo se usa pero no se cachea; huso, política y horario siguen fallando en abierto mientras core no responda                  |
-| BS-136 | Cierre de caja sin nombres y ficha sin cumpleaños se aceptan: lo primero se resuelve al leer, lo segundo en la siguiente reserva     |
-| BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                           |
-| BS-152 | Los profesionales anteriores reciben perfil en su primera edición en core, no con un relleno masivo                                  |
-| BS-152 | La baja oculta el perfil (`active`) sin borrar lo que el negocio configuró; si vuelve, reaparece como estaba                         |
-| BS-163 | La devolución resta ingresos en el día del cobro y no descuenta la venta; el ingreso por profesional no se toca                      |
-| BS-159 | `lock_timeout` 10 s en app y migraciones; `idle_in_transaction_session_timeout` 60 s solo en producción                              |
-| BS-175 | Agenda y bloqueos por profesional aceptan un id ajeno: booking no sabe de quién es y solo lee y escribe en el negocio de quien llama |
-| BS-175 | Votar útil y denunciar una reseña publicada son de cualquier usuario, también de otro negocio                                        |
-| BS-175 | Borrar un recurso ajeno responde 404, como leerlo, y no 200 con cero filas tocadas                                                   |
-| BS-179 | Un error con código propio se lanza en el sobre `{ error: { code, message } }`, el único que el filtro respeta                       |
+| Tema   | Decisión                                                                                                                              |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Ronda  | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden                                                               |
+| Ramas  | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):`                                                              |
+| BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos         |
+| BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                             |
+| BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                                     |
+| BS-124 | Hecha la fábrica compartida de RabbitMQ; quedan los eventos sin consumidor y las routing keys literales del correo                    |
+| BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                           |
+| BS-128 | Estado `PARTIALLY_REFUNDED` (no tabla de reembolsos): `refund_amount` acumula; motivo, fecha y autor son los de la última devolución  |
+| BS-128 | Un cobro devuelto en parte se factura por lo que se quedó el negocio                                                                  |
+| BS-125 | El cambio de estado de una cita que otro acaba de cambiar responde 409, no 400                                                        |
+| BS-145 | Un PROFESSIONAL ve toda la agenda pero solo opera sus citas (las que atiende o donde tiene una línea); con las demás, 403             |
+| BS-145 | El PROFESSIONAL busca citas solo por el nombre del cliente, nunca por correo ni teléfono                                              |
+| BS-143 | Activar y desactivar desde el staff toca la membresía; la cuenta global solo la edita su titular si trabaja en más de un negocio      |
+| BS-171 | Sin autoheal: reiniciar un contenedor `unhealthy` exige montar `docker.sock`; lo avisa la vigilancia y lo decide una persona          |
+| BS-168 | La vuelta atrás es a las imágenes de la versión anterior, que se quedan en el servidor; las migraciones no se revierten               |
+| BS-172 | typeorm se queda en 0.3: sus avisos (glob, minimatch) solo afectan a rutas de la configuración, no a datos del usuario                |
+| BS-174 | Infraestructura fijada a parche (Postgres 16.16, Redis 7.4.12, RabbitMQ 3.13.7); RabbitMQ 4 se hace con Docker a mano                 |
+| BS-133 | El respaldo se usa pero no se cachea; huso, política y horario siguen fallando en abierto mientras core no responda                   |
+| BS-136 | Cierre de caja sin nombres y ficha sin cumpleaños se aceptan: lo primero se resuelve al leer, lo segundo en la siguiente reserva      |
+| BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                            |
+| BS-152 | Los profesionales anteriores reciben perfil en su primera edición en core, no con un relleno masivo                                   |
+| BS-152 | La baja oculta el perfil (`active`) sin borrar lo que el negocio configuró; si vuelve, reaparece como estaba                          |
+| BS-163 | La devolución resta ingresos en el día del cobro y no descuenta la venta; el ingreso por profesional no se toca                       |
+| BS-159 | `lock_timeout` 10 s en app y migraciones; `idle_in_transaction_session_timeout` 60 s solo en producción                               |
+| BS-175 | Agenda y bloqueos por profesional aceptan un id ajeno: booking no sabe de quién es y solo lee y escribe en el negocio de quien llama  |
+| BS-175 | Votar útil y denunciar una reseña publicada son de cualquier usuario, también de otro negocio                                         |
+| BS-175 | Borrar un recurso ajeno responde 404, como leerlo, y no 200 con cero filas tocadas                                                    |
+| BS-179 | Un error con código propio se lanza en el sobre `{ error: { code, message } }`, el único que el filtro respeta                        |
+| BS-139 | Deadline propagado (`x-deadline`) en vez de bajar los timeouts: cada llamada interna espera lo que quede, y booking no escribe sin él |
+| BS-140 | El gateway autentica de forma opcional; qué ruta es pública lo decide cada servicio con `@Public()`, sin lista en el gateway          |
+| BS-140 | Un token caducado o no válido no da 401 en el gateway: sigue anónima, y así login y renovación funcionan con la cookie vieja          |
 
 ## Pendiente de decidir
 
@@ -2316,6 +2319,31 @@ contents: read`; `npm audit --omit=dev --audit-level=critical` corre en
   - El reseteo consume el token con `WHERE used_at IS NULL` y limpia el bloqueo.
   - El bucket de cuenta del gateway es por operación.
   - Falta lo que está en «Pendiente de decidir».
+
+### G13 · Gateway y llamadas internas (BS-139…BS-142) ✅
+
+- **Deadline (BS-139):** el gateway manda `x-deadline`, su tiempo límite menos
+  `PROXY_MARGEN_DEADLINE_MS`. `requestContextMiddleware` lo guarda en el
+  contexto (tope de 30 s). `InternalHttpClient` recorta cada llamada a lo que
+  quede, lo reenvía y no llama si ya no queda nada. `exigirTiempoRestante()`
+  da 503 antes de escribir: booking lo aplica al crear y al reagendar.
+- **Rutas públicas (BS-140):** `AuthGatewayGuard` ya no tiene lista. Con un
+  token válido adjunta el usuario (y de él sale `x-business-id`); sin token, o
+  con uno que no vale, la petición sigue anónima. El `JwtAuthGuard` global de
+  cada servicio da 401 a lo que no lleva `@Public()`.
+- **Menores (BS-141):** el breaker normaliza la clave (`nombreDeServicio`),
+  limita las pruebas en vuelo en HALF_OPEN, reabre ante un fallo y limpia los
+  contadores en cada transición. `/health` público cachea 5 s con una sola
+  medición en vuelo. `leerCookie` no lanza con un `%`. En producción, el
+  gateway no arranca sin `TRUST_PROXY` entero (`enterosEnProduccion`).
+- **Correlación (BS-142):** `x-request-id` solo se acepta con forma de id (64
+  caracteres alfanuméricos y guiones) y viaja en las llamadas internas. El
+  outbox lo guarda en `correlation_id` (migración `CorrelacionDelOutbox` en
+  auth, core, booking, marketplace y payment) y el relay lo publica como
+  `correlationId`, también en las propiedades AMQP.
+  `ContextoDeEventoInterceptor` ejecuta cada handler de evento con ese id.
+- **Sin ejecutar:** las pruebas de integración (Docker apagado); en
+  particular, la migración nueva con `schema-migrations`.
 
 ### G13 · Breaker del gateway (BS-137, BS-138) ✅
 
