@@ -201,6 +201,35 @@ describe("InvoicesService", () => {
       expect(result).toEqual(mockInvoice);
     });
 
+    // Tres líneas de 0,10 sumaban 0,30000000000000004 de subtotal: la factura
+    // impresa no sumaba lo que decía.
+    it("redondea cada línea y suma lo redondeado", async () => {
+      mockItemRepo.create.mockImplementation(
+        (item) => item as InvoiceItemEntity
+      );
+      mockInvoiceRepo.create.mockReturnValue(mockInvoice);
+      mockInvoiceRepo.save.mockResolvedValue(mockInvoice);
+
+      await service.create("business-123", {
+        clientId: "client-123",
+        items: [
+          { description: "A", quantity: 1, unitPrice: 0.1 },
+          { description: "B", quantity: 1, unitPrice: 0.1 },
+          { description: "C", quantity: 3, unitPrice: 0.333 },
+        ],
+      });
+
+      const creada = mockInvoiceRepo.create.mock.calls[0][0] as {
+        items: { total: number }[];
+        subtotal: number;
+        tax: number;
+        total: number;
+      };
+      expect(creada.items.map((i) => i.total)).toEqual([0.1, 0.1, 1]);
+      expect(creada.subtotal).toBe(1.2);
+      expect(creada.total).toBe(Math.round((1.2 + creada.tax) * 100) / 100);
+    });
+
     describe("la fecha sale del huso del negocio", () => {
       // 01:00 UTC del 16 son las 20:00 del 15 en Bogota: mirar el reloj del
       // servidor fecharia la factura un dia por delante.

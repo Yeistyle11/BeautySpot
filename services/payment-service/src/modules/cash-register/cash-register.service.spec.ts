@@ -373,6 +373,26 @@ describe("CashRegisterService", () => {
       ).resolves.toBeDefined();
     });
 
+    // Sumados en coma flotante, 0,10 + 0,20 de fondo y entrada dan
+    // 0,30000000000000004: una caja que cuadra al céntimo pedía motivo.
+    it("con céntimos, la caja que cuadra cierra sin motivo ni descuadre", async () => {
+      mockSessionRepo.findOne.mockResolvedValue({
+        ...sesionCon([
+          { ...mockMovement, type: CashMovementType.IN, amount: 0.2 },
+        ]),
+        openingAmount: 0.1,
+      });
+      mockManagerRepo.save.mockImplementation((s: unknown) => s);
+
+      await service.closeSession("session-123", "business-123", "user-123", {
+        closingAmount: 0.3,
+      });
+
+      expect(mockManagerRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedTotal: 0.3, difference: 0 })
+      );
+    });
+
     it("desglosa el cierre por método de pago", async () => {
       const sesion = sesionCon([
         {

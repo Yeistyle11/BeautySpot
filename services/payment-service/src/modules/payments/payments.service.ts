@@ -18,6 +18,7 @@ import {
   diaSiguiente,
   fechaDeHoyEn,
   instanteDe,
+  redondearAPesos,
   repartirProporcional,
 } from "@beautyspot/shared-utils";
 import { PaymentEntity } from "./payment.entity";
@@ -43,11 +44,6 @@ import {
   ServicioDeLaCita,
 } from "@beautyspot/event-types";
 import { VALOR_DEL_PUNTO } from "@beautyspot/shared-constants";
-
-/** Redondea a céntimos, que es la escala con la que se guarda el dinero. */
-function redondearAPesos(importe: number): number {
-  return Math.round(importe * 100) / 100;
-}
 
 /** Días desde el pago dentro de los que se admite un reembolso. */
 const REFUND_WINDOW_DAYS = 30;

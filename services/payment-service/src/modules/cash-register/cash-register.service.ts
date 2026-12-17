@@ -28,6 +28,7 @@ import { PaymentEntity } from "../payments/payment.entity";
 import { paginate, PaginateParams } from "@beautyspot/database";
 import { IPaginatedResponse } from "@beautyspot/shared-types";
 import { EventNames } from "@beautyspot/event-types";
+import { redondearAPesos } from "@beautyspot/shared-utils";
 
 /**
  * Gestiona el arqueo de caja: apertura y cierre de sesiones (una abierta por
@@ -110,10 +111,13 @@ export class CashRegisterService {
       );
 
       // Solo el efectivo, que es lo que hay en el cajón.
-      const expectedTotal =
-        Number(session.openingAmount) + efectivo.entradas - efectivo.salidas;
+      const expectedTotal = redondearAPesos(
+        Number(session.openingAmount) + efectivo.entradas - efectivo.salidas
+      );
 
-      const diferencia = Number(dto.closingAmount) - expectedTotal;
+      const diferencia = redondearAPesos(
+        Number(dto.closingAmount) - expectedTotal
+      );
 
       // Un descuadre obliga a dejar escrito el motivo.
       if (diferencia !== 0 && !dto.notes?.trim()) {
@@ -222,8 +226,9 @@ export class CashRegisterService {
         totalOut,
         movementCount: session.movements.length,
         porMetodo,
-        expectedTotal:
-          Number(session.openingAmount) + efectivo.entradas - efectivo.salidas,
+        expectedTotal: redondearAPesos(
+          Number(session.openingAmount) + efectivo.entradas - efectivo.salidas
+        ),
       },
     };
   }
@@ -287,12 +292,14 @@ export class CashRegisterService {
       const clave = m.method ?? MOVIMIENTO_MANUAL;
       const acumulado = (porMetodo[clave] ??= { entradas: 0, salidas: 0 });
 
+      // Se redondea en cada paso: sumar en coma flotante deja restos que
+      // luego aparecen como descuadre.
       if (m.type === CashMovementType.IN) {
-        totalIn += importe;
-        acumulado.entradas += importe;
+        totalIn = redondearAPesos(totalIn + importe);
+        acumulado.entradas = redondearAPesos(acumulado.entradas + importe);
       } else {
-        totalOut += importe;
-        acumulado.salidas += importe;
+        totalOut = redondearAPesos(totalOut + importe);
+        acumulado.salidas = redondearAPesos(acumulado.salidas + importe);
       }
     }
 
@@ -302,12 +309,14 @@ export class CashRegisterService {
       porMetodo,
       // Lo anotado a mano también es dinero del cajón.
       efectivo: {
-        entradas:
+        entradas: redondearAPesos(
           (porMetodo[PaymentMethod.CASH]?.entradas ?? 0) +
-          (porMetodo[MOVIMIENTO_MANUAL]?.entradas ?? 0),
-        salidas:
+            (porMetodo[MOVIMIENTO_MANUAL]?.entradas ?? 0)
+        ),
+        salidas: redondearAPesos(
           (porMetodo[PaymentMethod.CASH]?.salidas ?? 0) +
-          (porMetodo[MOVIMIENTO_MANUAL]?.salidas ?? 0),
+            (porMetodo[MOVIMIENTO_MANUAL]?.salidas ?? 0)
+        ),
       },
     };
   }

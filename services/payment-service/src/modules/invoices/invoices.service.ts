@@ -13,7 +13,7 @@ import {
   ZonaDelNegocioService,
   esViolacionDeUnicidad,
 } from "@beautyspot/nest-common";
-import { fechaDeHoyEn } from "@beautyspot/shared-utils";
+import { fechaDeHoyEn, redondearAPesos } from "@beautyspot/shared-utils";
 import { EventNames, ServicioDeLaCita } from "@beautyspot/event-types";
 import { Between, In, Repository, DataSource, EntityManager } from "typeorm";
 import {
@@ -36,11 +36,6 @@ import { PdfService } from "./pdf/pdf.service";
 
 /** Días que se dan para pagar una factura cuando no se indica vencimiento. */
 const DIAS_DE_VENCIMIENTO = 30;
-
-/** Redondea a céntimos, que es la escala con la que se guarda el dinero. */
-function redondear(importe: number): number {
-  return Math.round(importe * 100) / 100;
-}
 
 /** Serie de numeración de quien no la haya configurado. */
 const SERIE_POR_DEFECTO = "INV";
@@ -203,10 +198,14 @@ export class InvoicesService {
       );
     }
 
+    // Cada línea se redondea al guardarse; el subtotal suma esas líneas, así
+    // que la factura impresa suma lo que dice.
     let subtotal = 0;
     const items = dto.items.map((item) => {
-      const itemTotal = Number(item.quantity) * Number(item.unitPrice);
-      subtotal += itemTotal;
+      const itemTotal = redondearAPesos(
+        Number(item.quantity) * Number(item.unitPrice)
+      );
+      subtotal = redondearAPesos(subtotal + itemTotal);
       return this.itemRepo.create({
         description: item.description,
         quantity: item.quantity,
@@ -215,13 +214,13 @@ export class InvoicesService {
       });
     });
 
-    const tax = redondear(subtotal * tasa);
+    const tax = redondearAPesos(subtotal * tasa);
     return {
       clientId: dto.clientId,
       items,
       subtotal,
       tax,
-      total: subtotal + tax,
+      total: redondearAPesos(subtotal + tax),
     };
   }
 
@@ -271,7 +270,7 @@ export class InvoicesService {
     // diferencia: así los céntimos del redondeo no descuadran el total.
     let subtotal = 0;
     const items = lineas.map((linea) => {
-      const base = redondear(linea.importe / (1 + tasa));
+      const base = redondearAPesos(linea.importe / (1 + tasa));
       subtotal += base;
       return this.itemRepo.create({
         description: linea.descripcion,
@@ -280,13 +279,13 @@ export class InvoicesService {
         total: base,
       });
     });
-    subtotal = redondear(subtotal);
+    subtotal = redondearAPesos(subtotal);
 
     return {
       clientId: cobro.clientId,
       items,
       subtotal,
-      tax: redondear(total - subtotal),
+      tax: redondearAPesos(total - subtotal),
       total,
     };
   }
@@ -314,8 +313,10 @@ export class InvoicesService {
     // Los precios de la cita solo sirven si suman lo cobrado: un descuento o
     // un canje de puntos los deja por encima, y la factura tiene que cuadrar
     // con lo que se pagó.
-    const suma = redondear(servicios.reduce((t, s) => t + Number(s.price), 0));
-    if (servicios.length === 0 || suma !== redondear(total)) {
+    const suma = redondearAPesos(
+      servicios.reduce((t, s) => t + Number(s.price), 0)
+    );
+    if (servicios.length === 0 || suma !== redondearAPesos(total)) {
       return [{ descripcion: "Servicios prestados", importe: total }];
     }
 
