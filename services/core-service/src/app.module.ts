@@ -28,6 +28,7 @@ import { ServiceCategoriesModule } from "./modules/service-categories/service-ca
 import { ClientFieldsModule } from "./modules/client-fields/client-fields.module";
 import { BusinessConfigModule } from "./modules/business-config/business-config.module";
 import { CumpleanosModule } from "./modules/cumpleanos/cumpleanos.module";
+import { CanjesModule } from "./modules/canjes/canjes.module";
 import { CoreEventListenersModule } from "./modules/event-listeners/core-event-listeners.module";
 
 @Module({
@@ -61,6 +62,7 @@ import { CoreEventListenersModule } from "./modules/event-listeners/core-event-l
     ClientFieldsModule,
     BusinessConfigModule,
     CumpleanosModule,
+    CanjesModule,
   ],
 })
 /** Módulo raíz del core-service: agrupa negocios, sedes, servicios, profesionales, clientes e imágenes. */

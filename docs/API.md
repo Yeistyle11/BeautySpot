@@ -607,8 +607,8 @@ elegido, el precio del catálogo es un «desde» y no una promesa. Un
 | POST   | `/internal/businesses/names`              | Nombres de varios negocios, para etiquetar listas                                                                                                 |
 | POST   | `/internal/clients/find-or-create`        | Busca o crea la ficha de quien reserva; con sesión identifica por el token, no por el contacto del cuerpo; 409 si el contacto ya es de otra ficha |
 | GET    | `/internal/clients/:id/puntos`            | Puntos disponibles, para quien vaya a canjearlos                                                                                                  |
-| POST   | `/internal/clients/:id/puntos/reservar`   | Descuenta los puntos si alcanzan; 409 si no                                                                                                       |
-| POST   | `/internal/clients/:id/puntos/devolver`   | Devuelve unos puntos reservados por un cobro que no llegó a registrarse                                                                           |
+| POST   | `/internal/clients/:id/puntos/reservar`   | Descuenta los puntos para un intento de cobro (`solicitudId`) si alcanzan; repetir el mismo intento no descuenta de nuevo; 409 si no alcanzan     |
+| POST   | `/internal/clients/:id/puntos/devolver`   | Devuelve los puntos del intento (`solicitudId`) si siguen reservados; uno confirmado o ya devuelto no se toca                                     |
 | GET    | `/internal/clients/by-user/:userId`       | Fichas del usuario, una por negocio donde reservó                                                                                                 |
 | GET    | `/internal/clients/search`                | Ids que casan con un texto (búsqueda de citas); con `soloNombre=true` no mira correo ni teléfono                                                  |
 | GET    | `/internal/clients/names`                 | Nombre de los clientes pedidos, acotado al negocio                                                                                                |
@@ -917,9 +917,10 @@ con los de por defecto.
 
 Internas (`x-internal-secret`):
 
-| Método | Ruta                                              | Descripción                                            |
-| ------ | ------------------------------------------------- | ------------------------------------------------------ |
-| GET    | `/internal/invoices/:id/pdf?businessId=<negocio>` | PDF de la factura, que el correo de la factura adjunta |
+| Método | Ruta                                                                 | Descripción                                                                                |
+| ------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| GET    | `/internal/invoices/:id/pdf?businessId=<negocio>`                    | PDF de la factura, que el correo de la factura adjunta                                     |
+| GET    | `/internal/payments/por-solicitud/:solicitudId?businessId=<negocio>` | `{ existe }`: si el intento de cobro se registró; lo pregunta el barrido de canjes de core |
 
 ### Caja — `/api/v1/payment/cash-register`
 

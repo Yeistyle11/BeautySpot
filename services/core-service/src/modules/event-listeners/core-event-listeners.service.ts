@@ -9,6 +9,7 @@ import {
   EventNames,
 } from "@beautyspot/event-types";
 import { ClientsService } from "../clients/clients.service";
+import { CanjesService } from "../canjes/canjes.service";
 
 /** Aplica al cliente los efectos que otros servicios provocan sobre su ficha. */
 @Injectable()
@@ -17,7 +18,8 @@ export class CoreEventListeners {
 
   constructor(
     private readonly clients: ClientsService,
-    private readonly processedEvents: ProcessedEventsStore
+    private readonly processedEvents: ProcessedEventsStore,
+    private readonly canjes: CanjesService
   ) {}
 
   /** Copia a todas las fichas de la cuenta los datos de su perfil. */
@@ -72,16 +74,24 @@ export class CoreEventListeners {
   }
 
   /**
-   * Deja constancia del canje. El saldo lo descuenta el propio cobro contra
-   * `/internal/clients/:id/puntos/reservar` antes de registrarse: el descuento
-   * decide el importe, y hacerlo aquí dejaría gastarlo dos veces.
+   * Confirma el canje: el cobro que gastaba los puntos ya consta. El saldo lo
+   * descontó la reserva previa al cobro; aquí solo se marca que no hay nada
+   * que devolver.
    */
   @RabbitSubscribe(suscripcion("core", EventNames.PAYMENT_POINTS_REDEEMED))
   async handlePointsRedeemed(event: PointsRedeemedEvent): Promise<void> {
-    const { paymentId, clientId, points } = event.payload;
+    const { paymentId, businessId, solicitudId, points } = event.payload;
+
+    await this.processedEvents.once(
+      event,
+      "core:canje confirmado",
+      async (manager) => {
+        await this.canjes.confirmar(businessId, solicitudId, manager);
+      }
+    );
 
     this.logger.log(
-      `Canjeados ${points} puntos del cliente ${clientId} en el cobro ${paymentId}`
+      `Canjeados ${points} puntos en el cobro ${paymentId} (solicitud ${solicitudId})`
     );
   }
 

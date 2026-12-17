@@ -76,6 +76,7 @@ describe("PaymentsService", () => {
       findAndCount: jest.fn().mockResolvedValue([[], 0]),
       update: jest.fn(),
       createQueryBuilder: jest.fn(),
+      exists: jest.fn(),
     } as any;
 
     mockManagerRepo = {
@@ -637,6 +638,19 @@ describe("PaymentsService", () => {
       });
     });
 
+    describe("existeCobroDeLaSolicitud", () => {
+      it("busca el cobro por negocio e intento, en cualquier estado", async () => {
+        mockRepo.exists.mockResolvedValue(true);
+
+        await expect(
+          service.existeCobroDeLaSolicitud("business-123", "sol-1")
+        ).resolves.toBe(true);
+        expect(mockRepo.exists).toHaveBeenCalledWith({
+          where: { businessId: "business-123", solicitudId: "sol-1" },
+        });
+      });
+    });
+
     describe("canje de puntos", () => {
       /** Cobro de una cita de 100 pagando 40 con puntos y 60 en efectivo. */
       const conPuntos = {
@@ -646,6 +660,7 @@ describe("PaymentsService", () => {
         method: PaymentMethod.CASH,
         registeredBy: "user-123",
         puntosUsados: 40,
+        solicitudId: "sol-1",
       };
 
       beforeEach(() => {
@@ -678,6 +693,7 @@ describe("PaymentsService", () => {
             eventType: EventNames.PAYMENT_POINTS_REDEEMED,
             payload: expect.objectContaining({
               clientId: "client-123",
+              solicitudId: "sol-1",
               points: 40,
               discount: 40,
             }),
@@ -735,7 +751,7 @@ describe("PaymentsService", () => {
         expect(mockHttp.enviar).toHaveBeenCalledWith(
           "core",
           "/internal/clients/client-123/puntos/reservar",
-          { businessId: "business-123", puntos: 40 }
+          { businessId: "business-123", solicitudId: "sol-1", puntos: 40 }
         );
       });
 
@@ -750,13 +766,44 @@ describe("PaymentsService", () => {
         expect(mockHttp.enviar).toHaveBeenCalledWith(
           "core",
           "/internal/clients/client-123/puntos/devolver",
-          { businessId: "business-123", puntos: 40 }
+          { businessId: "business-123", solicitudId: "sol-1" }
         );
       });
 
-      // El reenvio del mismo intento devuelve el cobro que ya existe, que ya
-      // gasto sus puntos: los de este segundo intento vuelven a la ficha.
-      it("devuelve los puntos cuando el intento resulta ser un reenvío", async () => {
+      // Si core no contesta a la devolución, el barrido de core la hace al ver
+      // que el cobro no existe; el usuario ve el error del cobro, no ese.
+      it("una devolución que falla no tapa el error del cobro", async () => {
+        mockDataSource.transaction.mockRejectedValue(new Error("base caída"));
+        mockHttp.enviar
+          .mockResolvedValueOnce({ loyaltyPoints: 0 })
+          .mockRejectedValueOnce(new Error("core-service no disponible"));
+        const registro = jest
+          .spyOn(Logger.prototype, "error")
+          .mockImplementation(() => undefined);
+
+        await expect(service.create("business-123", conPuntos)).rejects.toThrow(
+          "base caída"
+        );
+        expect(registro).toHaveBeenCalledWith(
+          expect.stringContaining("barrido de core")
+        );
+        registro.mockRestore();
+      });
+
+      it("sin identificador de solicitud no se canjean puntos", async () => {
+        await expect(
+          service.create("business-123", {
+            ...conPuntos,
+            solicitudId: undefined,
+          })
+        ).rejects.toThrow(BadRequestException);
+        expect(mockHttp.enviar).not.toHaveBeenCalled();
+      });
+
+      // El reenvio del mismo intento devuelve el cobro que ya existe. Su reserva
+      // en core no descontó nada (el canje ya era de ese intento), así que
+      // devolver ahora desharía el canje del cobro bueno.
+      it("en un reenvío devuelve el cobro previo y no toca los puntos", async () => {
         const previo = { ...mockPayment, solicitudId: "sol-1" } as never;
         mockDataSource.transaction.mockRejectedValue({ code: "23505" });
         // Solo la busqueda por solicitud encuentra algo: la que comprueba si la
@@ -773,10 +820,10 @@ describe("PaymentsService", () => {
         });
 
         expect(cobro).toBe(previo);
-        expect(mockHttp.enviar).toHaveBeenCalledWith(
+        expect(mockHttp.enviar).not.toHaveBeenCalledWith(
           "core",
           "/internal/clients/client-123/puntos/devolver",
-          { businessId: "business-123", puntos: 40 }
+          expect.anything()
         );
       });
 
@@ -1555,6 +1602,7 @@ describe("PaymentsService", () => {
           method: PaymentMethod.CASH,
           registeredBy: "user-123",
           puntosUsados: 100,
+          solicitudId: "sol-cero",
         })
       ).resolves.toBeDefined();
     });

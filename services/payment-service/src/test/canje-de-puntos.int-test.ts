@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { DataSource, Repository } from "typeorm";
 import {
   ErrorDeServicioInterno,
@@ -44,6 +45,7 @@ describe("Integración: el canje de puntos va con el cobro", () => {
       method,
       registeredBy: USUARIO,
       puntosUsados: 40,
+      solicitudId: randomUUID(),
     });
 
   const eventosDeCanje = () =>

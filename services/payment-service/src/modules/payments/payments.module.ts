@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { PaymentsService } from "./payments.service";
 import { PaymentsController } from "./payments.controller";
+import { InternalPaymentsController } from "./internal-payments.controller";
 import { PaymentEntity } from "./payment.entity";
 import { PaymentSplitEntity } from "./payment-split.entity";
 import { ZonaDelNegocioModule } from "@beautyspot/nest-common";
@@ -11,7 +12,7 @@ import { ZonaDelNegocioModule } from "@beautyspot/nest-common";
     TypeOrmModule.forFeature([PaymentEntity, PaymentSplitEntity]),
     ZonaDelNegocioModule,
   ],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, InternalPaymentsController],
   providers: [PaymentsService],
   exports: [PaymentsService],
 })

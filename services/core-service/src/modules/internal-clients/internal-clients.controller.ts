@@ -14,8 +14,9 @@ import { ILike, In, Repository } from "typeorm";
 import { escapeLikePattern } from "@beautyspot/shared-utils";
 import { Client } from "../../entities/client.entity";
 import { FindOrCreateClientDto } from "./dto/find-or-create-client.dto";
-import { MoverPuntosDto } from "./dto/mover-puntos.dto";
+import { DevolverPuntosDto, ReservarPuntosDto } from "./dto/mover-puntos.dto";
 import { ClientsService } from "../clients/clients.service";
+import { CanjesService } from "../canjes/canjes.service";
 
 /** Tope de clientes que devuelve una búsqueda, para acotar el `IN` de booking. */
 const MAXIMO_CLIENTES_BUSCADOS = 200;
@@ -26,7 +27,8 @@ const MAXIMO_CLIENTES_BUSCADOS = 200;
 export class InternalClientsController {
   constructor(
     @InjectRepository(Client) private readonly clientRepo: Repository<Client>,
-    private readonly clients: ClientsService
+    private readonly clients: ClientsService,
+    private readonly canjes: CanjesService
   ) {}
 
   /** Devuelve la ficha de quien reserva en ese negocio, o la crea. */
@@ -49,18 +51,22 @@ export class InternalClientsController {
   }
 
   /**
-   * Descuenta los puntos del cliente si le alcanzan y devuelve el saldo que le
-   * queda. Responde 409 si no llegan: quien cobra necesita saberlo antes de
-   * aplicar el descuento, no después.
+   * Descuenta los puntos del cliente para un intento de cobro, si le alcanzan,
+   * y devuelve el saldo que le queda. Reservar otra vez el mismo intento no
+   * descuenta de nuevo. Responde 409 si no llegan: quien cobra necesita
+   * saberlo antes de aplicar el descuento, no después.
    */
   @Post(":id/puntos/reservar")
   async reservarPuntos(
     @Param("id", ParseUUIDPipe) id: string,
-    @Body() dto: MoverPuntosDto
+    @Body() dto: ReservarPuntosDto
   ): Promise<{ loyaltyPoints: number }> {
-    const pudo = await this.clients.redeemLoyaltyPoints(
-      id,
-      dto.businessId,
+    const pudo = await this.canjes.reservar(
+      {
+        businessId: dto.businessId,
+        clientId: id,
+        solicitudId: dto.solicitudId,
+      },
       dto.puntos
     );
     if (!pudo) {
@@ -72,15 +78,15 @@ export class InternalClientsController {
   }
 
   /**
-   * Devuelve al cliente unos puntos ya reservados, cuando el cobro que los
-   * gastaba no llegó a registrarse.
+   * Devuelve los puntos reservados para un intento de cobro que no llegó a
+   * registrarse. Solo actúa si siguen reservados: repetirla no regala nada.
    */
   @Post(":id/puntos/devolver")
   async devolverPuntos(
     @Param("id", ParseUUIDPipe) id: string,
-    @Body() dto: MoverPuntosDto
+    @Body() dto: DevolverPuntosDto
   ): Promise<{ loyaltyPoints: number }> {
-    await this.clients.addLoyaltyPoints(id, dto.businessId, dto.puntos);
+    await this.canjes.devolver(dto.businessId, dto.solicitudId);
     return this.saldoDe(id, dto.businessId);
   }
 

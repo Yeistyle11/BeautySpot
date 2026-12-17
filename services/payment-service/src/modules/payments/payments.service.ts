@@ -151,6 +151,14 @@ export class PaymentsService {
       );
     }
 
+    // El intento identifica la reserva de puntos en core: sin él, un reenvío
+    // los descontaría dos veces y un canje huérfano no se podría reconciliar.
+    if (puntosUsados > 0 && !data.solicitudId) {
+      throw new BadRequestException(
+        "Para canjear puntos hace falta el identificador de la solicitud"
+      );
+    }
+
     const splits = this.repartoDelCobro(data, propina);
 
     // Un cobro de cero no es una operacion: o es un error de tecleo o es una
@@ -180,7 +188,12 @@ export class PaymentsService {
     // lo que decide el importe. Va lo último de las validaciones para que un
     // cobro rechazado por otro motivo no obligue a devolverlos.
     if (puntosUsados > 0) {
-      await this.reservarLosPuntos(businessId, data.clientId, puntosUsados);
+      await this.reservarLosPuntos(
+        businessId,
+        data.clientId,
+        data.solicitudId!,
+        puntosUsados
+      );
     }
 
     // La zona, antes de abrir la transaccion: dentro se sostiene el bloqueo de
@@ -198,23 +211,27 @@ export class PaymentsService {
         zona
       );
     } catch (error) {
-      // El cobro no llegó a escribirse, así que los puntos reservados vuelven a
-      // su sitio. También cuando el intento resulta ser un reenvío: el cobro
-      // que se devuelve ya gastó los suyos.
-      if (puntosUsados > 0) {
-        await this.devolverLosPuntos(businessId, data.clientId, puntosUsados);
-      }
-
-      if (!esViolacionDeUnicidad(error)) throw error;
-
       // El segundo envio del mismo intento choca contra el indice: se devuelve
-      // el cobro que ya se hizo.
-      if (data.solicitudId) {
+      // el cobro que ya se hizo. Sus puntos no se tocan: la reserva de este
+      // reenvío no descontó nada, y devolver desharía el canje del cobro bueno.
+      if (esViolacionDeUnicidad(error) && data.solicitudId) {
         const previo = await this.repo.findOne({
           where: { businessId, solicitudId: data.solicitudId },
         });
         if (previo) return previo;
       }
+
+      // El cobro no llegó a escribirse, así que los puntos reservados vuelven a
+      // su sitio.
+      if (puntosUsados > 0) {
+        await this.devolverLosPuntos(
+          businessId,
+          data.clientId,
+          data.solicitudId!
+        );
+      }
+
+      if (!esViolacionDeUnicidad(error)) throw error;
 
       // Otro cobro de la misma cita que ganó la carrera.
       if (error.constraint === "uq_payments_cita_viva") {
@@ -283,8 +300,8 @@ export class PaymentsService {
         },
       });
 
-      // El saldo ya lo movió core al reservar; este evento deja constancia del
-      // canje para quien lleve la cuenta de lo gastado en fidelización.
+      // El saldo ya lo movió core al reservar; este evento confirma allí el
+      // canje, que así deja de poder devolverse.
       if (puntosUsados > 0) {
         await this.outbox.enqueue(manager, {
           eventType: EventNames.PAYMENT_POINTS_REDEEMED,
@@ -294,6 +311,7 @@ export class PaymentsService {
             paymentId: savedPayment.id,
             businessId,
             clientId: savedPayment.clientId,
+            solicitudId: data.solicitudId!,
             points: puntosUsados,
             discount: descuento,
           },
@@ -364,13 +382,26 @@ export class PaymentsService {
   }
 
   /**
-   * Descuenta en core los puntos que va a gastar el cobro. Core los mueve en
-   * una sola sentencia condicionada, así que de dos cobros simultáneos del
-   * mismo cliente el segundo recibe un 409 y no llega a registrarse.
+   * Si hay un cobro registrado con ese intento, en cualquier estado. Lo
+   * pregunta el barrido de canjes de core antes de devolver unos puntos.
+   */
+  async existeCobroDeLaSolicitud(
+    businessId: string,
+    solicitudId: string
+  ): Promise<boolean> {
+    return this.repo.exists({ where: { businessId, solicitudId } });
+  }
+
+  /**
+   * Descuenta en core los puntos que va a gastar el cobro, a nombre del intento
+   * (`solicitudId`): reservar otra vez el mismo intento no descuenta de nuevo.
+   * Core los mueve en una sola sentencia condicionada, así que de dos cobros
+   * simultáneos del mismo cliente el segundo recibe un 409.
    */
   private async reservarLosPuntos(
     businessId: string,
     clientId: string,
+    solicitudId: string,
     puntos: number
   ): Promise<void> {
     if (!Number.isInteger(puntos) || puntos <= 0) {
@@ -381,7 +412,7 @@ export class PaymentsService {
       await this.http.enviar<{ loyaltyPoints: number }>(
         "core",
         `/internal/clients/${clientId}/puntos/reservar`,
-        { businessId, puntos }
+        { businessId, solicitudId, puntos }
       );
     } catch (error) {
       // Solo el 409 de core significa que no le alcanzan los puntos; cualquier
@@ -403,25 +434,26 @@ export class PaymentsService {
 
   /**
    * Devuelve a core los puntos reservados para un cobro que no llegó a
-   * registrarse: es el compensatorio de {@link reservarLosPuntos}, que evita
-   * dejar al cliente sin puntos y sin descuento.
+   * registrarse: es el compensatorio de {@link reservarLosPuntos}. Si esta
+   * llamada falla, el barrido de canjes de core los devuelve al ver que el
+   * cobro no existe.
    */
   private async devolverLosPuntos(
     businessId: string,
     clientId: string,
-    puntos: number
+    solicitudId: string
   ): Promise<void> {
     try {
       await this.http.enviar<{ loyaltyPoints: number }>(
         "core",
         `/internal/clients/${clientId}/puntos/devolver`,
-        { businessId, puntos }
+        { businessId, solicitudId }
       );
     } catch (error) {
       // No puede tumbar la petición: el cobro ya falló y lo que el usuario debe
       // ver es ese error, no el del compensatorio.
       this.logger.error(
-        `No se pudieron devolver ${puntos} puntos al cliente ${clientId} del negocio ${businessId}: ${
+        `No se pudieron devolver los puntos de la solicitud ${solicitudId} (cliente ${clientId}, negocio ${businessId}); los devolverá el barrido de core: ${
           error instanceof Error ? error.message : "error desconocido"
         }`
       );

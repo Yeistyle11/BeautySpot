@@ -367,6 +367,8 @@ export interface PointsRedeemedPayload {
   paymentId: string;
   businessId: string;
   clientId: string;
+  /** El intento de cobro con que se reservaron los puntos en core. */
+  solicitudId: string;
   points: number;
   /** Lo que esos puntos rebajaron del importe. */
   discount: number;

@@ -14,6 +14,7 @@ import { BusinessConfig } from "./entities/business-config.entity";
 import { ProfessionalCategoryEntity } from "./entities/category.entity";
 import { ServiceCategoryEntity } from "./entities/service-category.entity";
 import { CampoDeFicha } from "./entities/campo-de-ficha.entity";
+import { CanjeDePuntos } from "./entities/canje-de-puntos.entity";
 
 /** Entidades que gestiona este servicio, compartidas por app.module y data-source. */
 export const entities = [
@@ -30,5 +31,6 @@ export const entities = [
   ProfessionalCategoryEntity,
   ServiceCategoryEntity,
   CampoDeFicha,
+  CanjeDePuntos,
   OutboxMessageEntity,
 ];
