@@ -5,6 +5,7 @@ import {
   InternalHttpClient,
   esRechazoDeLaPeticion,
 } from "./internal-http.client";
+import { conContextoPeticion } from "../observability/request-context";
 
 /** Construye el cliente con la configuración indicada. */
 function clienteCon(config: Record<string, string> = {}): InternalHttpClient {
@@ -275,6 +276,74 @@ describe("InternalHttpClient", () => {
         )
       ).rejects.toThrow(ErrorDeServicioInterno);
       expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("contexto de la petición", () => {
+    // Sin esto la petición dejaba de ser seguible en el primer salto: core
+    // inventaba otro id y su log no se podía cruzar con el de booking.
+    it("manda el id de la petición en curso", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+
+      await conContextoPeticion({ requestId: "id-del-gateway" }, () =>
+        clienteCon().pedir("core", "/internal/x")
+      );
+
+      expect(fetchMock.mock.calls[0][1].headers["x-request-id"]).toBe(
+        "id-del-gateway"
+      );
+    });
+
+    it("fuera de una petición no inventa cabeceras", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+
+      await clienteCon().pedir("core", "/internal/x");
+
+      const { headers } = fetchMock.mock.calls[0][1];
+      expect(headers["x-request-id"]).toBeUndefined();
+      expect(headers["x-deadline"]).toBeUndefined();
+    });
+
+    it("reenvía el deadline y recorta la espera a lo que queda", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+      const timeout = jest.spyOn(AbortSignal, "timeout");
+      const deadline = Date.now() + 1500;
+
+      await conContextoPeticion({ requestId: "r", deadline }, () =>
+        clienteCon().pedir("core", "/internal/x")
+      );
+
+      expect(fetchMock.mock.calls[0][1].headers["x-deadline"]).toBe(
+        String(deadline)
+      );
+      const espera = timeout.mock.calls[0][0];
+      expect(espera).toBeLessThanOrEqual(1500);
+      expect(espera).toBeGreaterThan(1000);
+      timeout.mockRestore();
+    });
+
+    it("con tiempo de sobra respeta el límite propio de la llamada", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+      const timeout = jest.spyOn(AbortSignal, "timeout");
+
+      await conContextoPeticion(
+        { requestId: "r", deadline: Date.now() + 9000 },
+        () => clienteCon().pedir("core", "/internal/x", { timeoutMs: 2000 })
+      );
+
+      expect(timeout.mock.calls[0][0]).toBe(2000);
+      timeout.mockRestore();
+    });
+
+    // El gateway ya respondió 504: llamar solo añadiría carga y efectos que
+    // el usuario no verá confirmados.
+    it("con el deadline vencido no llama y falla como no disponible", async () => {
+      await expect(
+        conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () =>
+          clienteCon().pedir("core", "/internal/x")
+        )
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 

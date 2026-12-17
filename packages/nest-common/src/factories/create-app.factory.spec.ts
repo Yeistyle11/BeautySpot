@@ -295,10 +295,12 @@ describe("createAppFactory", () => {
     it("debería serializar la respuesta antes de envolverla", async () => {
       await createMicroserviceApp({} as any);
 
-      // El de latencia va primero, para medir lo que viene detras, y el
-      // serializador tras el que envuelve, para recibir la entidad cruda.
+      // El del contexto de eventos va primero, para que todo lo demás corra
+      // con el id del evento; el de latencia mide lo que viene detrás, y el
+      // serializador va tras el que envuelve, para recibir la entidad cruda.
       const registrados = mockApp.useGlobalInterceptors.mock.calls[0];
       expect(registrados.map((i: object) => i.constructor.name)).toEqual([
+        "ContextoDeEventoInterceptor",
         "LatenciaInterceptor",
         "TransformInterceptor",
         "ClassSerializerInterceptor",

@@ -179,6 +179,9 @@ export class EventBusService implements OnModuleDestroy {
             contentType: "application/json",
             timestamp: Date.now(),
             messageId: message.eventId,
+            // También en las propiedades: el aparcado de reintentos y la cola
+            // de fallidos la conservan sin tener que parsear el cuerpo.
+            correlationId: message.correlationId,
           },
           (error: unknown) => {
             clearTimeout(plazo);

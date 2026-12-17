@@ -53,6 +53,18 @@ export class OutboxMessageEntity {
   @Column({ type: "jsonb" })
   payload!: Record<string, unknown>;
 
+  /**
+   * Id de la petición que escribió el evento; viaja como `correlationId` para
+   * seguir la traza hasta el consumidor. Vacío fuera de una petición.
+   */
+  @Column({
+    type: "varchar",
+    name: "correlation_id",
+    length: 64,
+    nullable: true,
+  })
+  correlationId!: string | null;
+
   @Column({ type: "enum", enum: OutboxStatus, default: OutboxStatus.PENDING })
   status!: OutboxStatus;
 

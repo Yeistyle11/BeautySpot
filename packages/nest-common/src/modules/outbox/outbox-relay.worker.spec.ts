@@ -153,6 +153,22 @@ describe("OutboxRelayWorker", () => {
       );
     });
 
+    it("publica con el id de la petición que escribió el evento", async () => {
+      mockQb.getMany
+        .mockResolvedValueOnce([
+          makeMessage({ correlationId: "id-de-la-peticion" }),
+        ])
+        .mockResolvedValue([]);
+
+      await worker.poll();
+
+      expect(mockEventBus.emit).toHaveBeenCalledWith(
+        "payment.registered",
+        { amount: 100 },
+        expect.objectContaining({ correlationId: "id-de-la-peticion" })
+      );
+    });
+
     it("publica la tanda con varias emisiones en vuelo", async () => {
       const mensajes = Array.from({ length: 8 }, (_, i) =>
         makeMessage({ id: `msg-${i}`, attempts: 0 })

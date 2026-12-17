@@ -10,6 +10,13 @@ import {
   CODIGO_SECRETO_INTERNO_RECHAZADO,
   secretoAnterior,
 } from "../security/secretos-vigentes";
+import {
+  DEADLINE_HEADER,
+  REQUEST_ID_HEADER,
+  deadlineActual,
+  requestIdActual,
+  tiempoRestanteMs,
+} from "../observability/request-context";
 
 /** Microservicios a los que se puede llamar por HTTP interno. */
 export type ServicioInterno =
@@ -228,20 +235,20 @@ export class InternalHttpClient {
     opciones: OpcionesLlamada,
     cuerpo?: unknown
   ): Promise<Response> {
+    const espera = this.esperaMaxima(servicio, opciones);
     try {
       return await fetch(url, {
         method: cuerpo === undefined ? "GET" : "POST",
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
         headers: {
           "x-internal-secret": secreto,
+          ...this.cabecerasDeContexto(),
           ...(cuerpo === undefined
             ? {}
             : { "Content-Type": "application/json" }),
         },
         // Corta la espera para que un servicio colgado no retenga el worker.
-        signal: AbortSignal.timeout(
-          opciones.timeoutMs ?? TIMEOUT_POR_DEFECTO_MS
-        ),
+        signal: AbortSignal.timeout(espera),
       });
     } catch (error: unknown) {
       // La causa (timeout, conexión rechazada, DNS) viaja con el error para
@@ -251,6 +258,36 @@ export class InternalHttpClient {
         { cause: error }
       );
     }
+  }
+
+  /**
+   * Lo que se espera a esta llamada: su tiempo límite, recortado a lo que
+   * quede antes del deadline de la petición. Si ya no queda nada, ni se llama:
+   * el gateway ya respondió y el resultado no le llegaría a nadie.
+   */
+  private esperaMaxima(
+    servicio: ServicioInterno,
+    opciones: OpcionesLlamada
+  ): number {
+    const propia = opciones.timeoutMs ?? TIMEOUT_POR_DEFECTO_MS;
+    const restante = tiempoRestanteMs();
+    if (restante === undefined) return propia;
+    if (restante <= 0) {
+      throw new ServiceUnavailableException(
+        `No se llama a ${servicio}-service: se agotó el tiempo de la petición`
+      );
+    }
+    return Math.min(propia, restante);
+  }
+
+  /** El id y el deadline de la petición en curso, para que viajen al otro lado. */
+  private cabecerasDeContexto(): Record<string, string> {
+    const cabeceras: Record<string, string> = {};
+    const requestId = requestIdActual();
+    if (requestId) cabeceras[REQUEST_ID_HEADER] = requestId;
+    const deadline = deadlineActual();
+    if (deadline !== undefined) cabeceras[DEADLINE_HEADER] = String(deadline);
+    return cabeceras;
   }
 
   /** El `{ error }` del cuerpo de una respuesta fallida, si lo trae. */

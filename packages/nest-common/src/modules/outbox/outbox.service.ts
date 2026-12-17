@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { EntityManager } from "typeorm";
 import type { NombreDeEvento } from "@beautyspot/event-types";
 import { OutboxMessageEntity } from "./outbox-message.entity";
+import { requestIdActual } from "../../observability/request-context";
 
 /** Datos de un evento a encolar en el outbox: tipo, agregado de origen y payload. */
 export interface OutboxMessageInput {
@@ -18,7 +19,10 @@ export interface OutboxMessageInput {
  */
 @Injectable()
 export class OutboxService {
-  /** Inserta el mensaje en el outbox usando el EntityManager de la transacción en curso. */
+  /**
+   * Inserta el mensaje en el outbox usando el EntityManager de la transacción
+   * en curso, con el id de la petición que lo origina si la hay.
+   */
   async enqueue(
     manager: EntityManager,
     message: OutboxMessageInput
@@ -30,6 +34,7 @@ export class OutboxService {
         aggregateType: message.aggregateType,
         aggregateId: message.aggregateId,
         payload: message.payload,
+        correlationId: requestIdActual() ?? null,
       })
     );
   }

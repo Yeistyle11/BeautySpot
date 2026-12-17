@@ -26,6 +26,7 @@ import { HttpTokenVersionResolver } from "../security/http-token-version.resolve
 import { InternalHttpClient } from "../http/internal-http.client";
 import { buildCorsOptions } from "./cors.options";
 import { requestContextMiddleware } from "../observability/request-context";
+import { ContextoDeEventoInterceptor } from "../observability/contexto-de-evento.interceptor";
 import { StructuredLogger } from "../observability/structured.logger";
 import { LatenciaInterceptor } from "../observability/latencia.interceptor";
 import { exigirMigracionesAlDia } from "./migraciones-al-dia";
@@ -173,6 +174,7 @@ export function configurarMicroservicio(app: INestApplication): void {
   // El serializador va después del que envuelve: así recibe la entidad cruda y
   // aplica sus @Exclude() antes de que se meta dentro del sobre ApiResponse.
   app.useGlobalInterceptors(
+    new ContextoDeEventoInterceptor(),
     new LatenciaInterceptor(),
     new TransformInterceptor(),
     new ClassSerializerInterceptor(reflector)

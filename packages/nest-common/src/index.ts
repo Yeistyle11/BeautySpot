@@ -55,11 +55,18 @@ export { ProcessedEventEntity } from "./modules/idempotency/processed-event.enti
 export {
   requestContextMiddleware,
   requestIdActual,
+  deadlineActual,
+  tiempoRestanteMs,
+  quedaTiempo,
+  esRequestIdValido,
   conContextoPeticion,
   REQUEST_ID_HEADER,
+  DEADLINE_HEADER,
+  DEADLINE_MAXIMO_MS,
 } from "./observability/request-context";
 export type { ContextoPeticion } from "./observability/request-context";
 export { StructuredLogger } from "./observability/structured.logger";
+export { ContextoDeEventoInterceptor } from "./observability/contexto-de-evento.interceptor";
 export {
   LatenciaInterceptor,
   UMBRAL_LENTO_MS,
