@@ -286,6 +286,33 @@ describe("ServicesService", () => {
     });
   });
 
+  // Una URL externa en el catálogo haría de píxel de seguimiento para quien
+  // lo mira: solo valen las imágenes que subió el propio negocio.
+  describe("imagen del servicio", () => {
+    const EXTERNA = "https://rastreo.example/pixel.gif";
+
+    it("no crea un servicio con una imagen externa", async () => {
+      await expect(
+        service.create("business-123", {
+          name: "Corte",
+          duration: 30,
+          price: 1,
+          image: EXTERNA,
+        })
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it("no cambia la imagen por una externa", async () => {
+      mockRepo.findOne.mockResolvedValue(mockService);
+
+      await expect(
+        service.update("service-123", "business-123", { image: EXTERNA })
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe("update", () => {
     it("debería actualizar el servicio correctamente", async () => {
       const updateData = {

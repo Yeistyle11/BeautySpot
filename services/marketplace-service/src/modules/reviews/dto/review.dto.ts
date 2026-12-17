@@ -28,7 +28,10 @@ export class CreateReviewDto {
 
   @IsOptional() @IsString() @MaxLength(1000) comment?: string;
 
-  @IsOptional() @IsString() serviceName?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: "El servicio no puede pasar de 200 caracteres" })
+  serviceName?: string;
 }
 
 /**

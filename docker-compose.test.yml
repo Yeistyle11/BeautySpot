@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: postgres_test
       POSTGRES_DB: postgres
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - postgres_test_data:/var/lib/postgresql/data
       - ./infra/docker/postgres/init-test.sql:/docker-entrypoint-initdb.d/init-test.sql
@@ -27,7 +27,7 @@ services:
     container_name: beautyspot-redis-test
     restart: unless-stopped
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     command: redis-server --requirepass redis_test --save ""
     volumes:
       - redis_test_data:/data
@@ -49,8 +49,8 @@ services:
       RABBITMQ_DEFAULT_USER: beautyspot_test
       RABBITMQ_DEFAULT_PASS: test123
     ports:
-      - "5673:5672"
-      - "15673:15672"
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
     volumes:
       - rabbitmq_test_data:/var/lib/rabbitmq
     healthcheck:

@@ -516,6 +516,17 @@ describe("MembershipsService", () => {
       );
     });
 
+    // El rol del token es el del negocio activo: quien es OWNER en uno y
+    // también pertenece a otro con un rol menor no ve el equipo de ese otro.
+    it("no lista el equipo de un negocio que no es el activo, aunque pertenezca a él", async () => {
+      mockRepo.findOne.mockResolvedValue(mockMembership);
+
+      await expect(
+        service.findByBusiness("biz-OTHER", { ...actor, businessId: "biz-123" })
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockRepo.find).not.toHaveBeenCalled();
+    });
+
     it("SUPER_ADMIN debería poder listar sin verificación de membresía", async () => {
       mockRepo.find.mockResolvedValue([mockMembership]);
 
@@ -533,7 +544,7 @@ describe("MembershipsService", () => {
       mockRepo.findOne.mockResolvedValue(mockMembership);
       mockRepo.find.mockResolvedValue([]);
 
-      const result = await service.findByBusiness("biz-999", actor);
+      const result = await service.findByBusiness("biz-123", actor);
 
       expect(result).toEqual([]);
     });

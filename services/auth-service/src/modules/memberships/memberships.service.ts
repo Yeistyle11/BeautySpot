@@ -253,10 +253,11 @@ export class MembershipsService {
     actor?: MembershipActor
   ): Promise<MembershipWithSafeUser[]> {
     if (actor && actor.role !== Role.SUPER_ADMIN) {
-      const belongs = await this.findByUserAndBusiness(
-        actor.userId,
-        businessId
-      );
+      // El rol del token es el del negocio activo: pertenecer a otro con un rol
+      // menor no da derecho a ver su equipo.
+      const belongs =
+        actor.businessId === businessId &&
+        (await this.findByUserAndBusiness(actor.userId, businessId));
       if (!belongs) {
         throw new ForbiddenException(
           "No tienes acceso a las membresías de este negocio"

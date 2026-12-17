@@ -23,6 +23,21 @@ describe("CreateReviewDto: sin fotos", () => {
   });
 });
 
+describe("CreateReviewDto: topes", () => {
+  it("rechaza un nombre de servicio de más de 200 caracteres", async () => {
+    const dto = plainToInstance(CreateReviewDto, {
+      businessId: "business-123",
+      appointmentId: "4a5f0e1c-4d3b-4f7a-9c2e-8f1b6d0a2c34",
+      rating: 5,
+      serviceName: "a".repeat(201),
+    });
+
+    const errores = await validate(dto);
+
+    expect(errores.map((e) => e.property)).toEqual(["serviceName"]);
+  });
+});
+
 /** Errores del campo `page` del filtro de listado con ese valor. */
 async function erroresDePagina(page: unknown): Promise<string[]> {
   const dto = plainToInstance(ReviewQueryDto, { page });

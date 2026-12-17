@@ -14,8 +14,10 @@ services:
       POSTGRES_DB: postgres
     ports:
       # 5433 en el host para no chocar con un Postgres local en 5432
-      # (los .env.example apuntan a 5433).
-      - "5433:5432"
+      # (los .env.example apuntan a 5433). Los puertos se publican solo en
+      # 127.0.0.1: con las contraseñas de desarrollo, cualquiera de la misma
+      # red entraría a la base, a Redis o a RabbitMQ.
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       # Crea las 7 bases por servicio en el primer arranque del volumen.
@@ -33,7 +35,7 @@ services:
     # La contraseña coincide con REDIS_PASSWORD de los .env.example.
     command: redis-server --requirepass redis123
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -52,8 +54,8 @@ services:
       RABBITMQ_DEFAULT_USER: beautyspot
       RABBITMQ_DEFAULT_PASS: beautyspot123
     ports:
-      - "5672:5672"
-      - "15672:15672" # panel de administración
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672" # panel de administración
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:

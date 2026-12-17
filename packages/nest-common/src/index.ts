@@ -158,6 +158,7 @@ export {
   esImagenPropia,
   imagenesQueSobran,
 } from "./imagenes/imagen-propia";
+export { EsImagenSubida } from "./imagenes/es-imagen-subida.decorator";
 export {
   EsFechaDeNacimiento,
   EsNacimientoPosible,

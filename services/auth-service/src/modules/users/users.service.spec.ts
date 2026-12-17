@@ -318,11 +318,15 @@ describe("UsersService", () => {
     });
 
     it("debería permitir actualizar el avatar", async () => {
-      const updateData = { avatar: "https://example.com/avatar.jpg" };
+      const updateData = {
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
+      };
 
       const updatedUser = {
         ...mockUser,
-        avatar: "https://example.com/avatar.jpg",
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
       } as any;
 
       mockUserRepository.update.mockResolvedValue({ affected: 1 } as any);
@@ -330,7 +334,9 @@ describe("UsersService", () => {
 
       const result = await service.updateProfile("user-123", updateData);
 
-      expect(result.avatar).toBe("https://example.com/avatar.jpg");
+      expect(result.avatar).toBe(
+        "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp"
+      );
     });
 
     it("debería permitir actualizar solo el teléfono", async () => {
@@ -347,11 +353,15 @@ describe("UsersService", () => {
     });
 
     it("debería permitir actualizar el avatar", async () => {
-      const updateData = { avatar: "https://example.com/avatar.jpg" };
+      const updateData = {
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
+      };
 
       const updatedUser = {
         ...mockUser,
-        avatar: "https://example.com/avatar.jpg",
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
       } as any;
 
       mockUserRepository.update.mockResolvedValue({ affected: 1 } as any);
@@ -359,14 +369,17 @@ describe("UsersService", () => {
 
       const result = await service.updateProfile("user-123", updateData);
 
-      expect(result.avatar).toBe("https://example.com/avatar.jpg");
+      expect(result.avatar).toBe(
+        "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp"
+      );
     });
 
     it("debería actualizar múltiples campos simultáneamente", async () => {
       const updateData = {
         name: "Complete Update",
         phone: "+573001112223",
-        avatar: "https://example.com/new-avatar.jpg",
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/33333333-3333-4333-8333-333333333333.webp",
       };
 
       const updatedUser = { ...mockUser, ...updateData } as any;
@@ -378,7 +391,9 @@ describe("UsersService", () => {
 
       expect(result.name).toBe("Complete Update");
       expect(result.phone).toBe("+573001112223");
-      expect(result.avatar).toBe("https://example.com/new-avatar.jpg");
+      expect(result.avatar).toBe(
+        "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/33333333-3333-4333-8333-333333333333.webp"
+      );
     });
 
     it("no debería incluir el password en la respuesta", async () => {

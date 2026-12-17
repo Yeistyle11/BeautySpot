@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { TenantCrudService } from "@beautyspot/nest-common";
+import {
+  TenantCrudService,
+  asegurarImagenPropia,
+} from "@beautyspot/nest-common";
 import { Repository } from "typeorm";
 import { Service } from "../../entities/service.entity";
 import { ServiceCategoriesService } from "../service-categories/service-categories.service";
@@ -36,6 +39,9 @@ export class ServicesService extends TenantCrudService<Service> {
   async create(businessId: string, data: Partial<Service>): Promise<Service> {
     await this.validarCategoria(data.categoryId, businessId);
     this.validarProcesado(data);
+    // Solo imágenes subidas por el negocio: una URL externa haría de píxel de
+    // seguimiento para quien mira el catálogo.
+    asegurarImagenPropia(data.image, null, businessId);
     const service = this.repo.create({
       ...data,
       description: data.description ?? "",
@@ -70,6 +76,7 @@ export class ServicesService extends TenantCrudService<Service> {
     // La invariante se comprueba sobre lo guardado fusionado con lo enviado.
     const actual = await this.findById(id, businessId);
     this.validarProcesado({ ...actual, ...data });
+    asegurarImagenPropia(data.image, actual.image, businessId);
     return super.update(id, businessId, data, updatedAtEsperado);
   }
 

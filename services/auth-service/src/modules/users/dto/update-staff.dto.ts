@@ -1,3 +1,4 @@
+import { EsImagenSubida } from "@beautyspot/nest-common";
 import { IsString, IsOptional, MinLength } from "class-validator";
 import { EsEmailNormalizado } from "../../auth/dto/email.decorator";
 
@@ -17,6 +18,6 @@ export class UpdateStaffDto {
   phone?: string;
 
   @IsOptional()
-  @IsString()
+  @EsImagenSubida()
   avatar?: string;
 }

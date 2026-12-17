@@ -1,3 +1,4 @@
+import { EsImagenSubida } from "@beautyspot/nest-common";
 import {
   IsOptional,
   IsString,
@@ -28,7 +29,7 @@ export class UpdateProfileDto {
   phone?: string;
 
   @IsOptional()
-  @IsString()
+  @EsImagenSubida()
   avatar?: string;
 
   /** Para felicitar al cliente en su cumpleaños; `null` la quita. */

@@ -317,13 +317,17 @@ la que cambia de fecha vuelve a poder recibir la felicitación de ese año.
 | POST   | `/:id/accept`           | Autenticado               | El invitado acepta su membresía                  |
 | PATCH  | `/:id/role`             | OWNER, SUPER_ADMIN        | Cambia el rol de la membresía                    |
 | DELETE | `/:id`                  | OWNER, SUPER_ADMIN        | Desactiva la membresía                           |
-| GET    | `/business/:businessId` | OWNER, ADMIN, SUPER_ADMIN | Membresías de un negocio (solo aceptadas)        |
+| GET    | `/business/:businessId` | OWNER, ADMIN, SUPER_ADMIN | Membresías del negocio activo (solo aceptadas)   |
 
 `POST /` crea la membresía **pendiente** (`acceptedAt: null`): no concede acceso
 ni aparece en el token del invitado hasta que él mismo la acepta con
 `POST /:id/accept` (solo puede aceptarla el propio usuario). Un ADMIN no puede
 conceder el rol OWNER: solo el OWNER o el SUPER_ADMIN. El auto-alta del dueño al
 registrar su negocio (vía interna) nace ya aceptado.
+
+`GET /business/:businessId` solo responde para el negocio activo del token (o
+para SUPER_ADMIN): el rol del token es el de ese negocio, y pertenecer a otro
+con un rol menor no da acceso a su equipo (**403**).
 
 ### Internos
 
