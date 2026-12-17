@@ -8,10 +8,7 @@ import { PaymentsService } from "./payments.service";
 export class InternalPaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
-  /**
-   * Si el intento de cobro llegó a registrarse. Core lo pregunta antes de
-   * devolver los puntos de un canje que se quedó reservado.
-   */
+  /** Si el intento de cobro llegó a registrarse. */
   @Get("por-solicitud/:solicitudId")
   async porSolicitud(
     @Param("solicitudId", ParseUUIDPipe) solicitudId: string,

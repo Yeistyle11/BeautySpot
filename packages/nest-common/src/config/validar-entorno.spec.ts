@@ -164,8 +164,6 @@ describe("validarEntorno", () => {
   describe("enteros en producción", () => {
     const requisitos = { enterosEnProduccion: ["TRUST_PROXY"] };
 
-    // Sin TRUST_PROXY todo el tráfico comparte la IP del balanceador y el
-    // límite de credenciales por IP pasa a ser uno solo para todos.
     it("en producción reclama el que falta", () => {
       expect(problemasDelEntorno({}, requisitos, true)).toEqual([
         "TRUST_PROXY no está definida",

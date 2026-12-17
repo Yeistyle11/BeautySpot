@@ -11,7 +11,7 @@ import {
 } from "../../entities/canje-de-puntos.entity";
 import { ClientsService } from "../clients/clients.service";
 
-/** Lo que un canje puede seguir reservado antes de que el barrido lo revise. */
+/** Tiempo que un canje sigue reservado hasta que el barrido lo revisa. */
 export const ESPERA_DE_UN_CANJE_MS = 15 * 60 * 1000;
 
 /** Canjes que revisa cada pasada del barrido; el resto espera a la siguiente. */
@@ -28,9 +28,8 @@ export interface IntentoDeCanje {
 export type DesenlaceDelBarrido = "confirmado" | "devuelto" | "pendiente";
 
 /**
- * Canjes de puntos con estado. Payment reserva antes de cobrar; el cobro
- * registrado lo confirma por el bus, y el que no llega a registrarse lo
- * devuelve payment en el momento o, si eso falla, el barrido.
+ * Canjes de puntos por intento de cobro: se reservan, el cobro los confirma por
+ * el bus y el barrido devuelve los que se quedan sin cobro.
  */
 @Injectable()
 export class CanjesService {
@@ -43,9 +42,8 @@ export class CanjesService {
   ) {}
 
   /**
-   * Descuenta los puntos del intento si aún no lo están, y dice si el cliente
-   * los tiene. Reservar otra vez el mismo intento no descuenta de nuevo; uno
-   * ya devuelto (su cobro falló y se reintenta) vuelve a descontarse.
+   * Descuenta los puntos del intento una sola vez y dice si el cliente los
+   * tiene. Un canje devuelto vuelve a descontarse.
    */
   async reservar(intento: IntentoDeCanje, puntos: number): Promise<boolean> {
     try {
@@ -53,8 +51,7 @@ export class CanjesService {
         this.reservarEn(manager, intento, puntos)
       );
     } catch (error) {
-      // Otra reserva del mismo intento ganó la carrera: la suya ya descontó, y
-      // esta transacción se deshizo entera, descuento incluido.
+      // Otra reserva del mismo intento ya descontó; esta se deshace entera.
       if (esViolacionDeUnicidad(error)) return true;
       throw error;
     }
@@ -97,10 +94,7 @@ export class CanjesService {
     return true;
   }
 
-  /**
-   * Devuelve los puntos del intento si siguen reservados. Uno confirmado o ya
-   * devuelto no se toca: devolver dos veces regalaría puntos.
-   */
+  /** Devuelve los puntos del intento si siguen reservados. */
   async devolver(businessId: string, solicitudId: string): Promise<boolean> {
     return this.dataSource.transaction(async (manager) => {
       const devuelto = await this.cambiarEstado(
@@ -124,7 +118,7 @@ export class CanjesService {
     });
   }
 
-  /** Marca gastados los puntos del intento: su cobro ya consta. */
+  /** Marca gastados los puntos del intento. */
   async confirmar(
     businessId: string,
     solicitudId: string,
@@ -137,8 +131,7 @@ export class CanjesService {
       EstadoDelCanje.CONFIRMADO
     );
     if (!confirmado) {
-      // Un cobro registrado cuyo canje ya se devolvió dejaría el descuento
-      // sin pagar: no debería pasar, porque el barrido pregunta antes.
+      // Cobro registrado sobre un canje ya devuelto.
       this.logger.warn(
         `El cobro de la solicitud ${solicitudId} consta, pero su canje no estaba reservado`
       );
@@ -147,10 +140,8 @@ export class CanjesService {
   }
 
   /**
-   * Revisa los canjes que llevan más de {@link ESPERA_DE_UN_CANJE_MS}
-   * reservados: le pregunta a payment si su cobro existe y lo confirma o lo
-   * devuelve. Sin respuesta de payment no se toca: devolver a ciegas regalaría
-   * los puntos de un cobro hecho.
+   * Confirma o devuelve los canjes reservados hace más de
+   * {@link ESPERA_DE_UN_CANJE_MS} según payment; sin respuesta, no los toca.
    */
   async barrer(): Promise<Record<DesenlaceDelBarrido, number>> {
     const recuento = { confirmado: 0, devuelto: 0, pendiente: 0 };
@@ -197,8 +188,8 @@ export class CanjesService {
   }
 
   /**
-   * Pasa el canje de RESERVADO al estado indicado en una sola sentencia, y
-   * devuelve de quién y cuántos puntos eran; null si no estaba reservado.
+   * Pasa el canje de RESERVADO al estado indicado y devuelve cliente y puntos;
+   * null si no estaba reservado.
    */
   private async cambiarEstado(
     manager: EntityManager,

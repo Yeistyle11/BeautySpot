@@ -21,8 +21,7 @@ interface MensajeAmqp {
 
 /**
  * Ejecuta cada handler de evento con el `correlationId` del evento como id de
- * petición: así su log y las llamadas internas que haga llevan el mismo id que
- * la petición que lo originó en otro servicio.
+ * petición, para su log y sus llamadas internas.
  */
 @Injectable()
 export class ContextoDeEventoInterceptor implements NestInterceptor {

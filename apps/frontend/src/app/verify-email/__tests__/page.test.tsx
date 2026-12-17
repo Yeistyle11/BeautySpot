@@ -23,8 +23,6 @@ describe("VerifyEmailPage", () => {
     global.fetch = originalFetch;
   });
 
-  // Abrir el enlace no confirma nada: hay que elegir la contraseña, que es lo
-  // que impide que quien registró este correo conserve la suya.
   it("confirma la cuenta con la contraseña que se elige al abrir el enlace", async () => {
     const fetchMock = jest
       .fn()

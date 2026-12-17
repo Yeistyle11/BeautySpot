@@ -62,10 +62,7 @@ export class CuentaListeners {
     }
   }
 
-  /**
-   * Da la bienvenida a quien un negocio dio de alta en su equipo, con el enlace
-   * para elegir su contraseña: hasta que lo use, la cuenta no tiene ninguna.
-   */
+  /** Encola la bienvenida de equipo con el enlace para elegir contraseña. */
   @RabbitSubscribe(suscripcion("notification", EventNames.AUTH_STAFF_ALTA))
   async handleAltaDeStaff(event: AltaDeStaffEvent) {
     const { email, name, businessId, token, expiresAt } = event.payload;
@@ -180,11 +177,7 @@ export class CuentaListeners {
     }
   }
 
-  /**
-   * Avisa al titular de que se bloqueó el acceso a su cuenta por intentos
-   * fallidos. Es quien puede reconocer si fueron suyos, y el correo le da la
-   * salida: cambiar la contraseña levanta el bloqueo.
-   */
+  /** Avisa al titular de que se bloqueó el acceso a su cuenta. */
   @RabbitSubscribe(
     suscripcion("notification", EventNames.AUTH_CUENTA_BLOQUEADA)
   )

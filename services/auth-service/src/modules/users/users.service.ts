@@ -250,9 +250,7 @@ export class UsersService {
       throw new ConflictException("No se pudo crear la cuenta");
     }
 
-    // La contraseña la elige la persona desde el enlace que le llega, que
-    // además confirma su correo; hasta entonces la cuenta no tiene ninguna
-    // con la que se pueda entrar.
+    // Sin contraseña usable ni correo confirmado hasta que use el enlace.
     const hashedPassword = await this.authService.contrasenaInservible();
 
     return this.dataSource.transaction(async (manager) => {

@@ -261,9 +261,8 @@ export class InternalHttpClient {
   }
 
   /**
-   * Lo que se espera a esta llamada: su tiempo límite, recortado a lo que
-   * quede antes del deadline de la petición. Si ya no queda nada, ni se llama:
-   * el gateway ya respondió y el resultado no le llegaría a nadie.
+   * Tiempo límite de la llamada, recortado al deadline de la petición; lanza
+   * un 503 sin llamar si ha vencido.
    */
   private esperaMaxima(
     servicio: ServicioInterno,

@@ -30,8 +30,6 @@ const citaDelPanel = {
 };
 
 describe("CreateAppointmentDto", () => {
-  // Las notas se guardan y se pintan en la agenda: sin tope, una sola cita
-  // podría cargar megas.
   it("rechaza unas notas de más de 1000 caracteres", async () => {
     await expect(
       pipe.transform({ ...citaDelPanel, notes: "a".repeat(1001) }, metadata)

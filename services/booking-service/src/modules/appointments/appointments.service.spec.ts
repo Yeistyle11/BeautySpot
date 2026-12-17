@@ -348,9 +348,6 @@ describe("AppointmentsService", () => {
       );
     });
 
-    // Si las comprobaciones contra core se comieron el tiempo, el gateway ya
-    // respondió 504: guardar la cita haría que el reintento del usuario
-    // chocara con su propia cita.
     it("no guarda la cita si la petición ya agotó su tiempo", async () => {
       mockAvailRepo.find.mockResolvedValue(JORNADAS);
       mockBlockRepo.find.mockResolvedValue([]);

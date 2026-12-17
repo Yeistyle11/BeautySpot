@@ -39,8 +39,7 @@ export class ServicesService extends TenantCrudService<Service> {
   async create(businessId: string, data: Partial<Service>): Promise<Service> {
     await this.validarCategoria(data.categoryId, businessId);
     this.validarProcesado(data);
-    // Solo imágenes subidas por el negocio: una URL externa haría de píxel de
-    // seguimiento para quien mira el catálogo.
+    // Solo imágenes subidas por el propio negocio.
     asegurarImagenPropia(data.image, null, businessId);
     const service = this.repo.create({
       ...data,

@@ -7,14 +7,10 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { CanjesService } from "./canjes.service";
 
-/** Cinco minutos: un canje huérfano no corre prisa, pero no debe olvidarse. */
+/** Intervalo del barrido por defecto: cinco minutos. */
 const INTERVALO_POR_DEFECTO_MS = 5 * 60 * 1000;
 
-/**
- * Pasa periódicamente el barrido de canjes de puntos que se quedaron
- * reservados sin cobro. Es la compensación que no depende de que la
- * devolución en el momento saliera bien.
- */
+/** Pasa periódicamente el barrido de canjes de puntos reservados sin cobro. */
 @Injectable()
 export class CanjesHuerfanosWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(CanjesHuerfanosWorker.name);

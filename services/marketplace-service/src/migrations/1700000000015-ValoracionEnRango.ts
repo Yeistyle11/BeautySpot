@@ -1,11 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * La valoración de una reseña va de 1 a 5, como la pide el formulario: la nota media del negocio sale de ella.
- *
- * Antes de crearlo cuenta las filas que ya lo incumplen y, si hay alguna, se
- * detiene: corregir a ciegas dinero, puntos o valoraciones no es cosa de una
- * migración. Quien despliega las revisa y vuelve a lanzarla.
+ * Valoración de una reseña entre 1 y 5. Se detiene si alguna fila ya lo
+ * incumple.
  */
 export class ValoracionEnRango1700000000015 implements MigrationInterface {
   name = "ValoracionEnRango1700000000015";

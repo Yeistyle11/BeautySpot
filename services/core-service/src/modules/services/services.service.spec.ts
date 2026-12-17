@@ -286,8 +286,6 @@ describe("ServicesService", () => {
     });
   });
 
-  // Una URL externa en el catálogo haría de píxel de seguimiento para quien
-  // lo mira: solo valen las imágenes que subió el propio negocio.
   describe("imagen del servicio", () => {
     const EXTERNA = "https://rastreo.example/pixel.gif";
 

@@ -29,13 +29,8 @@ export function minutosDeBloqueo(bloqueos: number): number {
 }
 
 /**
- * Cuenta los fallos de contraseña y decide los bloqueos. Hay dos contadores:
- * el de la cuenta desde cada IP (`bloqueos_de_acceso`), que bloquea a quien
- * falla sin dejar fuera al titular, y el de la cuenta entera (`users`), con un
- * umbral mucho más alto, que frena un ataque repartido entre muchas IP.
- *
- * Cada suma y cada bloqueo es una sola sentencia condicionada: de muchos
- * intentos simultáneos, todos cuentan y solo uno escribe el bloqueo.
+ * Cuenta los fallos de contraseña por cuenta e IP y por cuenta entera, y
+ * escribe los bloqueos con sentencias condicionadas.
  */
 @Injectable()
 export class BloqueosDeAccesoService {
@@ -57,10 +52,7 @@ export class BloqueosDeAccesoService {
     return fila ? new Date(fila.bloqueado_hasta) : null;
   }
 
-  /**
-   * Suma un fallo a los dos contadores y bloquea el que llegue a su máximo.
-   * Devuelve qué se bloqueó, para dejarlo en la auditoría.
-   */
+  /** Suma un fallo a los dos contadores y devuelve qué quedó bloqueado. */
   async anotarFallo(user: User, ip: string): Promise<MotivoDeBloqueo[]> {
     const bloqueados: MotivoDeBloqueo[] = [];
 
@@ -92,7 +84,7 @@ export class BloqueosDeAccesoService {
     return bloqueados;
   }
 
-  /** Tras un acceso correcto: se olvidan los fallos de esa IP y de la cuenta. */
+  /** Borra los fallos de esa IP y los de la cuenta. */
   async limpiarTrasAcceso(user: User, ip: string): Promise<void> {
     await this.dataSource.query(
       `DELETE FROM "bloqueos_de_acceso" WHERE "user_id" = $1 AND "ip" = $2`,
@@ -106,11 +98,7 @@ export class BloqueosDeAccesoService {
     });
   }
 
-  /**
-   * Levanta todos los bloqueos de la cuenta, desde cualquier IP. Es lo que hace
-   * recuperar la contraseña: demuestra tener el buzón, que es la salida de un
-   * bloqueo provocado por otro.
-   */
+  /** Levanta los bloqueos de la cuenta desde todas las IP. */
   async levantarTodos(manager: EntityManager, userId: string): Promise<void> {
     await manager.query(
       `DELETE FROM "bloqueos_de_acceso" WHERE "user_id" = $1`,
@@ -123,8 +111,7 @@ export class BloqueosDeAccesoService {
     });
   }
 
-  // Mientras dura un bloqueo no se suman fallos: si no, quien prueba a ciegas
-  // lo mantendría para siempre.
+  // No suma mientras dura el bloqueo de esa IP.
   private async sumarDesdeLaIp(
     userId: string,
     ip: string
@@ -196,10 +183,7 @@ export class BloqueosDeAccesoService {
     return fila ? new Date(fila.hasta) : null;
   }
 
-  /**
-   * Avisa al titular de que se bloqueó el acceso, a lo sumo una vez por
-   * intervalo: quien insiste desde muchas IP no le llena el buzón.
-   */
+  /** Avisa al titular del bloqueo, a lo sumo una vez por intervalo. */
   private async avisar(
     user: User,
     hasta: Date,

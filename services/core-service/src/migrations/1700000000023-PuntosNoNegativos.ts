@@ -1,11 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * El saldo de puntos de un cliente nunca baja de cero: el canje lo descuenta con una sentencia condicionada, y la base lo garantiza también.
- *
- * Antes de crearlo cuenta las filas que ya lo incumplen y, si hay alguna, se
- * detiene: corregir a ciegas dinero, puntos o valoraciones no es cosa de una
- * migración. Quien despliega las revisa y vuelve a lanzarla.
+ * Saldo de puntos de un cliente no negativo. Se detiene si alguna fila ya lo
+ * incumple.
  */
 export class PuntosNoNegativos1700000000023 implements MigrationInterface {
   name = "PuntosNoNegativos1700000000023";

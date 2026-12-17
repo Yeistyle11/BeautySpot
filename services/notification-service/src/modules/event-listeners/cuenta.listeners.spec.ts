@@ -69,8 +69,6 @@ describe("CuentaListeners", () => {
   });
 
   describe("bienvenidas", () => {
-    // Quien entra por un negocio no viene a reservar: su bienvenida es la del
-    // equipo, y trae el enlace para elegir la contraseña.
     it("da la bienvenida de equipo con el enlace para elegir contraseña", async () => {
       await listeners.handleAltaDeStaff({
         eventType: "auth.staff.alta",

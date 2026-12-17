@@ -11,11 +11,7 @@ export enum EstadoDelCanje {
   DEVUELTO = "DEVUELTO",
 }
 
-/**
- * Puntos que un cobro descuenta del saldo de un cliente, identificados por el
- * intento de cobro (`solicitudId`). Con él, reservar dos veces el mismo intento
- * descuenta una sola, y devolver solo actúa sobre lo que sigue reservado.
- */
+/** Puntos que un intento de cobro (`solicitudId`) descuenta a un cliente. */
 @Entity("canjes_de_puntos")
 @Check(
   "CHK_canjes_de_puntos_estado",
@@ -24,7 +20,7 @@ export enum EstadoDelCanje {
 @Index("uq_canjes_de_puntos_solicitud", ["businessId", "solicitudId"], {
   unique: true,
 })
-// El barrido de huérfanos recorre solo lo que sigue reservado, por antigüedad.
+// Canjes reservados por antigüedad, los que recorre el barrido.
 @Index("idx_canjes_de_puntos_reservados", ["createdAt"], {
   where: `"estado" = 'RESERVADO'`,
 })

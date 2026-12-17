@@ -373,8 +373,7 @@ describe("CashRegisterService", () => {
       ).resolves.toBeDefined();
     });
 
-    // Sumados en coma flotante, 0,10 + 0,20 de fondo y entrada dan
-    // 0,30000000000000004: una caja que cuadra al céntimo pedía motivo.
+    // 0,10 de fondo y 0,20 de entrada contra 0,30 contados.
     it("con céntimos, la caja que cuadra cierra sin motivo ni descuadre", async () => {
       mockSessionRepo.findOne.mockResolvedValue({
         ...sesionCon([

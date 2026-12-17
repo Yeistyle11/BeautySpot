@@ -9,11 +9,7 @@ import {
 } from "typeorm";
 import { User } from "./user.entity";
 
-/**
- * Fallos de contraseña de una cuenta desde una IP, y el bloqueo que provocan.
- * El bloqueo es de esa pareja: quien prueba contraseñas contra la cuenta de
- * otro solo se bloquea a sí mismo, y el titular sigue entrando desde la suya.
- */
+/** Fallos de contraseña de una cuenta desde una IP, y su bloqueo. */
 @Entity("bloqueos_de_acceso")
 @Check("CHK_bloqueos_de_acceso_contadores", `"fallos" >= 0 AND "bloqueos" >= 0`)
 export class BloqueoDeAcceso {

@@ -17,8 +17,7 @@ describe("leerCookie", () => {
     expect(leerCookie(conCookie(), "bs_access")).toBeUndefined();
   });
 
-  // decodeURIComponent lanza con un "%" suelto: antes eso era un 500 en
-  // cualquier ruta, ahora cuenta como no traer sesión.
+  // decodeURIComponent lanza con un "%" suelto.
   it("una cookie mal codificada cuenta como ausente", () => {
     expect(leerCookie(conCookie("bs_access=%"), "bs_access")).toBeUndefined();
     expect(

@@ -6,8 +6,6 @@ import { UpdateStaffDto } from "./update-staff.dto";
 const SUBIDA =
   "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp";
 
-// Una URL externa en el avatar haría de píxel de seguimiento: cada vez que se
-// pinta, el navegador de quien mira avisa a quien la sirve.
 describe.each([
   ["UpdateProfileDto", UpdateProfileDto],
   ["UpdateStaffDto", UpdateStaffDto],

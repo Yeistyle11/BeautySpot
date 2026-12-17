@@ -1,11 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * Un cobro no puede tener importe ni propina negativos: la devolución va aparte, en `refund_amount`.
- *
- * Antes de crearlo cuenta las filas que ya lo incumplen y, si hay alguna, se
- * detiene: corregir a ciegas dinero, puntos o valoraciones no es cosa de una
- * migración. Quien despliega las revisa y vuelve a lanzarla.
+ * Importe y propina de un cobro no negativos. Se detiene si alguna fila ya lo
+ * incumple.
  */
 export class ImportesNoNegativos1700000000025 implements MigrationInterface {
   name = "ImportesNoNegativos1700000000025";

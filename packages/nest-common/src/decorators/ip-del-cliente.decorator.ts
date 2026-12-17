@@ -1,9 +1,8 @@
 import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 
 /**
- * Cabecera con la IP de quien hizo la petición. La escribe el gateway con la
- * que resolvió él (respetando `TRUST_PROXY`) y pisa la que mande el cliente:
- * los servicios no están expuestos y solo les llega por el gateway.
+ * Cabecera con la IP del cliente, que escribe el gateway según `TRUST_PROXY`
+ * sobre la que mande el cliente.
  */
 export const CLIENT_IP_HEADER = "x-client-ip";
 

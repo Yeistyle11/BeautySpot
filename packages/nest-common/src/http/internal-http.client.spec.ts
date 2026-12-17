@@ -280,8 +280,6 @@ describe("InternalHttpClient", () => {
   });
 
   describe("contexto de la petición", () => {
-    // Sin esto la petición dejaba de ser seguible en el primer salto: core
-    // inventaba otro id y su log no se podía cruzar con el de booking.
     it("manda el id de la petición en curso", async () => {
       fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
 
@@ -335,8 +333,6 @@ describe("InternalHttpClient", () => {
       timeout.mockRestore();
     });
 
-    // El gateway ya respondió 504: llamar solo añadiría carga y efectos que
-    // el usuario no verá confirmados.
     it("con el deadline vencido no llama y falla como no disponible", async () => {
       await expect(
         conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () =>

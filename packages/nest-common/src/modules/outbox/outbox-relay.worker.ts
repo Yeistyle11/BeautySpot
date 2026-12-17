@@ -296,8 +296,7 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
       // El id de la fila identifica el evento y se repite en cada reintento.
       await this.eventBus.emit(message.eventType, message.payload, {
         eventId: message.id,
-        // La petición que escribió el evento; sin ella (un trabajo
-        // programado), el agregado al menos agrupa sus eventos.
+        // La petición que escribió el evento o, en su defecto, el agregado.
         correlationId: message.correlationId ?? message.aggregateId,
         // El momento del hecho es el de la escritura, no el de la publicación:
         // con el outbox atrasado, los consumidores fechan bien igual.

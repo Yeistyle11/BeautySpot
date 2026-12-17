@@ -1,9 +1,7 @@
 "use client";
 
-// Pagina de confirmacion de cuenta: canjea el token que llega por correo y fija
-// la contrasena. La elige quien abre el enlace, que es quien tiene el buzon: la
-// del alta no vale, porque pudo darla otra persona con este correo. Es la URL
-// que arma el enlace del email.
+// Pagina de confirmacion de cuenta: canjea el token del correo y fija la
+// contrasena con la que se entra. Es la URL que arma el enlace del email.
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -58,7 +56,7 @@ function VerifyEmailInner() {
         if (vigente) setValidez(r.valido ? "valido" : "invalido");
       })
       .catch(() => {
-        // Si la comprobación no llega, se deja intentar: el envío decide.
+        // Si la comprobación falla, deja enviar el formulario.
         if (vigente) setValidez("valido");
       });
 

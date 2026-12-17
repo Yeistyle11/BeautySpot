@@ -292,8 +292,7 @@ export class CashRegisterService {
       const clave = m.method ?? MOVIMIENTO_MANUAL;
       const acumulado = (porMetodo[clave] ??= { entradas: 0, salidas: 0 });
 
-      // Se redondea en cada paso: sumar en coma flotante deja restos que
-      // luego aparecen como descuadre.
+      // Redondea a céntimos en cada paso.
       if (m.type === CashMovementType.IN) {
         totalIn = redondearAPesos(totalIn + importe);
         acumulado.entradas = redondearAPesos(acumulado.entradas + importe);

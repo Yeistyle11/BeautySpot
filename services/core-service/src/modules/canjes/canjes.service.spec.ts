@@ -21,9 +21,8 @@ interface Fila {
 }
 
 /**
- * Doble de la base: una tabla de canjes en memoria y los movimientos de saldo
- * que pide el servicio a ClientsService. El UPDATE condicionado se reproduce
- * con su RETURNING.
+ * Doble de la base: tabla de canjes en memoria, saldo de ClientsService y el
+ * UPDATE condicionado con su RETURNING.
  */
 function montar() {
   const tabla: Fila[] = [];
@@ -142,8 +141,6 @@ describe("CanjesService", () => {
       ]);
     });
 
-    // El reenvío de un cobro cuya respuesta se perdió vuelve a reservar: antes
-    // descontaba otra vez.
     it("reservar otra vez el mismo intento no descuenta de nuevo", async () => {
       const { service, clients } = montar();
 
@@ -161,8 +158,7 @@ describe("CanjesService", () => {
       expect(tabla).toHaveLength(0);
     });
 
-    // El cobro falló, se devolvieron los puntos y el usuario reintenta con el
-    // mismo intento: hay que volver a descontarlos.
+    // Reintento con el mismo intento tras un cobro fallido y devuelto.
     it("un intento ya devuelto vuelve a descontarse", async () => {
       const { service, tabla, clients } = montar();
       sembrar(tabla, EstadoDelCanje.DEVUELTO, 0);
@@ -200,8 +196,6 @@ describe("CanjesService", () => {
       expect(tabla[0].estado).toBe(EstadoDelCanje.DEVUELTO);
     });
 
-    // Repetir la devolución, o devolver un canje cuyo cobro existe, regalaría
-    // puntos.
     it.each([EstadoDelCanje.DEVUELTO, EstadoDelCanje.CONFIRMADO])(
       "un canje %s no se devuelve",
       async (estado) => {
@@ -233,8 +227,6 @@ describe("CanjesService", () => {
       );
     });
 
-    // Es la compensación duradera: la devolución en el momento falló o el
-    // proceso cayó, y el cliente no se queda sin sus puntos.
     it("devuelve los puntos del canje sin cobro", async () => {
       const { service, tabla, http, clients } = montar();
       sembrar(tabla, EstadoDelCanje.RESERVADO);
@@ -245,7 +237,6 @@ describe("CanjesService", () => {
       expect(clients.addLoyaltyPoints).toHaveBeenCalled();
     });
 
-    // Devolver a ciegas regalaría los puntos de un cobro hecho.
     it("si payment no responde, no toca el canje", async () => {
       const { service, tabla, http, clients } = montar();
       sembrar(tabla, EstadoDelCanje.RESERVADO);

@@ -161,8 +161,6 @@ describe("HealthController del gateway", () => {
   describe("caché de la salud pública", () => {
     afterEach(() => jest.useRealTimers());
 
-    // Es una ruta sin token: sin caché, cada visita anónima consultaba a
-    // todos los servicios y a Redis.
     it("reutiliza la medición mientras está vigente", async () => {
       const fetchMock = jest.fn().mockResolvedValue({ ok: true });
       global.fetch = fetchMock as never;

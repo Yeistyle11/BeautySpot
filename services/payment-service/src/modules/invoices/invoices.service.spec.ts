@@ -201,8 +201,6 @@ describe("InvoicesService", () => {
       expect(result).toEqual(mockInvoice);
     });
 
-    // Tres líneas de 0,10 sumaban 0,30000000000000004 de subtotal: la factura
-    // impresa no sumaba lo que decía.
     it("redondea cada línea y suma lo redondeado", async () => {
       mockItemRepo.create.mockImplementation(
         (item) => item as InvoiceItemEntity

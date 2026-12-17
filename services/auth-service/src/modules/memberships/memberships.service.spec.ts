@@ -516,8 +516,6 @@ describe("MembershipsService", () => {
       );
     });
 
-    // El rol del token es el del negocio activo: quien es OWNER en uno y
-    // también pertenece a otro con un rol menor no ve el equipo de ese otro.
     it("no lista el equipo de un negocio que no es el activo, aunque pertenezca a él", async () => {
       mockRepo.findOne.mockResolvedValue(mockMembership);
 

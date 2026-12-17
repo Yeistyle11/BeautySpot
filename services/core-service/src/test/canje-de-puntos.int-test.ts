@@ -14,9 +14,8 @@ const NEGOCIO = "11111111-1111-4111-8111-111111111111";
 const CLIENTE = "22222222-2222-4222-8222-222222222222";
 
 /**
- * Comprueba contra Postgres real que un canje de puntos se descuenta una sola
- * vez por intento, aunque lleguen dos reservas a la vez, y que la devolución
- * solo actúa sobre lo reservado (`npm run test:int`).
+ * Canje de puntos contra Postgres real: un descuento por intento y devolución
+ * solo de lo reservado (`npm run test:int`).
  */
 describe("Integración: canje de puntos por intento de cobro", () => {
   let dataSource: DataSource;
@@ -44,8 +43,7 @@ describe("Integración: canje de puntos por intento de cobro", () => {
     });
     await dataSource.initialize();
 
-    // Solo los dos movimientos de saldo de ClientsService, sobre su repositorio
-    // real: el resto de sus dependencias no interviene.
+    // Los movimientos de saldo de ClientsService, sobre su repositorio real.
     const repo = dataSource.getRepository(Client);
     const clients = {
       redeemLoyaltyPoints: (...args: unknown[]) =>
@@ -97,7 +95,6 @@ describe("Integración: canje de puntos por intento de cobro", () => {
     solicitudId,
   });
 
-  // El reenvío de un cobro cuya respuesta se perdió reserva otra vez.
   it("reservar dos veces el mismo intento descuenta una sola", async () => {
     const solicitud = randomUUID();
 

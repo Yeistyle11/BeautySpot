@@ -1,9 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * Canjes de puntos con estado: cada cobro que gasta puntos deja una fila por
- * su intento (`solicitud_id`). Reservar dos veces el mismo intento descuenta
- * una sola, y un canje que se queda reservado sin cobro lo devuelve el barrido.
+ * Crea `canjes_de_puntos`: una fila por intento de cobro (`solicitud_id`) con
+ * su estado.
  */
 export class CanjesDePuntos1700000000024 implements MigrationInterface {
   name = "CanjesDePuntos1700000000024";

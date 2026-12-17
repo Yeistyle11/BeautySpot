@@ -6,7 +6,7 @@ export class ReservarPuntosDto {
   @IsUUID("4")
   businessId!: string;
 
-  /** El intento de cobro: reservar dos veces el mismo descuenta una sola. */
+  /** El intento de cobro a cuyo nombre se reservan los puntos. */
   @IsUUID("4")
   solicitudId!: string;
 

@@ -28,7 +28,7 @@ describe("AuthGatewayGuard", () => {
   afterEach(() => jest.restoreAllMocks());
 
   describe("petición sin credencial", () => {
-    // El servicio decide: con @Public() responde, sin él devuelve 401.
+    // Decide el servicio: responde con @Public(); sin el decorador, 401.
     it("pasa como anónima sin validar nada", async () => {
       await expect(guard.canActivate(contextoDe())).resolves.toBe(true);
       expect(superCanActivate).not.toHaveBeenCalled();
@@ -60,8 +60,6 @@ describe("AuthGatewayGuard", () => {
       expect(guard.handleRequest(null, usuario)).toBe(usuario);
     });
 
-    // Con la cookie caducada, el login y la renovación tienen que llegar a
-    // auth; lo protegido lo rechaza el servicio, que vuelve a validar.
     it.each([
       ["el token caducado", new Error("jwt expired"), null],
       ["la petición sin usuario", null, false],

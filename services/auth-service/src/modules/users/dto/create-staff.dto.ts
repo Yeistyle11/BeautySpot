@@ -4,8 +4,8 @@ import { ASSIGNABLE_ROLES } from "../../memberships/dto/membership.dto";
 import { EsEmailNormalizado } from "../../auth/dto/email.decorator";
 
 /**
- * Datos para que un admin cree una cuenta de staff y su membresía en el
- * negocio. Sin contraseña: la elige la persona desde el correo que recibe.
+ * Datos para que un admin cree una cuenta de staff, sin contraseña, y su
+ * membresía en el negocio.
  */
 export class CreateStaffDto {
   @EsEmailNormalizado("El email no es valido")

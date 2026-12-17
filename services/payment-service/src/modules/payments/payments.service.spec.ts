@@ -770,8 +770,6 @@ describe("PaymentsService", () => {
         );
       });
 
-      // Si core no contesta a la devolución, el barrido de core la hace al ver
-      // que el cobro no existe; el usuario ve el error del cobro, no ese.
       it("una devolución que falla no tapa el error del cobro", async () => {
         mockDataSource.transaction.mockRejectedValue(new Error("base caída"));
         mockHttp.enviar
@@ -800,9 +798,6 @@ describe("PaymentsService", () => {
         expect(mockHttp.enviar).not.toHaveBeenCalled();
       });
 
-      // El reenvio del mismo intento devuelve el cobro que ya existe. Su reserva
-      // en core no descontó nada (el canje ya era de ese intento), así que
-      // devolver ahora desharía el canje del cobro bueno.
       it("en un reenvío devuelve el cobro previo y no toca los puntos", async () => {
         const previo = { ...mockPayment, solicitudId: "sol-1" } as never;
         mockDataSource.transaction.mockRejectedValue({ code: "23505" });

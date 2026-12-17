@@ -151,8 +151,7 @@ export class PaymentsService {
       );
     }
 
-    // El intento identifica la reserva de puntos en core: sin él, un reenvío
-    // los descontaría dos veces y un canje huérfano no se podría reconciliar.
+    // Canjear puntos exige el intento de cobro, a cuyo nombre se reservan.
     if (puntosUsados > 0 && !data.solicitudId) {
       throw new BadRequestException(
         "Para canjear puntos hace falta el identificador de la solicitud"
@@ -211,9 +210,8 @@ export class PaymentsService {
         zona
       );
     } catch (error) {
-      // El segundo envio del mismo intento choca contra el indice: se devuelve
-      // el cobro que ya se hizo. Sus puntos no se tocan: la reserva de este
-      // reenvío no descontó nada, y devolver desharía el canje del cobro bueno.
+      // Reenvío del mismo intento: devuelve el cobro previo y deja sus puntos
+      // como están.
       if (esViolacionDeUnicidad(error) && data.solicitudId) {
         const previo = await this.repo.findOne({
           where: { businessId, solicitudId: data.solicitudId },
@@ -221,8 +219,7 @@ export class PaymentsService {
         if (previo) return previo;
       }
 
-      // El cobro no llegó a escribirse, así que los puntos reservados vuelven a
-      // su sitio.
+      // Devuelve los puntos reservados para un cobro que no se escribió.
       if (puntosUsados > 0) {
         await this.devolverLosPuntos(
           businessId,
@@ -300,8 +297,7 @@ export class PaymentsService {
         },
       });
 
-      // El saldo ya lo movió core al reservar; este evento confirma allí el
-      // canje, que así deja de poder devolverse.
+      // Confirma en core el canje reservado.
       if (puntosUsados > 0) {
         await this.outbox.enqueue(manager, {
           eventType: EventNames.PAYMENT_POINTS_REDEEMED,
@@ -381,10 +377,7 @@ export class PaymentsService {
     return cobros.map((c) => c.appointmentId);
   }
 
-  /**
-   * Si hay un cobro registrado con ese intento, en cualquier estado. Lo
-   * pregunta el barrido de canjes de core antes de devolver unos puntos.
-   */
+  /** Si hay un cobro registrado con ese intento, en cualquier estado. */
   async existeCobroDeLaSolicitud(
     businessId: string,
     solicitudId: string
@@ -393,10 +386,8 @@ export class PaymentsService {
   }
 
   /**
-   * Descuenta en core los puntos que va a gastar el cobro, a nombre del intento
-   * (`solicitudId`): reservar otra vez el mismo intento no descuenta de nuevo.
-   * Core los mueve en una sola sentencia condicionada, así que de dos cobros
-   * simultáneos del mismo cliente el segundo recibe un 409.
+   * Reserva en core los puntos del cobro a nombre del intento (`solicitudId`);
+   * core responde 409 si no alcanzan.
    */
   private async reservarLosPuntos(
     businessId: string,
@@ -433,10 +424,8 @@ export class PaymentsService {
   }
 
   /**
-   * Devuelve a core los puntos reservados para un cobro que no llegó a
-   * registrarse: es el compensatorio de {@link reservarLosPuntos}. Si esta
-   * llamada falla, el barrido de canjes de core los devuelve al ver que el
-   * cobro no existe.
+   * Devuelve a core los puntos de un cobro que no llegó a registrarse; si
+   * falla, los devuelve el barrido de canjes de core.
    */
   private async devolverLosPuntos(
     businessId: string,

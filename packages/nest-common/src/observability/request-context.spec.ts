@@ -101,8 +101,6 @@ describe("requestContextMiddleware", () => {
     expect(b).toBe("peticion-b");
   });
 
-  // El id acaba en cada línea de log y en cada evento: uno de 10 KB o con
-  // saltos de línea ensuciaría los logs o los falsearía.
   it.each([["x".repeat(65)], ["con espacio"], ["linea\nfalsa"], ["<script>"]])(
     "sustituye un identificador entrante con forma no válida (%j)",
     (entrante) => {

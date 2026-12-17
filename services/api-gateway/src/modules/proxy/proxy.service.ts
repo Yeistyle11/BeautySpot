@@ -103,15 +103,13 @@ export class ProxyService {
       headers[REQUEST_ID_HEADER] = requestId;
     }
 
-    // La IP que resolvió el gateway, nunca la que dice el cliente: con ella
-    // auth bloquea los intentos fallidos de quien los hace y no los del titular.
+    // La IP que resolvió el gateway, nunca la que manda el cliente.
     const ip = req.ip || req.socket?.remoteAddress;
     if (ip) {
       headers[CLIENT_IP_HEADER] = ip;
     }
 
-    // Hasta cuándo espera el gateway: el servicio no debe empezar llamadas ni
-    // escrituras cuya respuesta ya no llegaría a nadie.
+    // Hasta cuándo espera el gateway la respuesta.
     headers[DEADLINE_HEADER] = String(
       Date.now() + this.tiempoLimite(req) - PROXY_MARGEN_DEADLINE_MS
     );

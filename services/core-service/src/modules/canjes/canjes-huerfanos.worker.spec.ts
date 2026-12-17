@@ -19,8 +19,6 @@ describe("CanjesHuerfanosWorker", () => {
     expect(canjes.barrer).toHaveBeenCalledTimes(1);
   });
 
-  // Un barrido lento no debe pisarse con el siguiente: los dos preguntarían a
-  // payment por los mismos canjes.
   it("no empieza una pasada mientras la anterior sigue", async () => {
     let terminar!: () => void;
     const canjes = {

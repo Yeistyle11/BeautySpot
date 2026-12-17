@@ -1,9 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * Identificador de la petición que escribió el evento, para que el relay lo
- * publique como `correlationId` y el consumidor siga la misma traza. Vacío en
- * los eventos escritos fuera de una petición (trabajos programados).
+ * Añade al outbox el id de la petición que escribió el evento, que el relay
+ * publica como `correlationId`.
  */
 export class CorrelacionDelOutbox1700000000022 implements MigrationInterface {
   name = "CorrelacionDelOutbox1700000000022";

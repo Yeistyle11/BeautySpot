@@ -209,11 +209,7 @@ export class AuthService {
     return { valido: Boolean(await this.verificacionVigente(token)) };
   }
 
-  /**
-   * Confirma el correo y fija la contraseña de la cuenta. La elige quien
-   * demuestra tener el buzón: si valiera la del alta, quien registró un correo
-   * ajeno seguiría entrando cuando su dueño lo confirmara.
-   */
+  /** Confirma el correo y fija la contraseña elegida al confirmar. */
   async verifyEmail(
     token: string,
     password: string
@@ -228,8 +224,7 @@ export class AuthService {
     await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(EmailVerification);
       const usadoEn = new Date();
-      // Consumido solo si sigue sin usar: de dos envíos del mismo enlace a la
-      // vez, uno fija la contraseña y el otro recibe el error.
+      // Solo consume el enlace si sigue sin usar.
       const { affected } = await repo.update(
         { id: verificacion.id, usedAt: IsNull() },
         { usedAt: usadoEn }
@@ -241,7 +236,7 @@ export class AuthService {
         emailVerified: true,
         password: hashedPassword,
       });
-      // Los demás enlaces pendientes de la cuenta dejan de servir.
+      // Anula los demás enlaces pendientes de la cuenta.
       await repo.update(
         { userId: verificacion.userId, usedAt: IsNull() },
         { usedAt: usadoEn }
@@ -277,10 +272,7 @@ export class AuthService {
     return generico;
   }
 
-  /**
-   * Valida credenciales y emite un nuevo par de tokens para el usuario. `ip`
-   * es la de quien lo intenta: los fallos se cuentan por cuenta e IP.
-   */
+  /** Valida credenciales desde `ip` y emite un nuevo par de tokens. */
   async login(
     dto: LoginDto,
     ip: string = IP_DESCONOCIDA
@@ -431,10 +423,8 @@ export class AuthService {
   }
 
   /**
-   * Genera el enlace con el que alguien a quien un negocio dio de alta en su
-   * equipo elige su contraseña, y encola el correo que se lo lleva. Va en la
-   * transacción del alta. Es un enlace de recuperación con más plazo: usarlo
-   * fija la contraseña y confirma el correo.
+   * Crea el enlace de 72 h con el que alguien del equipo elige su contraseña y
+   * encola su correo, en la transacción del alta.
    */
   async emitirAltaDeStaff(
     manager: EntityManager,
@@ -470,10 +460,7 @@ export class AuthService {
     });
   }
 
-  /**
-   * Hash de una contraseña que nadie conoce, para una cuenta que aún no ha
-   * elegido la suya: no se puede entrar con ella.
-   */
+  /** Hash de una contraseña aleatoria, con la que nadie puede entrar. */
   async contrasenaInservible(): Promise<string> {
     return bcrypt.hash(
       crypto.randomBytes(32).toString("hex"),
@@ -536,14 +523,12 @@ export class AuthService {
       if (!affected) {
         throw new BadRequestException("Token inválido o expirado");
       }
-      // El enlace llegó al buzón de la cuenta: usarlo también confirma el
-      // correo, que es como entra quien un negocio da de alta en su equipo.
+      // Usar el enlace también confirma el correo.
       await userRepo.update(reset.userId, {
         password: hashedPassword,
         emailVerified: true,
       });
-      // Recuperar la contraseña es la salida de un bloqueo: si no lo levantara,
-      // quien bloquea la cuenta a propósito dejaría al titular fuera igual.
+      // Levanta los bloqueos de todas las IP.
       await this.bloqueos.levantarTodos(manager, reset.userId);
       await resetRepo.update(
         { userId: reset.userId, usedAt: IsNull() },
@@ -641,8 +626,7 @@ export class AuthService {
       : null;
 
     if (!user || !isPasswordValid) {
-      // Mientras dura un bloqueo no se suman intentos: si no, quien prueba a
-      // ciegas podría mantenerlo para siempre.
+      // No suma fallos mientras dura el bloqueo.
       if (user && !bloqueadoHasta) {
         const bloqueados = await this.bloqueos.anotarFallo(user, ip);
         for (const motivo of bloqueados) {

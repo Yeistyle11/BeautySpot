@@ -59,9 +59,8 @@ export class CircuitBreakerService {
   }
 
   /**
-   * Ejecuta `fn` bajo el breaker del servicio: la rechaza de inmediato si el
-   * circuito está OPEN y, pasado el timeout, pasa a HALF_OPEN para tantear con
-   * un número limitado de peticiones a la vez.
+   * Ejecuta `fn` bajo el breaker del servicio: la rechaza con el circuito OPEN
+   * y, vencido el timeout, prueba en HALF_OPEN con pocas peticiones a la vez.
    */
   async execute<T>(servicio: string, fn: () => Promise<T>): Promise<T> {
     const service = nombreDeServicio(servicio);
@@ -77,8 +76,7 @@ export class CircuitBreakerService {
       }
     }
 
-    // En HALF_OPEN solo se tantea con unas pocas: si el servicio sigue mal, el
-    // resto del tráfico no se suma a hundirlo mientras se recupera.
+    // En HALF_OPEN rechaza lo que pase de `halfOpenMaxCalls` en vuelo.
     const esPrueba = state.state === CircuitState.HALF_OPEN;
     if (esPrueba) {
       if (state.enPrueba >= this.halfOpenMaxCalls) {
@@ -100,10 +98,7 @@ export class CircuitBreakerService {
     }
   }
 
-  /**
-   * 503 y no 500: el cliente tiene que poder distinguir "el servicio está
-   * temporalmente fuera" de "hay un error en mi petición".
-   */
+  /** 503: el servicio está temporalmente fuera. */
   private noDisponible(service: string): ServiceUnavailableException {
     return new ServiceUnavailableException(
       `Servicio ${service} no disponible temporalmente`
@@ -137,8 +132,7 @@ export class CircuitBreakerService {
       `Fallo registrado para ${service}: ${errorMessage} (total: ${state.failures})`
     );
 
-    // Un fallo mientras se tantea vuelve a abrir: el servicio no se ha
-    // recuperado.
+    // Un fallo en HALF_OPEN reabre el circuito.
     if (
       state.state === CircuitState.HALF_OPEN ||
       state.failures >= this.threshold
@@ -148,11 +142,7 @@ export class CircuitBreakerService {
     }
   }
 
-  /**
-   * Cambia el estado del circuito. Cada estado empieza con sus contadores
-   * limpios: las pruebas de una recuperación anterior no cuentan para la
-   * siguiente.
-   */
+  /** Cambia el estado del circuito y pone sus contadores a cero. */
   private transitionTo(service: string, newState: CircuitState): void {
     const state = this.getState(service);
     state.state = newState;

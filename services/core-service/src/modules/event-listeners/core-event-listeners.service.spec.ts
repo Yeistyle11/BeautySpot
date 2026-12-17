@@ -185,8 +185,6 @@ describe("CoreEventListeners", () => {
       expect(mockClients.addLoyaltyPoints).not.toHaveBeenCalled();
     });
 
-    // El cobro consta: el canje deja de poder devolverse, y el barrido ya no
-    // tiene que preguntar por él.
     it("confirma el canje dentro de la transacción del evento", async () => {
       await service.handlePointsRedeemed(canje());
 

@@ -78,9 +78,8 @@ export interface RegistroDuplicadoPayload {
 export type RegistroDuplicadoEvent = IBaseEvent<RegistroDuplicadoPayload>;
 
 /**
- * Se bloqueó el acceso a una cuenta por intentos fallidos: desde una IP
- * (`ip`) o desde todas (`cuenta`). Avisa al titular, que es quien puede
- * reconocer si los intentos fueron suyos.
+ * Se bloqueó el acceso a una cuenta por intentos fallidos: desde una IP (`ip`)
+ * o desde todas (`cuenta`).
  */
 export interface CuentaBloqueadaPayload {
   userId: string;
@@ -94,8 +93,8 @@ export interface CuentaBloqueadaPayload {
 export type CuentaBloqueadaEvent = IBaseEvent<CuentaBloqueadaPayload>;
 
 /**
- * Un administrador dio de alta a alguien en el equipo de un negocio. Lleva el
- * enlace de un solo uso con el que esa persona elige su contraseña.
+ * Alta de alguien en el equipo de un negocio, con el enlace de un solo uso para
+ * elegir su contraseña.
  */
 export interface AltaDeStaffPayload {
   userId: string;
@@ -578,9 +577,8 @@ export const EventNames = {
 export type NombreDeEvento = (typeof EventNames)[keyof typeof EventNames];
 
 /**
- * Eventos cuyo payload transporta un secreto de un solo uso: el enlace de
- * contraseña (también el del alta de staff) y el de confirmacion de correo. El relay borra su fila del outbox
- * al publicarlos, para que el secreto no siga legible en la base.
+ * Eventos cuyo payload lleva un enlace de un solo uso (contraseña, alta de
+ * staff, confirmación de correo): el relay borra su fila al publicarlos.
  */
 export const EVENTOS_CON_SECRETO: readonly string[] = [
   EventNames.AUTH_PASSWORD_RESET_REQUESTED,

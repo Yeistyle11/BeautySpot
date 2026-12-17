@@ -51,10 +51,8 @@ export class InternalClientsController {
   }
 
   /**
-   * Descuenta los puntos del cliente para un intento de cobro, si le alcanzan,
-   * y devuelve el saldo que le queda. Reservar otra vez el mismo intento no
-   * descuenta de nuevo. Responde 409 si no llegan: quien cobra necesita
-   * saberlo antes de aplicar el descuento, no después.
+   * Reserva los puntos de un intento de cobro, una sola vez por intento, y
+   * devuelve el saldo; 409 si no alcanzan.
    */
   @Post(":id/puntos/reservar")
   async reservarPuntos(
@@ -77,10 +75,7 @@ export class InternalClientsController {
     return this.saldoDe(id, dto.businessId);
   }
 
-  /**
-   * Devuelve los puntos reservados para un intento de cobro que no llegó a
-   * registrarse. Solo actúa si siguen reservados: repetirla no regala nada.
-   */
+  /** Devuelve los puntos del intento de cobro si siguen reservados. */
   @Post(":id/puntos/devolver")
   async devolverPuntos(
     @Param("id", ParseUUIDPipe) id: string,

@@ -4,7 +4,7 @@ import { Business } from "./business.entity";
 
 /** Cliente de un negocio: datos de contacto, notas, puntos de fidelidad y etiquetas. */
 @Entity("clients")
-// El canje descuenta con una sentencia condicionada; la base lo garantiza igual.
+// Saldo de puntos no negativo.
 @Check("CHK_clients_loyalty_points", `"loyalty_points" >= 0`)
 @Index(["businessId", "email"])
 @Index(["businessId", "phone"])

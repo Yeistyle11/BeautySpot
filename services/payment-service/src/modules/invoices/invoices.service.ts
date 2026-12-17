@@ -198,8 +198,7 @@ export class InvoicesService {
       );
     }
 
-    // Cada línea se redondea al guardarse; el subtotal suma esas líneas, así
-    // que la factura impresa suma lo que dice.
+    // El subtotal suma las líneas ya redondeadas.
     let subtotal = 0;
     const items = dto.items.map((item) => {
       const itemTotal = redondearAPesos(

@@ -253,8 +253,7 @@ export class MembershipsService {
     actor?: MembershipActor
   ): Promise<MembershipWithSafeUser[]> {
     if (actor && actor.role !== Role.SUPER_ADMIN) {
-      // El rol del token es el del negocio activo: pertenecer a otro con un rol
-      // menor no da derecho a ver su equipo.
+      // El rol del token solo vale para el negocio activo.
       const belongs =
         actor.businessId === businessId &&
         (await this.findByUserAndBusiness(actor.userId, businessId));

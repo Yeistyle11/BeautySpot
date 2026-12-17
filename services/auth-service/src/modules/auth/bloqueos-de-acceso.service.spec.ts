@@ -24,10 +24,7 @@ const usuario = (cambios: Record<string, unknown> = {}) =>
     ...cambios,
   }) as never;
 
-/**
- * Respuestas de la base por sentencia. Cada clave es un trozo del SQL; la
- * prueba dice qué filas devuelve cada una.
- */
+/** Filas que devuelve la base para cada sentencia, por trozo del SQL. */
 type Respuestas = Partial<
   Record<
     | "leerIp"
@@ -131,7 +128,6 @@ describe("BloqueosDeAccesoService", () => {
       expect(outbox.enqueue).not.toHaveBeenCalled();
     });
 
-    // Lo que corrige el hallazgo: quien falla bloquea su IP, no la cuenta.
     it("al llegar al máximo desde una IP bloquea esa IP y no la cuenta", async () => {
       const { servicio, consulta } = crear({
         sumarIp: [{ fallos: MAX_INTENTOS_FALLIDOS, bloqueos: 0 }],
@@ -164,8 +160,7 @@ describe("BloqueosDeAccesoService", () => {
       );
     });
 
-    // De muchos intentos a la vez que llegan al máximo, el UPDATE condicionado
-    // solo bloquea uno: los demás no escriben ni avisan.
+    // El UPDATE condicionado no encontró nada que bloquear.
     it("si otro intento ya bloqueó, no avisa otra vez", async () => {
       const { servicio, outbox } = crear({
         sumarIp: [{ fallos: MAX_INTENTOS_FALLIDOS, bloqueos: 0 }],
@@ -211,7 +206,6 @@ describe("BloqueosDeAccesoService", () => {
       });
     });
 
-    // Quien insiste desde muchas IP no le llena el buzón al titular.
     it("no avisa si ya se avisó hace poco", async () => {
       const { servicio, outbox } = crear({
         sumarIp: [{ fallos: MAX_INTENTOS_FALLIDOS, bloqueos: 0 }],

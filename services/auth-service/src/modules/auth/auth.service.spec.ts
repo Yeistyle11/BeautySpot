@@ -911,10 +911,9 @@ describe("AuthService", () => {
       expect(bcrypt.hash).toHaveBeenCalledWith(resetDto.newPassword, 12);
       expect(mockUserRepository.update).toHaveBeenCalledWith(
         mockPasswordReset.userId,
-        // Usar el enlace que llegó al buzón también confirma el correo.
         { password: "new-hashed-password", emailVerified: true }
       );
-      // Cambiar la contraseña también levanta los bloqueos, desde toda IP.
+      // Levanta los bloqueos de todas las IP.
       expect(mockBloqueos.levantarTodos).toHaveBeenCalledWith(
         expect.anything(),
         mockPasswordReset.userId
@@ -1257,8 +1256,6 @@ describe("AuthService", () => {
       mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
     });
 
-    // Lo que corrige el pre-secuestro: la contraseña del alta no sobrevive a
-    // la confirmación, la fija quien tiene el buzón.
     it("confirma el correo con la contraseña que elige quien lo confirma", async () => {
       mockEmailVerificationRepository.findOne.mockResolvedValue(
         verificacion as any

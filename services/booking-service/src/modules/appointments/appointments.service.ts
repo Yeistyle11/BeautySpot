@@ -378,8 +378,7 @@ export class AppointmentsService {
       throw new BadRequestException("Ya existe una cita en ese horario");
     }
 
-    // Las comprobaciones de arriba llaman a core; si se comieron el tiempo de
-    // la petición, el gateway ya respondió y la cita no debe guardarse.
+    // No guarda la cita si la petición ya venció.
     exigirTiempoRestante();
 
     // Dentro de la transaccion SERIALIZABLE se repite la comprobacion de

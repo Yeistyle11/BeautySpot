@@ -117,7 +117,6 @@ describe("AuthController", () => {
 
       const result = await controller.login(loginDto as any, "203.0.113.7");
 
-      // La IP que reenvía el gateway llega al servicio, que bloquea por ella.
       expect(mockAuthService.login).toHaveBeenCalledWith(
         loginDto,
         "203.0.113.7"

@@ -1,11 +1,7 @@
 import { ValidateBy, buildMessage } from "class-validator";
 import { claveDeImagenPropia } from "./imagen-propia";
 
-/**
- * Acepta solo una imagen subida a la app, o la cadena vacía para quitarla. Una
- * URL externa haría de píxel de seguimiento: cada vez que alguien viera la
- * imagen, su navegador avisaría a quien la sirve.
- */
+/** Acepta solo una imagen subida a la app, o la cadena vacía para quitarla. */
 export function EsImagenSubida(): PropertyDecorator {
   return ValidateBy({
     name: "esImagenSubida",

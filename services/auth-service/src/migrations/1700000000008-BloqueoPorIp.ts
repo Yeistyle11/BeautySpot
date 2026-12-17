@@ -1,9 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * Los fallos de contraseña se cuentan por cuenta e IP, en
- * `bloqueos_de_acceso`; los de `users` quedan como tope de la cuenta entera.
- * `ultimo_aviso_de_bloqueo` espacia los correos que avisan al titular.
+ * Crea `bloqueos_de_acceso` (fallos por cuenta e IP) y añade
+ * `ultimo_aviso_de_bloqueo` a `users`.
  */
 export class BloqueoPorIp1700000000008 implements MigrationInterface {
   name = "BloqueoPorIp1700000000008";

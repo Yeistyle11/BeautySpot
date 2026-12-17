@@ -12,14 +12,8 @@ function traeCredencial(req: Request): boolean {
 }
 
 /**
- * Autenticación opcional del gateway: si la petición trae un token válido,
- * adjunta el usuario, del que sale el negocio que se inyecta en
- * `x-business-id`; si no trae o no vale, sigue como anónima.
- *
- * Quién puede entrar a cada ruta lo decide el servicio que la tiene, con su
- * `JwtAuthGuard` global y `@Public()`: toda ruta sin `@Public()` exige token
- * allí, y una anónima o con el token caducado recibe 401 de él. Así no hay una
- * segunda lista de rutas públicas que mantener a la par en el gateway.
+ * Autenticación opcional: con un token válido adjunta el usuario; si falta o
+ * no vale, la petición sigue anónima y cada servicio decide con `@Public()`.
  */
 @Injectable()
 export class AuthGatewayGuard extends AuthGuard("jwt") {
@@ -32,11 +26,7 @@ export class AuthGatewayGuard extends AuthGuard("jwt") {
     return true;
   }
 
-  /**
-   * Un token que no vale no adjunta usuario: la petición sigue sin negocio y
-   * el servicio la trata como anónima. Así el login y la renovación funcionan
-   * aunque el navegador aún lleve la cookie caducada.
-   */
+  /** Un token que no vale no adjunta usuario: la petición sigue anónima. */
   handleRequest<TUser>(err: unknown, user: TUser): TUser | undefined {
     if (err || !user) return undefined;
     return user;

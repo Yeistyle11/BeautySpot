@@ -416,10 +416,7 @@ export class EmailService {
     });
   }
 
-  /**
-   * Bienvenida de quien un negocio da de alta en su equipo, con el enlace para
-   * elegir su contraseña (prioridad alta: sin él no puede entrar).
-   */
+  /** Bienvenida de equipo con el enlace de contraseña (prioridad alta). */
   async queueBienvenidaEquipo(
     to: string,
     data: {
@@ -453,8 +450,8 @@ export class EmailService {
   }
 
   /**
-   * Aviso al titular de que se bloqueó el acceso a su cuenta (prioridad alta).
-   * `desdeTodas` distingue el bloqueo de la cuenta entera del de una IP.
+   * Aviso de bloqueo de acceso al titular (prioridad alta). `desdeTodas` marca
+   * el bloqueo de la cuenta entera.
    */
   async queueCuentaBloqueada(
     to: string,

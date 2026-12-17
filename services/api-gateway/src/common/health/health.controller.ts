@@ -5,10 +5,7 @@ import Redis from "ioredis";
 import { ServiceUrlsConfig } from "../../config/service-urls";
 import { REDIS_CLIENT } from "../../modules/redis/redis.module";
 
-/**
- * Lo que vale la salud pública ya medida. La ruta no lleva token: sin esto,
- * cada petición anónima dispararía una consulta a cada servicio y a Redis.
- */
+/** Tiempo que vale la salud pública ya medida. */
 export const VIGENCIA_SALUD_PUBLICA_MS = 5000;
 
 /** Lo que se espera a Redis antes de darlo por caído. */
@@ -51,8 +48,8 @@ export class HealthController {
   }
 
   /**
-   * La última medición si sigue vigente; si no, una nueva, compartida por
-   * todas las peticiones que lleguen mientras se hace.
+   * La última medición si sigue vigente, o una nueva compartida por las
+   * peticiones que lleguen mientras se hace.
    */
   private saludPublica(): Promise<SaludPublica> {
     const ahora = Date.now();

@@ -9,10 +9,7 @@ export const PROXY_TIMEOUT_MS = 10_000;
  */
 export const PROXY_TIMEOUT_SUBIDA_MS = 30_000;
 
-/**
- * Lo que el gateway resta a su propio tiempo límite al fijar el `x-deadline`
- * de la petición: lo que necesita para leer la respuesta y devolverla.
- */
+/** Lo que el gateway resta a su tiempo límite al fijar el `x-deadline`. */
 export const PROXY_MARGEN_DEADLINE_MS = 500;
 
 /**
@@ -165,10 +162,7 @@ export const HORAS_VERIFICACION_CORREO = 24;
 /** Fallos de contraseña seguidos que bloquean la cuenta desde una IP. */
 export const MAX_INTENTOS_FALLIDOS = 5;
 
-/**
- * Fallos seguidos que bloquean una cuenta desde todas las IP. Es el tope de un
- * ataque repartido entre muchas; el de cada IP es `MAX_INTENTOS_FALLIDOS`.
- */
+/** Fallos seguidos que bloquean una cuenta desde todas las IP. */
 export const MAX_INTENTOS_FALLIDOS_CUENTA = 50;
 
 /** Horas mínimas entre dos avisos de bloqueo al titular de una cuenta. */

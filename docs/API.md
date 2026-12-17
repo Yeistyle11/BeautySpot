@@ -260,8 +260,7 @@ es para felicitar al cliente, y se rechaza un día que no existe, futuro o de
 hace más de 120 años.
 
 `/verify-email` recibe `{ token, password }`: la contraseña con la que se entra
-es la que se elige al confirmar, no la del alta. Si valiera la del alta, quien
-registrara un correo ajeno seguiría entrando cuando su dueño lo confirmara.
+es la que se elige al confirmar, no la del alta.
 Gastar el token anula los demás enlaces pendientes de la cuenta.
 
 `/login` cuenta los fallos por cuenta e IP (la de `x-client-ip`, que pone el
@@ -326,8 +325,7 @@ conceder el rol OWNER: solo el OWNER o el SUPER_ADMIN. El auto-alta del dueño a
 registrar su negocio (vía interna) nace ya aceptado.
 
 `GET /business/:businessId` solo responde para el negocio activo del token (o
-para SUPER_ADMIN): el rol del token es el de ese negocio, y pertenecer a otro
-con un rol menor no da acceso a su equipo (**403**).
+para SUPER_ADMIN); para otro negocio responde **403**.
 
 ### Internos
 

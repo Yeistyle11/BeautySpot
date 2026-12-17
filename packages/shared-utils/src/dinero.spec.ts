@@ -6,8 +6,6 @@ describe("redondearAPesos", () => {
     expect(redondearAPesos(10.454)).toBe(10.45);
   });
 
-  // Sin redondear, 0.1 + 0.2 - 0.3 da 5.55e-17: la caja pedía un motivo
-  // para un descuadre que no existe.
   it("absorbe el error de la coma flotante", () => {
     expect(redondearAPesos(0.1 + 0.2 - 0.3)).toBe(0);
     expect(redondearAPesos(0.1 + 0.2)).toBe(0.3);

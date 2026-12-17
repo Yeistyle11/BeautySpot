@@ -7,26 +7,21 @@ import type { NextFunction, Request, Response } from "express";
 export const REQUEST_ID_HEADER = "x-request-id";
 
 /**
- * Cabecera con el instante (epoch en ms) a partir del cual nadie espera ya la
- * respuesta. La pone el gateway según su propio tiempo límite y cada servicio
- * la reenvía en sus llamadas internas.
+ * Cabecera con el instante (epoch en ms) en que vence la petición. La pone el
+ * gateway y cada servicio la reenvía en sus llamadas internas.
  */
 export const DEADLINE_HEADER = "x-deadline";
 
-/** Lo más lejos que se acepta un deadline entrante, por si llega disparatado. */
+/** Lo más lejos que se acepta un deadline entrante. */
 export const DEADLINE_MAXIMO_MS = 30_000;
 
-/**
- * Forma de un identificador aceptable: el UUID del gateway o el de un
- * cliente razonable. Cualquier otra cosa se sustituye, porque acaba en cada
- * línea de log y en cada evento.
- */
+/** Forma aceptada de un identificador entrante; cualquier otro se sustituye. */
 const ID_VALIDO = /^[A-Za-z0-9-]{1,64}$/;
 
 /** Datos que acompañan a una petición durante todo su recorrido. */
 export interface ContextoPeticion {
   requestId: string;
-  /** Epoch en ms a partir del cual la respuesta ya no le sirve a nadie. */
+  /** Epoch en ms en que vence la petición. */
   deadline?: number;
 }
 
@@ -43,7 +38,7 @@ export function deadlineActual(): number | undefined {
 }
 
 /**
- * Milisegundos que quedan antes del deadline de la petición en curso, o
+ * Milisegundos que quedan hasta el deadline de la petición en curso, o
  * `undefined` si no hay deadline (un evento, un trabajo programado).
  */
 export function tiempoRestanteMs(): number | undefined {
@@ -51,20 +46,13 @@ export function tiempoRestanteMs(): number | undefined {
   return deadline === undefined ? undefined : deadline - Date.now();
 }
 
-/**
- * Si quien hizo la petición sigue esperando la respuesta. Se consulta antes
- * de escribir algo que el usuario no verá confirmado si ya se le dio un 504.
- */
+/** Si la petición en curso no ha vencido. */
 export function quedaTiempo(): boolean {
   const restante = tiempoRestanteMs();
   return restante === undefined || restante > 0;
 }
 
-/**
- * Lanza un 503 si quien hizo la petición ya no espera la respuesta. Va justo
- * antes de la escritura: confirmar algo cuando el gateway ya respondió 504
- * deja al usuario reintentando contra lo que en realidad sí se guardó.
- */
+/** Lanza un 503 si la petición en curso ha vencido. */
 export function exigirTiempoRestante(): void {
   if (quedaTiempo()) return;
   throw new ServiceUnavailableException(

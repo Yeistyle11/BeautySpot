@@ -73,11 +73,7 @@ export class CoreEventListeners {
     );
   }
 
-  /**
-   * Confirma el canje: el cobro que gastaba los puntos ya consta. El saldo lo
-   * descontó la reserva previa al cobro; aquí solo se marca que no hay nada
-   * que devolver.
-   */
+  /** Confirma el canje del cobro registrado; el saldo no se toca. */
   @RabbitSubscribe(suscripcion("core", EventNames.PAYMENT_POINTS_REDEEMED))
   async handlePointsRedeemed(event: PointsRedeemedEvent): Promise<void> {
     const { paymentId, businessId, solicitudId, points } = event.payload;

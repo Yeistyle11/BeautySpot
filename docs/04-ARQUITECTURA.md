@@ -79,7 +79,7 @@ una de ellas**:
    (firma y expiracion), `AuthGatewayGuard` adjunta el usuario; si no trae o no
    vale, la peticion sigue como anonima. Que ruta es publica lo decide cada
    servicio con su `JwtAuthGuard` global y `@Public()`: sin `@Public()`, el
-   servicio responde 401. Tampoco aqui hay tabla de rutas publicas que mantener.
+   servicio responde 401.
    La revocacion por `tokenVersion` la comprueba cada microservicio (5.3).
 3. **Resolver el tenant**: saca el negocio del token y lo inyecta como
    `x-business-id`. **El cliente no puede falsificarlo**, porque la cabecera se
@@ -89,7 +89,7 @@ una de ellas**:
 5. **Cortar cuando un servicio cae**: cada reenvio va dentro de un circuit
    breaker por servicio, con timeout (`PROXY_TIMEOUT_MS`). El servicio recibe
    ese limite como `x-deadline` y lo respeta en sus llamadas internas y antes
-   de escribir, para no confirmar algo cuando el gateway ya respondio 504.
+   de escribir.
 
 **Quien autoriza es cada servicio**, con `@Roles(...)` y `RolesGuard` sobre el
 token que el gateway reenvia. Ponerlo en el gateway obligaria a tener aqui una
@@ -229,8 +229,7 @@ fidelidad o a incrementar dos veces la metrica del dia.
 
 7. Respuesta al cliente: { message } — sin tokens ni usuario; la cuenta no
    entra hasta canjear el enlace en POST /api/v1/auth/verify-email, donde
-   se vuelve a elegir la contraseña: la que vale es la de quien tiene el
-   buzon, no la del alta
+   se elige la contraseña
 ```
 
 Si el correo **ya tiene cuenta** no se crea nada, pero la respuesta es la misma:
@@ -261,10 +260,9 @@ dueño de la cuenta con el enlace para recuperar la contraseña.
 5. Si falla, suma un fallo a dos contadores:
    a. El de la cuenta desde esa IP (bloqueos_de_acceso): al llegar a 5
       bloquea esa IP 15 min, y cada bloqueo encadenado dobla la espera hasta
-      24 h. Quien prueba contraseñas ajenas se bloquea a si mismo; el titular
-      sigue entrando desde la suya
+      24 h
    b. El de la cuenta entera (users.failed_login_attempts): al llegar a 50,
-      el mismo bloqueo para todas las IP, contra un ataque repartido
+      el mismo bloqueo para todas las IP
    c. Cada bloqueo avisa al titular por correo (auth.cuenta.bloqueada), a lo
       sumo una vez por hora. Recuperar la contraseña levanta todos
 

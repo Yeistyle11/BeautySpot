@@ -185,8 +185,6 @@ describe("CircuitBreakerService", () => {
       Date.now = jest.fn(() => 61001) as any;
     }
 
-    // Mientras se tantea, el resto del tráfico no se suma a hundir al
-    // servicio que intenta recuperarse.
     it("en HALF_OPEN deja pasar solo tres pruebas a la vez", async () => {
       await abrir();
       const pendientes: Array<() => void> = [];
@@ -216,7 +214,6 @@ describe("CircuitBreakerService", () => {
       Date.now = jest.fn(() => 200000) as any;
       await service.execute("booking", () => Promise.resolve("ok"));
 
-      // Los dos éxitos de la recuperación anterior no cuentan.
       expect(service.getStateInfo("booking")?.state).toBe(
         CircuitState.HALF_OPEN
       );

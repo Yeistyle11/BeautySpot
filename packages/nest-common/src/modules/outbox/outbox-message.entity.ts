@@ -54,8 +54,8 @@ export class OutboxMessageEntity {
   payload!: Record<string, unknown>;
 
   /**
-   * Id de la petición que escribió el evento; viaja como `correlationId` para
-   * seguir la traza hasta el consumidor. Vacío fuera de una petición.
+   * Id de la petición que escribió el evento, publicado como `correlationId`.
+   * Vacío fuera de una petición.
    */
   @Column({
     type: "varchar",

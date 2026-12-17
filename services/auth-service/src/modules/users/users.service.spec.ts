@@ -650,8 +650,6 @@ describe("UsersService", () => {
       await service.createStaff("business-123", dto, Role.OWNER);
     };
 
-    // El admin no elige la contraseña de otro ni da su correo por bueno: la
-    // cuenta nace sin una con la que entrar y sin confirmar.
     it("la cuenta nace sin contraseña usable y con el correo sin confirmar", async () => {
       await darDeAlta();
 

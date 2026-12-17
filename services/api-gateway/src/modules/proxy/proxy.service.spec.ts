@@ -49,8 +49,6 @@ describe("ProxyService", () => {
       } as never;
     }
 
-    // Auth bloquea por cuenta e IP: si valiera la que manda el cliente, quien
-    // ataca rotaría la cabecera y quien bloquea al titular pondría la suya.
     it("envía la IP que resolvió el gateway, no la que dice el cliente", () => {
       const headers = service.buildForwardedHeaders({
         method: "POST",
@@ -115,8 +113,6 @@ describe("ProxyService", () => {
       expect(headers["x-branch-id"]).toBe("sede-1");
     });
 
-    // El servicio no debe empezar escrituras cuya respuesta ya no llegaría:
-    // el deadline cae antes de que el gateway corte por su lado.
     it("fija el deadline un poco antes de su propio tiempo límite", () => {
       const antes = Date.now();
       const headers = service.buildForwardedHeaders(peticion(undefined));

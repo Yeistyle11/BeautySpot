@@ -10,10 +10,8 @@ const ATACANTE = "198.51.100.66";
 const TITULAR = "203.0.113.7";
 
 /**
- * Comprueba contra Postgres real que los fallos se cuentan por cuenta e IP:
- * quien falla bloquea su IP y no la del titular, los intentos simultáneos
- * bloquean una sola vez y el titular recibe un único aviso
- * (`npm run test:int`).
+ * Bloqueo por cuenta e IP contra Postgres real: concurrencia, aviso único y
+ * levantamiento (`npm run test:int`).
  */
 describe("Integración: bloqueo de acceso por cuenta e IP", () => {
   let dataSource: DataSource;
