@@ -19,11 +19,14 @@ import { CsrfOriginGuard } from "./modules/session/csrf-origin.guard";
 import helmet from "helmet";
 
 /**
- * Lo que el gateway necesita para arrancar: las URLs de los servicios y los
- * dos secretos que comparte con el resto.
+ * Lo que el gateway necesita para arrancar: las URLs de los servicios, los dos
+ * secretos que comparte con el resto y, en producción, cuántos proxies hay
+ * delante. Sin ese número, req.ip es la del balanceador y el límite de
+ * credenciales por IP pasa a ser uno solo para todo el mundo.
  */
 const REQUISITOS: RequisitosDeEntorno = {
   secretos: ["JWT_SECRET", "INTERNAL_API_SECRET"],
+  enterosEnProduccion: ["TRUST_PROXY"],
   urls: [
     "AUTH_SERVICE_URL",
     "CORE_SERVICE_URL",

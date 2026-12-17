@@ -1,5 +1,8 @@
 import type Redis from "ioredis";
-import { HealthController } from "./health.controller";
+import {
+  HealthController,
+  VIGENCIA_SALUD_PUBLICA_MS,
+} from "./health.controller";
 import { ServiceUrlsConfig } from "../../config/service-urls";
 
 const urls = {
@@ -153,5 +156,67 @@ describe("HealthController del gateway", () => {
     expect(new Date(resultado.timestamp).toISOString()).toBe(
       resultado.timestamp
     );
+  });
+
+  describe("caché de la salud pública", () => {
+    afterEach(() => jest.useRealTimers());
+
+    // Es una ruta sin token: sin caché, cada visita anónima consultaba a
+    // todos los servicios y a Redis.
+    it("reutiliza la medición mientras está vigente", async () => {
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+      global.fetch = fetchMock as never;
+      const salud = controlador();
+
+      await salud.check();
+      await salud.check();
+
+      expect(fetchMock).toHaveBeenCalledTimes(Object.keys(urls).length);
+    });
+
+    it("las peticiones simultáneas comparten una sola medición", async () => {
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+      global.fetch = fetchMock as never;
+      const salud = controlador();
+
+      await Promise.all([salud.check(), salud.check(), salud.check()]);
+
+      expect(fetchMock).toHaveBeenCalledTimes(Object.keys(urls).length);
+    });
+
+    it("pasada la vigencia vuelve a medir", async () => {
+      jest.useFakeTimers({ now: 0 });
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+      global.fetch = fetchMock as never;
+      const salud = controlador();
+
+      await salud.check();
+      jest.setSystemTime(VIGENCIA_SALUD_PUBLICA_MS + 1);
+      await salud.check();
+
+      expect(fetchMock).toHaveBeenCalledTimes(2 * Object.keys(urls).length);
+    });
+
+    it("el degradado cacheado sigue respondiendo 503", async () => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: false }) as never;
+      const salud = controlador();
+      const res = { status: jest.fn() };
+
+      await salud.check();
+      await salud.check(res as never);
+
+      expect(res.status).toHaveBeenCalledWith(503);
+    });
+
+    it("el detalle siempre mide de nuevo", async () => {
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+      global.fetch = fetchMock as never;
+      const salud = controlador();
+
+      await salud.detalle();
+      await salud.detalle();
+
+      expect(fetchMock).toHaveBeenCalledTimes(2 * Object.keys(urls).length);
+    });
   });
 });

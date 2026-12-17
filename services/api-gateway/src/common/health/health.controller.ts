@@ -5,15 +5,29 @@ import Redis from "ioredis";
 import { ServiceUrlsConfig } from "../../config/service-urls";
 import { REDIS_CLIENT } from "../../modules/redis/redis.module";
 
+/**
+ * Lo que vale la salud pública ya medida. La ruta no lleva token: sin esto,
+ * cada petición anónima dispararía una consulta a cada servicio y a Redis.
+ */
+export const VIGENCIA_SALUD_PUBLICA_MS = 5000;
+
 /** Lo que se espera a Redis antes de darlo por caído. */
 const ESPERA_A_REDIS_MS = 1000;
 
 /** Estado de un backend visto desde el gateway. */
 type EstadoDeServicio = "healthy" | "unhealthy" | "unreachable";
 
+/** Lo que responde la salud pública: el estado del conjunto, sin desglose. */
+interface SaludPublica {
+  status: "healthy" | "degraded";
+  timestamp: string;
+}
+
 /** Expone /health, con el desglose por servicio detrás del secreto interno. */
 @Controller("health")
 export class HealthController {
+  private medicion?: { hasta: number; resultado: Promise<SaludPublica> };
+
   constructor(
     private serviceUrls: ServiceUrlsConfig,
     @Inject(REDIS_CLIENT) private redis: Redis
@@ -29,15 +43,31 @@ export class HealthController {
    */
   @Get()
   async check(@Res({ passthrough: true }) res?: Response) {
-    const estados = await this.estadoDeCadaServicio();
-    if (!this.todosSanos(estados)) {
+    const salud = await this.saludPublica();
+    if (salud.status !== "healthy") {
       res?.status(HttpStatus.SERVICE_UNAVAILABLE);
     }
+    return salud;
+  }
 
-    return {
-      status: this.todosSanos(estados) ? "healthy" : "degraded",
-      timestamp: new Date().toISOString(),
-    };
+  /**
+   * La última medición si sigue vigente; si no, una nueva, compartida por
+   * todas las peticiones que lleguen mientras se hace.
+   */
+  private saludPublica(): Promise<SaludPublica> {
+    const ahora = Date.now();
+    if (this.medicion && ahora < this.medicion.hasta) {
+      return this.medicion.resultado;
+    }
+
+    const resultado = this.estadoDeCadaServicio().then(
+      (estados): SaludPublica => ({
+        status: this.todosSanos(estados) ? "healthy" : "degraded",
+        timestamp: new Date().toISOString(),
+      })
+    );
+    this.medicion = { hasta: ahora + VIGENCIA_SALUD_PUBLICA_MS, resultado };
+    return resultado;
   }
 
   /** Igual que el anterior, con el detalle por servicio. Exige el secreto interno. */

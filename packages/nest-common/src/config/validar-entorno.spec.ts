@@ -161,6 +161,37 @@ describe("validarEntorno", () => {
     });
   });
 
+  describe("enteros en producción", () => {
+    const requisitos = { enterosEnProduccion: ["TRUST_PROXY"] };
+
+    // Sin TRUST_PROXY todo el tráfico comparte la IP del balanceador y el
+    // límite de credenciales por IP pasa a ser uno solo para todos.
+    it("en producción reclama el que falta", () => {
+      expect(problemasDelEntorno({}, requisitos, true)).toEqual([
+        "TRUST_PROXY no está definida",
+      ]);
+    });
+
+    it("en producción rechaza lo que no es un entero", () => {
+      expect(
+        problemasDelEntorno({ TRUST_PROXY: "true" }, requisitos, true)
+      ).toEqual(['TRUST_PROXY debe ser un entero: "true"']);
+    });
+
+    it("en producción acepta un entero, también 0", () => {
+      expect(
+        problemasDelEntorno({ TRUST_PROXY: "2" }, requisitos, true)
+      ).toEqual([]);
+      expect(
+        problemasDelEntorno({ TRUST_PROXY: "0" }, requisitos, true)
+      ).toEqual([]);
+    });
+
+    it("en desarrollo puede faltar", () => {
+      expect(problemasDelEntorno({}, requisitos, false)).toEqual([]);
+    });
+  });
+
   // Quien despliega con tres variables mal prefiere verlas de una vez a
   // descubrirlas en tres reinicios.
   it("junta todos los problemas en un solo error", () => {

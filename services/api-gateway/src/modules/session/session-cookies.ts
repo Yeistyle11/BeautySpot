@@ -95,7 +95,12 @@ export function leerCookie(req: Request, nombre: string): string | undefined {
     const separador = parte.indexOf("=");
     if (separador === -1) continue;
     if (parte.slice(0, separador).trim() !== nombre) continue;
-    return decodeURIComponent(parte.slice(separador + 1).trim());
+    // Una cookie mal codificada ("%") es como no traerla, no un 500.
+    try {
+      return decodeURIComponent(parte.slice(separador + 1).trim());
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }

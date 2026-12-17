@@ -18,6 +18,7 @@ import {
   PROXY_TIMEOUT_SUBIDA_MS,
 } from "@beautyspot/shared-constants";
 import { ServiceUrlsConfig } from "../../config/service-urls";
+import { nombreDeServicio } from "../../config/nombre-de-servicio";
 import { ACCESS_COOKIE, leerCookie } from "../session/session-cookies";
 
 /** Cuerpo que se reenvía byte a byte, sin decodificar: un PDF, una imagen. */
@@ -255,8 +256,7 @@ export class ProxyService {
     return token ? `Bearer ${token}` : undefined;
   }
 
-  /** Quita el sufijo "-service" para que "auth-service" y "auth" resuelvan igual. */
   private normalize(serviceName: string): string {
-    return serviceName.replace("-service", "");
+    return nombreDeServicio(serviceName);
   }
 }

@@ -18,6 +18,11 @@ export interface RequisitosDeEntorno {
    * lo explota.
    */
   distintos?: [string, string][];
+  /**
+   * Variables que en producción deben venir con un entero no negativo. En
+   * desarrollo pueden faltar: valen los valores por defecto.
+   */
+  enterosEnProduccion?: string[];
 }
 
 /**
@@ -71,6 +76,17 @@ export function problemasDelEntorno(
     const valorOtro = entorno[otro]?.trim();
     if (valorUno && valorOtro && valorUno === valorOtro) {
       problemas.push(`${uno} y ${otro} tienen el mismo valor y deben diferir`);
+    }
+  }
+
+  if (esProduccion) {
+    for (const nombre of requisitos.enterosEnProduccion ?? []) {
+      const valor = entorno[nombre]?.trim();
+      if (!valor) {
+        problemas.push(`${nombre} no está definida`);
+      } else if (!/^\d+$/.test(valor)) {
+        problemas.push(`${nombre} debe ser un entero: "${valor}"`);
+      }
     }
   }
 
