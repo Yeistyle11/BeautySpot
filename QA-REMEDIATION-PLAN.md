@@ -1983,8 +1983,8 @@ Grupos por causa raíz:
 | BS-128 | Alta    | G11   | Pagos        | Un reembolso parcial marca todo el pago REFUNDED               | M        | ✅     |
 | BS-129 | Alta    | G11   | Pagos        | Corregir un cobro compite con reembolsarlo                     | S        | ✅     |
 | BS-130 | Media   | G11   | Pagos        | Cobrar dos veces la misma cita responde 500                    | XS       | ✅     |
-| BS-131 | Media   | G11   | Pagos        | Canje de puntos: saga sin compensación duradera                | M        | ⬜     |
-| BS-132 | Media   | G11   | Pagos        | Dinero en coma flotante; faltan CHECK de dominio               | S        | ⬜     |
+| BS-131 | Media   | G11   | Pagos        | Canje de puntos: saga sin compensación duradera                | M        | ✅     |
+| BS-132 | Media   | G11   | Pagos        | Dinero en coma flotante; faltan CHECK de dominio               | S        | ✅     |
 | BS-133 | Alta    | G12   | Común        | La caché guarda el valor de respaldo (zona, política, horario) | S        | ✅     |
 | BS-134 | Alta    | G12   | Facturas     | Factura con serie e IVA por defecto si core no responde        | XS       | ✅     |
 | BS-135 | Alta    | G12   | Avisos       | Avisos perdidos y marcados como procesados                     | S        | ✅     |
@@ -2072,6 +2072,9 @@ Grupos por causa raíz:
 | BS-139 | Deadline propagado (`x-deadline`) en vez de bajar los timeouts: cada llamada interna espera lo que quede, y booking no escribe sin él |
 | BS-140 | El gateway autentica de forma opcional; qué ruta es pública lo decide cada servicio con `@Public()`, sin lista en el gateway          |
 | BS-140 | Un token caducado o no válido no da 401 en el gateway: sigue anónima, y así login y renovación funcionan con la cookie vieja          |
+| BS-131 | La reserva de puntos vive en core por intento de cobro (`solicitudId`), con estado; el evento del cobro la confirma                   |
+| BS-131 | La compensación duradera es un barrido en core: a los 15 min pregunta a payment; sin respuesta no devuelve nada                       |
+| BS-132 | Las migraciones de los CHECK se detienen si hay filas que los incumplen: los datos de dinero no se corrigen a ciegas                  |
 
 ## Pendiente de decidir
 
@@ -2319,6 +2322,28 @@ contents: read`; `npm audit --omit=dev --audit-level=critical` corre en
   - El reseteo consume el token con `WHERE used_at IS NULL` y limpia el bloqueo.
   - El bucket de cuenta del gateway es por operación.
   - Falta lo que está en «Pendiente de decidir».
+
+### G11 · Dinero (BS-131, BS-132) ✅
+
+- **Canje de puntos (BS-131):** core guarda cada canje en `canjes_de_puntos`,
+  uno por `(business_id, solicitud_id)` con estado RESERVADO, CONFIRMADO o
+  DEVUELTO (`CanjesService`). `puntos/reservar` con el mismo intento no
+  descuenta de nuevo (una reserva simultánea choca con el único y su
+  transacción se deshace); `puntos/devolver` solo actúa sobre lo reservado.
+  `payment.points.redeemed` lleva el `solicitudId` y confirma el canje.
+  `CanjesHuerfanosWorker` (cada 5 min, `CANJES_BARRIDO_INTERVAL_MS`) revisa
+  los reservados de más de 15 min contra `GET
+/internal/payments/por-solicitud/:solicitudId`. Payment exige `solicitudId`
+  para canjear, y un reenvío que devuelve el cobro previo ya no devuelve sus
+  puntos.
+- **Redondeo (BS-132):** `redondearAPesos` en `@beautyspot/shared-utils` (con
+  `Number.EPSILON`). La factura manual redondea por línea; el arqueo, al
+  acumular y antes de comparar.
+- **CHECK (BS-132):** `CHK_payments_importes`, `CHK_clients_loyalty_points` y
+  `CHK_reviews_rating`, en la entidad y en la migración. `insertarFila`
+  rellena los numéricos con 1.
+- **Sin ejecutar:** las pruebas de integración (Docker apagado): las tres
+  `schema-migrations`, `canje-de-puntos` de core (nueva) y de payment.
 
 ### G13 · Gateway y llamadas internas (BS-139…BS-142) ✅
 
