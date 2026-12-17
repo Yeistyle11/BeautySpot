@@ -2000,9 +2000,9 @@ Grupos por causa raíz:
 | BS-145 | Media   | G14   | Agenda       | PROFESSIONAL extrae contactos buscando en la agenda            | S        | ✅     |
 | BS-146 | Media   | G14   | Negocio      | Un ADMIN puede dar de baja el negocio                          | XS       | ✅     |
 | BS-147 | Alta    | G14   | Sesión       | Bloqueo por intentos evadible con peticiones en paralelo       | S        | ✅     |
-| BS-148 | Media   | G14   | Sesión       | Bloqueo dirigido de cuenta ajena que el reseteo no levanta     | S        | 🟨     |
-| BS-149 | Media   | G14   | Sesión       | Pre-secuestro de cuenta con un correo ajeno                    | S        | ⬜     |
-| BS-150 | Baja    | G14   | Varios       | Staff de otro negocio, campos sin tope, imágenes externas      | XS       | ⬜     |
+| BS-148 | Media   | G14   | Sesión       | Bloqueo dirigido de cuenta ajena que el reseteo no levanta     | S        | ✅     |
+| BS-149 | Media   | G14   | Sesión       | Pre-secuestro de cuenta con un correo ajeno                    | S        | ✅     |
+| BS-150 | Baja    | G14   | Varios       | Staff de otro negocio, campos sin tope, imágenes externas      | XS       | ✅     |
 | BS-151 | Alta    | G15   | Clientes     | Fusionar fichas con contactos complementarios da 500           | S        | ✅     |
 | BS-152 | Alta    | G15   | Marketplace  | Los perfiles de profesional no se crean en producción          | M        | ✅     |
 | BS-153 | Media   | G15   | Agenda       | La reserva serializable choca entre profesionales              | M        | ⬜     |
@@ -2075,12 +2075,12 @@ Grupos por causa raíz:
 | BS-131 | La reserva de puntos vive en core por intento de cobro (`solicitudId`), con estado; el evento del cobro la confirma                   |
 | BS-131 | La compensación duradera es un barrido en core: a los 15 min pregunta a payment; sin respuesta no devuelve nada                       |
 | BS-132 | Las migraciones de los CHECK se detienen si hay filas que los incumplen: los datos de dinero no se corrigen a ciegas                  |
+| BS-148 | El bloqueo por fallos es por cuenta+IP (5) con un tope de cuenta entera (50), y avisa al titular; sin CAPTCHA ni servicio externo     |
+| BS-149 | La contraseña se elige al confirmar el correo; la del alta no sobrevive a la confirmación                                             |
+| BS-149 | El alta de staff no lleva contraseña: la persona la elige desde un enlace de 72 h que también confirma su correo                      |
 
 ## Pendiente de decidir
 
-- **BS-148 (resto):** bloqueo por cuenta+IP o CAPTCHA, y aviso por correo al
-  titular cuando su cuenta se bloquea (evento y plantilla nuevos en
-  notification).
 - **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.
 - **BS-172 (resto):** desplegar la imagen que validó CI exige un registro
   (GHCR): CI publica las 9 imágenes por versión y el VPS las descarga en vez
@@ -2299,7 +2299,7 @@ contents: read`; `npm audit --omit=dev --audit-level=critical` corre en
   - `infra/caddy/Caddyfile` versionado y DEPLOY.md §6 con la lista del
     servidor (cortafuegos, SSH con clave, parches automáticos).
 
-### G14 · Aislamiento (BS-143…BS-147 ✅, BS-148 🟨)
+### G14 · Aislamiento y sesión (BS-143…BS-150) ✅
 
 - **Staff (BS-143):** `exigirCuentaSoloDeEsteNegocio` (auth) rechaza editar a
   quien es OWNER de algún negocio o tiene otra membresía activa. `toggleActive`
@@ -2321,7 +2321,25 @@ contents: read`; `npm audit --omit=dev --audit-level=critical` corre en
     bloqueo lo escribe un único UPDATE condicionado.
   - El reseteo consume el token con `WHERE used_at IS NULL` y limpia el bloqueo.
   - El bucket de cuenta del gateway es por operación.
-  - Falta lo que está en «Pendiente de decidir».
+  - Los fallos se cuentan por cuenta e IP en `bloqueos_de_acceso`
+    (`BloqueosDeAccesoService`): a los 5 se bloquea esa IP, con la escalada de
+    siempre, y la cuenta entera a los 50. El gateway manda `x-client-ip`
+    (`@IpDelCliente`) y descarta la del cliente. Cada bloqueo encola
+    `auth.cuenta.bloqueada` (plantilla `cuenta-bloqueada`), a lo sumo uno por
+    hora. El reseteo levanta los de todas las IP.
+- **Pre-secuestro (BS-149):** `POST /auth/verify-email` recibe `{ token,
+password }` y la contraseña elegida sustituye a la del alta; el token se
+  gasta con un UPDATE condicionado y anula los demás. La página
+  `/verify-email` pide la contraseña. `createStaff` crea la cuenta sin
+  contraseña usable y sin confirmar, y `auth.staff.alta` lleva un enlace de
+  72 h en la bienvenida de equipo; `resetPassword` confirma el correo.
+- **Fugas menores (BS-150):** `GET /memberships/business/:id` solo para el
+  negocio activo. Topes en `notes` (1000), `guestName` y `serviceName` (200).
+  La imagen de servicio pasa por `asegurarImagenPropia` y el avatar por
+  `@EsImagenSubida`. Los compose publican los puertos en `127.0.0.1`.
+- **Sin ejecutar:** las pruebas de integración (Docker apagado):
+  `schema-migrations` de auth con `bloqueos_de_acceso` y la nueva
+  `bloqueos-de-acceso` de auth.
 
 ### G11 · Dinero (BS-131, BS-132) ✅
 
