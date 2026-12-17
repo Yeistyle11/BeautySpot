@@ -72,7 +72,8 @@ export const EJEMPLOS_DE_CORREO: Record<string, Record<string, unknown>> = {
   "bienvenida-equipo": {
     clientName: "Julián Cardona",
     businessName: "Barbería La Noche",
-    enlacePanel: `${APP}/login`,
+    enlaceContrasena: `${APP}/reset-password?token=5b2e7a`,
+    expiryHours: 72,
   },
   "invoice-generated": {
     ...NEGOCIO,

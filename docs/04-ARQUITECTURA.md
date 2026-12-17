@@ -228,7 +228,9 @@ fidelidad o a incrementar dos veces la metrica del dia.
 6. Notification Service consume ambos: bienvenida y enlace de confirmacion
 
 7. Respuesta al cliente: { message } — sin tokens ni usuario; la cuenta no
-   entra hasta canjear el enlace en POST /api/v1/auth/verify-email
+   entra hasta canjear el enlace en POST /api/v1/auth/verify-email, donde
+   se vuelve a elegir la contraseña: la que vale es la de quien tiene el
+   buzon, no la del alta
 ```
 
 Si el correo **ya tiene cuenta** no se crea nada, pero la respuesta es la misma:
@@ -399,13 +401,14 @@ el negocio, pero vive en la base de auth, junto a `users`.
 Los nombres canonicos viven en `packages/event-types/src/index.ts` (`EventNames`),
 compartidos por productores y consumidores para que nadie escriba la cadena a
 mano. Son **39 nombres declarados** con el patron `{servicio}.{agregado}.{accion}`,
-de los que hoy circulan 35.
+de los que hoy circulan 36.
 
 | Routing key                         | Publica          | Consume                                  |
 | ----------------------------------- | ---------------- | ---------------------------------------- |
 | `auth.user.registered`              | Auth             | Notification                             |
 | `auth.registro.duplicado`           | Auth             | Notification                             |
 | `auth.cuenta.bloqueada`             | Auth             | Notification                             |
+| `auth.staff.alta`                   | Auth             | Notification                             |
 | `auth.user.logged-in`               | Auth             | —                                        |
 | `auth.password-reset.requested`     | Auth             | Notification                             |
 | `auth.email-verification.requested` | Auth             | Notification                             |

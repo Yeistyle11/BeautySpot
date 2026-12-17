@@ -22,7 +22,10 @@ import { LoginDto } from "./dto/login.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { Role, IJwtPayload, Membresia } from "@beautyspot/shared-types";
-import { HORAS_VERIFICACION_CORREO } from "@beautyspot/shared-constants";
+import {
+  HORAS_ALTA_DE_STAFF,
+  HORAS_VERIFICACION_CORREO,
+} from "@beautyspot/shared-constants";
 import { EmailVerification } from "../../entities/email-verification.entity";
 import { EventNames } from "@beautyspot/event-types";
 import {
@@ -184,35 +187,75 @@ export class AuthService {
     });
   }
 
-  /** Marca el correo como verificado y gasta el token. */
-  async verifyEmail(token: string): Promise<{ message: string }> {
+  /** Busca el enlace de confirmación si sigue sin usar y sin vencer. */
+  private async verificacionVigente(
+    token: string
+  ): Promise<EmailVerification | null> {
     const verificacion = await this.emailVerificationRepository.findOne({
       where: { tokenHash: hashResetToken(token) },
     });
-
     if (
       !verificacion ||
       verificacion.usedAt ||
       verificacion.expiresAt.getTime() <= Date.now()
     ) {
+      return null;
+    }
+    return verificacion;
+  }
+
+  /** Indica si el enlace de confirmación sirve todavía, sin consumirlo. */
+  async tokenDeVerificacionValido(token: string): Promise<{ valido: boolean }> {
+    return { valido: Boolean(await this.verificacionVigente(token)) };
+  }
+
+  /**
+   * Confirma el correo y fija la contraseña de la cuenta. La elige quien
+   * demuestra tener el buzón: si valiera la del alta, quien registró un correo
+   * ajeno seguiría entrando cuando su dueño lo confirmara.
+   */
+  async verifyEmail(
+    token: string,
+    password: string
+  ): Promise<{ message: string }> {
+    const verificacion = await this.verificacionVigente(token);
+    if (!verificacion) {
       throw new BadRequestException("El enlace no es válido o ya venció");
     }
 
+    const hashedPassword = await bcrypt.hash(password, this.getSaltRounds());
+
     await this.dataSource.transaction(async (manager) => {
-      await manager
-        .getRepository(User)
-        .update(verificacion.userId, { emailVerified: true });
-      await manager
-        .getRepository(EmailVerification)
-        .update(verificacion.id, { usedAt: new Date() });
+      const repo = manager.getRepository(EmailVerification);
+      const usadoEn = new Date();
+      // Consumido solo si sigue sin usar: de dos envíos del mismo enlace a la
+      // vez, uno fija la contraseña y el otro recibe el error.
+      const { affected } = await repo.update(
+        { id: verificacion.id, usedAt: IsNull() },
+        { usedAt: usadoEn }
+      );
+      if (!affected) {
+        throw new BadRequestException("El enlace no es válido o ya venció");
+      }
+      await manager.getRepository(User).update(verificacion.userId, {
+        emailVerified: true,
+        password: hashedPassword,
+      });
+      // Los demás enlaces pendientes de la cuenta dejan de servir.
+      await repo.update(
+        { userId: verificacion.userId, usedAt: IsNull() },
+        { usedAt: usadoEn }
+      );
+      await this.logAction(
+        verificacion.userId,
+        "EMAIL_VERIFIED",
+        "users",
+        verificacion.userId,
+        manager
+      );
     });
 
-    await this.logAction(
-      verificacion.userId,
-      "EMAIL_VERIFIED",
-      "users",
-      verificacion.userId
-    );
+    await this.tokenVersionStore.bumpVersion(verificacion.userId);
     return { message: "Correo confirmado: ya puedes iniciar sesión" };
   }
 
@@ -387,6 +430,57 @@ export class AuthService {
     return { message: "Si el email existe, recibirás instrucciones" };
   }
 
+  /**
+   * Genera el enlace con el que alguien a quien un negocio dio de alta en su
+   * equipo elige su contraseña, y encola el correo que se lo lleva. Va en la
+   * transacción del alta. Es un enlace de recuperación con más plazo: usarlo
+   * fija la contraseña y confirma el correo.
+   */
+  async emitirAltaDeStaff(
+    manager: EntityManager,
+    user: User,
+    businessId: string
+  ): Promise<void> {
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(
+      Date.now() + HORAS_ALTA_DE_STAFF * 60 * 60 * 1000
+    );
+
+    const resetRepo = manager.getRepository(PasswordReset);
+    await resetRepo.save(
+      resetRepo.create({
+        userId: user.id,
+        tokenHash: hashResetToken(rawToken),
+        expiresAt,
+      })
+    );
+
+    await this.outboxService.enqueue(manager, {
+      eventType: EventNames.AUTH_STAFF_ALTA,
+      aggregateType: "users",
+      aggregateId: user.id,
+      payload: {
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        businessId,
+        token: rawToken,
+        expiresAt: expiresAt.toISOString(),
+      },
+    });
+  }
+
+  /**
+   * Hash de una contraseña que nadie conoce, para una cuenta que aún no ha
+   * elegido la suya: no se puede entrar con ella.
+   */
+  async contrasenaInservible(): Promise<string> {
+    return bcrypt.hash(
+      crypto.randomBytes(32).toString("hex"),
+      this.getSaltRounds()
+    );
+  }
+
   /** Indica si el token de recuperación sirve todavía, sin consumirlo. */
   async tokenDeReseteoValido(token: string): Promise<{ valido: boolean }> {
     const reset = await this.passwordResetRepository.findOne({
@@ -442,7 +536,12 @@ export class AuthService {
       if (!affected) {
         throw new BadRequestException("Token inválido o expirado");
       }
-      await userRepo.update(reset.userId, { password: hashedPassword });
+      // El enlace llegó al buzón de la cuenta: usarlo también confirma el
+      // correo, que es como entra quien un negocio da de alta en su equipo.
+      await userRepo.update(reset.userId, {
+        password: hashedPassword,
+        emailVerified: true,
+      });
       // Recuperar la contraseña es la salida de un bloqueo: si no lo levantara,
       // quien bloquea la cuenta a propósito dejaría al titular fuera igual.
       await this.bloqueos.levantarTodos(manager, reset.userId);

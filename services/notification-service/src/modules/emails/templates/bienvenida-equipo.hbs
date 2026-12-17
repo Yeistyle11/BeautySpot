@@ -1,12 +1,13 @@
-{{!-- Bienvenida de quien un negocio da de alta en su equipo. --}}
+{{!-- Bienvenida de quien un negocio da de alta en su equipo, con el enlace para elegir su contraseña. --}}
 {{#> layout
   titulo="Ya tienes acceso al panel"
-  preheader=(concat businessName " te dio acceso a su panel en BeautySpot.")
+  preheader=(concat businessName " te dio acceso a su panel en BeautySpot. Elige tu contraseña para entrar.")
   icono="equipo"
   motivo=(concat "Recibes este correo porque " businessName " te dio de alta en su equipo.")
 }}
   {{> titulo texto=(concat "Te sumaste al equipo de " businessName)}}
-  {{#> parrafo}}Hola {{primerNombre clientName}}, {{businessName}} te dio acceso a su panel en BeautySpot. Desde ahí verás la agenda y lo que te toque gestionar.{{/parrafo}}
-  {{> boton texto="Entrar al panel" url=enlacePanel}}
-  {{#> nota}}Entra con este correo y la contraseña que te dieron. Puedes cambiarla desde tu perfil.{{/nota}}
+  {{#> parrafo}}Hola {{primerNombre clientName}}, {{businessName}} te dio acceso a su panel en BeautySpot. Desde ahí verás la agenda y lo que te toque gestionar. Para entrar, elige tu contraseña.{{/parrafo}}
+  {{> boton texto="Elegir mi contraseña" url=enlaceContrasena}}
+  {{#> aviso tono="info" icono="reloj"}}El enlace caduca en {{plural expiryHours "hora" "horas"}} y solo sirve una vez. Si caduca, pide uno nuevo con «¿Olvidaste tu contraseña?» en la pantalla de acceso.{{/aviso}}
+  {{> enlace url=enlaceContrasena}}
 {{/layout}}

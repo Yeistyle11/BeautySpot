@@ -245,7 +245,8 @@ Autenticación, usuarios, personal y membresías. Base de datos `beautyspot_auth
 | POST   | `/reset-password/validez` | PÚBLICA     | Dice si el token sigue sirviendo, sin gastarlo |
 | POST   | `/change-password`        | Autenticado | Cambia la contraseña conociendo la actual      |
 | POST   | `/logout`                 | Autenticado | Invalida la sesión (sube `tokenVersion`)       |
-| POST   | `/verify-email`           | PÚBLICA     | Confirma el correo con el token del enlace     |
+| POST   | `/verify-email`           | PÚBLICA     | Confirma el correo y fija la contraseña        |
+| POST   | `/verify-email/validez`   | PÚBLICA     | Dice si el token sigue sirviendo, sin gastarlo |
 | POST   | `/resend-verification`    | PÚBLICA     | Reenvía el enlace de confirmación              |
 | GET    | `/me`                     | Autenticado | Usuario del token                              |
 
@@ -258,6 +259,15 @@ entra hasta confirmar el correo. Además de `email`, `password` y `name` acepta
 es para felicitar al cliente, y se rechaza un día que no existe, futuro o de
 hace más de 120 años.
 
+`/verify-email` recibe `{ token, password }`: la contraseña con la que se entra
+es la que se elige al confirmar, no la del alta. Si valiera la del alta, quien
+registrara un correo ajeno seguiría entrando cuando su dueño lo confirmara.
+Gastar el token anula los demás enlaces pendientes de la cuenta.
+
+`/login` cuenta los fallos por cuenta e IP (la de `x-client-ip`, que pone el
+gateway): a los 5 se bloquea esa IP, y la cuenta entera a los 50. Cada bloqueo
+avisa al titular por correo, y `/reset-password` los levanta todos.
+
 ### Usuarios y personal — `/api/v1/auth/users`
 
 | Método | Ruta                  | Roles                     | Descripción                                                   |
@@ -267,10 +277,15 @@ hace más de 120 años.
 | GET    | `/memberships`        | Autenticado               | Membresías del usuario                                        |
 | GET    | `/business`           | OWNER, ADMIN, SUPER_ADMIN | Lista el personal del negocio                                 |
 | GET    | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Detalle de un miembro                                         |
-| POST   | `/staff`              | OWNER, ADMIN, SUPER_ADMIN | Crea un miembro del personal                                  |
+| POST   | `/staff`              | OWNER, ADMIN, SUPER_ADMIN | Crea un miembro del personal, sin contraseña (ver abajo)      |
 | PATCH  | `/:id/staff`          | OWNER, ADMIN, SUPER_ADMIN | Actualiza un miembro                                          |
 | POST   | `/:id/reset-password` | OWNER, ADMIN, SUPER_ADMIN | Envía al miembro un enlace para que restablezca su contraseña |
 | PATCH  | `/:id/status`         | OWNER, ADMIN, SUPER_ADMIN | Activa o desactiva un miembro                                 |
+
+`POST /staff` no recibe contraseña. La cuenta nace sin una con la que se pueda
+entrar y con el correo sin confirmar, y a la persona le llega un enlace (72 h)
+para elegirla; usarlo, como cualquier enlace de `/reset-password`, también
+confirma el correo.
 
 `POST /:id/reset-password` no recibe cuerpo: el admin no fija la contraseña, solo
 dispara el correo de recuperación al titular (el mismo flujo que «olvidé mi
@@ -1196,14 +1211,14 @@ circulan 30; el detalle de quién publica y quién consume cada uno está en
 [04-ARQUITECTURA.md](04-ARQUITECTURA.md#71-catalogo-de-eventos)—. Siguen el
 patrón `{servicio}.{agregado}.{acción}`:
 
-| Familia          | Eventos                                                                                                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auth.*`         | `user.registered`, `user.profile-updated`, `registro.duplicado`, `cuenta.bloqueada`, `user.logged-in`, `password-reset.requested`, `email-verification.requested`, `membership.created`, `membership.role-changed` |
-| `core.*`         | `business.created`, `business.updated`, `business-hours.updated`, `business-config.updated`, `professional.created`, `service.created`, `service.updated`, `client.created`, `client.birthday`, `client.merged`    |
-| `booking.*`      | `appointment.created`, `.confirmed`, `.cancelled`, `.completed`, `.no-showed`, `.rescheduled`, `.reminder-due`                                                                                                     |
-| `payment.*`      | `payment.registered`, `payment.corrected`, `invoice.generated`, `points.redeemed`, `refund.processed`, `cash.session.closed`                                                                                       |
-| `marketplace.*`  | `review.created`, `review.updated`                                                                                                                                                                                 |
-| `notification.*` | `email.queued`, `email.sent`, `email.failed`                                                                                                                                                                       |
+| Familia          | Eventos                                                                                                                                                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.*`         | `user.registered`, `user.profile-updated`, `registro.duplicado`, `cuenta.bloqueada`, `staff.alta`, `user.logged-in`, `password-reset.requested`, `email-verification.requested`, `membership.created`, `membership.role-changed` |
+| `core.*`         | `business.created`, `business.updated`, `business-hours.updated`, `business-config.updated`, `professional.created`, `service.created`, `service.updated`, `client.created`, `client.birthday`, `client.merged`                  |
+| `booking.*`      | `appointment.created`, `.confirmed`, `.cancelled`, `.completed`, `.no-showed`, `.rescheduled`, `.reminder-due`                                                                                                                   |
+| `payment.*`      | `payment.registered`, `payment.corrected`, `invoice.generated`, `points.redeemed`, `refund.processed`, `cash.session.closed`                                                                                                     |
+| `marketplace.*`  | `review.created`, `review.updated`                                                                                                                                                                                               |
+| `notification.*` | `email.queued`, `email.sent`, `email.failed`                                                                                                                                                                                     |
 
 Los servicios que publican eventos de forma crítica (auth, booking, core,
 marketplace y payment) usan el patrón **Transactional Outbox**: el evento se

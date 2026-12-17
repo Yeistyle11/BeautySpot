@@ -7,8 +7,6 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, EntityManager, Not, IsNull, Repository } from "typeorm";
-import { ConfigService } from "@nestjs/config";
-import * as bcrypt from "bcryptjs";
 import { User } from "../../entities/user.entity";
 import { Membership } from "../../entities/membership.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
@@ -50,7 +48,6 @@ export class UsersService {
     private readonly membershipRepository: Repository<Membership>,
     @InjectRepository(AuditLog)
     private readonly auditLogRepository: Repository<AuditLog>,
-    private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
     private readonly tokenVersionStore: TokenVersionStore,
     private readonly outboxService: OutboxService,
@@ -253,10 +250,10 @@ export class UsersService {
       throw new ConflictException("No se pudo crear la cuenta");
     }
 
-    const saltRounds = Number(
-      this.configService.get<string>("BCRYPT_SALT_ROUNDS", "12")
-    );
-    const hashedPassword = await bcrypt.hash(dto.password, saltRounds);
+    // La contraseña la elige la persona desde el enlace que le llega, que
+    // además confirma su correo; hasta entonces la cuenta no tiene ninguna
+    // con la que se pueda entrar.
+    const hashedPassword = await this.authService.contrasenaInservible();
 
     return this.dataSource.transaction(async (manager) => {
       const userRepo = manager.getRepository(User);
@@ -267,7 +264,7 @@ export class UsersService {
         password: hashedPassword,
         name: dto.name,
         phone: dto.phone,
-        emailVerified: true,
+        emailVerified: false,
       });
       await userRepo.save(user);
 
@@ -288,17 +285,7 @@ export class UsersService {
         manager
       );
 
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_USER_REGISTERED,
-        aggregateType: "users",
-        aggregateId: user.id,
-        payload: {
-          userId: user.id,
-          email: user.email,
-          name: user.name,
-          businessId,
-        },
-      });
+      await this.authService.emitirAltaDeStaff(manager, user, businessId);
 
       await this.outboxService.enqueue(manager, {
         eventType: EventNames.AUTH_MEMBERSHIP_CREATED,

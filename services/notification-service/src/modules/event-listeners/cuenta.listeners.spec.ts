@@ -70,19 +70,31 @@ describe("CuentaListeners", () => {
 
   describe("bienvenidas", () => {
     // Quien entra por un negocio no viene a reservar: su bienvenida es la del
-    // equipo, con el nombre del negocio que le dio acceso.
-    it("da la bienvenida de equipo a quien dio de alta un negocio", async () => {
-      await listeners.handleUserRegistered({
-        ...mockUserRegisteredEvent,
+    // equipo, y trae el enlace para elegir la contraseña.
+    it("da la bienvenida de equipo con el enlace para elegir contraseña", async () => {
+      await listeners.handleAltaDeStaff({
+        eventType: "auth.staff.alta",
+        eventId: "evt-149",
+        correlationId: "corr-149",
+        timestamp: new Date(),
         payload: {
-          ...mockUserRegisteredEvent.payload,
+          userId: "user-149",
+          email: "nuevo@example.com",
+          name: "Nuevo Staff",
           businessId: "business-123",
+          token: "abc123",
+          expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(),
         },
       });
 
       expect(mockEmailService.queueBienvenidaEquipo).toHaveBeenCalledWith(
-        "newuser@example.com",
-        { clientName: "New User", businessName: "EliteBarbers" }
+        "nuevo@example.com",
+        {
+          clientName: "Nuevo Staff",
+          businessName: "EliteBarbers",
+          enlaceContrasena: "http://localhost:8080/reset-password?token=abc123",
+          expiryHours: 72,
+        }
       );
       expect(mockEmailService.queueWelcomeEmail).not.toHaveBeenCalled();
     });

@@ -365,9 +365,14 @@ describe("EmailService", () => {
       ],
       [
         "queueBienvenidaEquipo",
-        { clientName: "Pedro", businessName: "EliteBarbers" },
+        {
+          clientName: "Pedro",
+          businessName: "EliteBarbers",
+          enlaceContrasena: "https://x/y",
+          expiryHours: 72,
+        },
         "bienvenida-equipo",
-        "low",
+        "high",
         "Ya tienes acceso al equipo de EliteBarbers",
       ],
     ] as const)(

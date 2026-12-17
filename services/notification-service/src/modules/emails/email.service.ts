@@ -416,17 +416,25 @@ export class EmailService {
     });
   }
 
-  /** Bienvenida de quien un negocio da de alta en su equipo (prioridad baja). */
+  /**
+   * Bienvenida de quien un negocio da de alta en su equipo, con el enlace para
+   * elegir su contraseña (prioridad alta: sin él no puede entrar).
+   */
   async queueBienvenidaEquipo(
     to: string,
-    data: { clientName: string; businessName: string }
+    data: {
+      clientName: string;
+      businessName: string;
+      enlaceContrasena: string;
+      expiryHours: number;
+    }
   ): Promise<CorreoEncolado> {
     return this.queueEmail({
       to,
       template: "bienvenida-equipo",
-      data: { ...data, enlacePanel: `${this.appUrl()}/login` },
+      data,
       subject: `Ya tienes acceso al equipo de ${data.businessName}`,
-      priority: "low",
+      priority: "high",
     });
   }
 

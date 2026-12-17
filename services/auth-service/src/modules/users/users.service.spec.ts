@@ -32,6 +32,8 @@ describe("UsersService", () => {
   let mockAuthService: {
     forgotPassword: jest.Mock;
     resendVerification: jest.Mock;
+    contrasenaInservible: jest.Mock;
+    emitirAltaDeStaff: jest.Mock;
   };
 
   const mockUser: User = {
@@ -115,6 +117,8 @@ describe("UsersService", () => {
     mockAuthService = {
       forgotPassword: jest.fn().mockResolvedValue({ message: "ok" }),
       resendVerification: jest.fn().mockResolvedValue({ message: "ok" }),
+      contrasenaInservible: jest.fn().mockResolvedValue("hash-inservible"),
+      emitirAltaDeStaff: jest.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -596,7 +600,6 @@ describe("UsersService", () => {
   describe("createStaff", () => {
     const dto = {
       email: "nuevo@example.com",
-      password: "Secreta123",
       name: "Nuevo Staff",
       phone: "+573000000000",
       role: Role.ADMIN,
@@ -621,9 +624,7 @@ describe("UsersService", () => {
       });
     });
 
-    // La cuenta que crea el dueno nace confirmada: no hay correo que su
-    // empleado espere, y el login exige confirmacion.
-    it("la cuenta nace con el correo confirmado", async () => {
+    const darDeAlta = async () => {
       mockUserRepository.findOne.mockResolvedValue(null);
       mockUserRepository.create.mockReturnValue(mockUser);
       mockUserRepository.save.mockResolvedValue(mockUser);
@@ -631,11 +632,29 @@ describe("UsersService", () => {
       mockMembershipRepository.save.mockResolvedValue(mockMembership);
       mockAuditLogRepository.create.mockReturnValue({});
       mockAuditLogRepository.save.mockResolvedValue({});
-
       await service.createStaff("business-123", dto, Role.OWNER);
+    };
+
+    // El admin no elige la contraseña de otro ni da su correo por bueno: la
+    // cuenta nace sin una con la que entrar y sin confirmar.
+    it("la cuenta nace sin contraseña usable y con el correo sin confirmar", async () => {
+      await darDeAlta();
 
       expect(mockUserRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ emailVerified: true })
+        expect.objectContaining({
+          password: "hash-inservible",
+          emailVerified: false,
+        })
+      );
+    });
+
+    it("envía a la persona el enlace para elegir su contraseña", async () => {
+      await darDeAlta();
+
+      expect(mockAuthService.emitirAltaDeStaff).toHaveBeenCalledWith(
+        expect.anything(),
+        mockUser,
+        "business-123"
       );
     });
 

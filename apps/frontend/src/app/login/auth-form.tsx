@@ -108,7 +108,7 @@ function ConfirmacionPendiente({ email }: { email: string }) {
       <p className="text-muted-foreground">
         Enviamos un enlace de confirmación a{" "}
         <strong className="break-all">{email}</strong>. Ábrelo para activar tu
-        cuenta y poder entrar.
+        cuenta: allí vuelves a escribir tu contraseña para confirmarla.
       </p>
       {estado === "enviado" ? (
         <p

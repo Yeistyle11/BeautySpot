@@ -51,7 +51,6 @@ export type SortDir = "asc" | "desc";
 export const emptyCreateForm = {
   name: "",
   email: "",
-  password: "",
   phone: "",
   role: "PROFESSIONAL",
   professionalId: "",

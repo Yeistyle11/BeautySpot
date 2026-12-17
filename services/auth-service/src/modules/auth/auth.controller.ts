@@ -34,12 +34,20 @@ export class AuthController {
     return this.authService.register(dto);
   }
 
-  /** Confirma el correo con el token del enlace. */
+  /** Confirma el correo con el token del enlace y fija la contraseña. */
   @Public()
   @Post("verify-email")
   @HttpCode(HttpStatus.OK)
   async verifyEmail(@Body() dto: VerifyEmailDto) {
-    return this.authService.verifyEmail(dto.token);
+    return this.authService.verifyEmail(dto.token, dto.password);
+  }
+
+  /** Dice si el enlace de confirmación sigue sirviendo, sin gastarlo. */
+  @Public()
+  @Post("verify-email/validez")
+  @HttpCode(HttpStatus.OK)
+  async validezDeLaVerificacion(@Body() dto: ValidarTokenDto) {
+    return this.authService.tokenDeVerificacionValido(dto.token);
   }
 
   @Public()

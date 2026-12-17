@@ -57,10 +57,12 @@ export async function enviarResetPassword(memberId: string): Promise<void> {
   await api.post(`/auth/users/${memberId}/reset-password`, {});
 }
 
-/** Alta de cuenta y, si procede, vinculo con un perfil profesional existente. */
+/**
+ * Alta de cuenta y, si procede, vinculo con un perfil profesional existente. La
+ * contraseña la elige la persona desde el correo que le llega.
+ */
 export async function createMember(form: {
   email: string;
-  password: string;
   name: string;
   phone: string;
   role: string;
@@ -70,7 +72,6 @@ export async function createMember(form: {
     "/auth/users/staff",
     {
       email: form.email,
-      password: form.password,
       name: form.name,
       phone: form.phone || undefined,
       role: form.role,

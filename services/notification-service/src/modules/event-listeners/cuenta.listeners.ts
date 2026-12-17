@@ -10,6 +10,7 @@ import {
   EmailVerificationRequestedEvent,
   RegistroDuplicadoEvent,
   CuentaBloqueadaEvent,
+  AltaDeStaffEvent,
   EventNames,
 } from "@beautyspot/event-types";
 import { EmailService } from "../emails/email.service";
@@ -32,10 +33,7 @@ export class CuentaListeners {
     private readonly dataEnricher: DataEnricherService
   ) {}
 
-  /**
-   * Al crearse una cuenta, encola su bienvenida: la de quien viene a reservar,
-   * o la de equipo si la dio de alta un negocio.
-   */
+  /** Al registrarse alguien que viene a reservar, encola su bienvenida. */
   @RabbitSubscribe(suscripcion("notification", EventNames.AUTH_USER_REGISTERED))
   async handleUserRegistered(event: UserRegisteredEvent) {
     this.logger.log(
@@ -46,25 +44,7 @@ export class CuentaListeners {
         event,
         "notification:bienvenida",
         async () => {
-          const { email, name, businessId } = event.payload;
-
-          if (businessId) {
-            const negocio =
-              await this.dataEnricher.enrichBusinessData(businessId);
-            const { jobId, subject } =
-              await this.emailService.queueBienvenidaEquipo(email, {
-                clientName: name,
-                businessName: negocio.businessName,
-              });
-            await this.avisos.emitEmailQueuedEvent(
-              jobId,
-              email,
-              "bienvenida-equipo",
-              subject
-            );
-            return;
-          }
-
+          const { email, name } = event.payload;
           const { jobId, subject } = await this.emailService.queueWelcomeEmail(
             email,
             { clientName: name }
@@ -79,6 +59,47 @@ export class CuentaListeners {
       );
     } catch (error) {
       this.avisos.logError("bienvenida", error);
+    }
+  }
+
+  /**
+   * Da la bienvenida a quien un negocio dio de alta en su equipo, con el enlace
+   * para elegir su contraseña: hasta que lo use, la cuenta no tiene ninguna.
+   */
+  @RabbitSubscribe(suscripcion("notification", EventNames.AUTH_STAFF_ALTA))
+  async handleAltaDeStaff(event: AltaDeStaffEvent) {
+    const { email, name, businessId, token, expiresAt } = event.payload;
+    this.logger.log(`Alta en un equipo: ${ocultarCorreo(email)}`);
+
+    try {
+      await this.processedEvents.once(
+        event,
+        "notification:bienvenida de equipo",
+        async () => {
+          const negocio =
+            await this.dataEnricher.enrichBusinessData(businessId);
+          const { jobId, subject } =
+            await this.emailService.queueBienvenidaEquipo(email, {
+              clientName: name,
+              businessName: negocio.businessName,
+              enlaceContrasena: `${this.appUrl()}/reset-password?token=${encodeURIComponent(token)}`,
+              expiryHours: Math.max(
+                1,
+                Math.round(
+                  (new Date(expiresAt).getTime() - Date.now()) / 3600000
+                )
+              ),
+            });
+          await this.avisos.emitEmailQueuedEvent(
+            jobId,
+            email,
+            "bienvenida-equipo",
+            subject
+          );
+        }
+      );
+    } catch (error) {
+      this.avisos.logError("bienvenida de equipo", error);
     }
   }
 

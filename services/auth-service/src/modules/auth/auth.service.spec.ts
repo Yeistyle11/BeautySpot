@@ -793,6 +793,49 @@ describe("AuthService", () => {
     });
   });
 
+  describe("emitirAltaDeStaff", () => {
+    const manager: any = {
+      getRepository: () => mockPasswordResetRepository,
+    };
+
+    beforeEach(() => {
+      mockPasswordResetRepository.create.mockImplementation(
+        (datos: any) => datos
+      );
+    });
+
+    it("guarda solo el hash del enlace, con tres días de plazo", async () => {
+      const antes = Date.now();
+
+      await service.emitirAltaDeStaff(manager, mockUser, "business-123");
+
+      const [guardado] = mockPasswordResetRepository.save.mock.calls[0] as any;
+      const [{ payload }] = mockOutboxService.enqueue.mock.calls[0].slice(
+        1
+      ) as any;
+      expect(guardado.tokenHash).toBe(hashResetToken(payload.token));
+      expect(guardado.expiresAt.getTime() - antes).toBeGreaterThanOrEqual(
+        72 * 3600000 - 1000
+      );
+    });
+
+    it("encola el correo del alta con el negocio y el enlace", async () => {
+      await service.emitirAltaDeStaff(manager, mockUser, "business-123");
+
+      expect(mockOutboxService.enqueue).toHaveBeenCalledWith(manager, {
+        eventType: EventNames.AUTH_STAFF_ALTA,
+        aggregateType: "users",
+        aggregateId: mockUser.id,
+        payload: expect.objectContaining({
+          userId: mockUser.id,
+          email: mockUser.email,
+          businessId: "business-123",
+          token: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
+      });
+    });
+  });
+
   describe("tokenDeReseteoValido", () => {
     it("acepta el token vivo de una cuenta activa", async () => {
       mockPasswordResetRepository.findOne.mockResolvedValue(mockPasswordReset);
@@ -868,7 +911,8 @@ describe("AuthService", () => {
       expect(bcrypt.hash).toHaveBeenCalledWith(resetDto.newPassword, 12);
       expect(mockUserRepository.update).toHaveBeenCalledWith(
         mockPasswordReset.userId,
-        { password: "new-hashed-password" }
+        // Usar el enlace que llegó al buzón también confirma el correo.
+        { password: "new-hashed-password", emailVerified: true }
       );
       // Cambiar la contraseña también levanta los bloqueos, desde toda IP.
       expect(mockBloqueos.levantarTodos).toHaveBeenCalledWith(
@@ -1202,31 +1246,99 @@ describe("AuthService", () => {
       usedAt: null,
     };
 
-    it("marca el correo como verificado y gasta el token", async () => {
+    const CONTRASENA = "Elegida2026!";
+
+    beforeEach(() => {
+      mockEmailVerificationRepository.update.mockResolvedValue({
+        affected: 1,
+      } as any);
+      (bcrypt.hash as jest.Mock).mockResolvedValue("hash-elegido");
+      mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
+      mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
+    });
+
+    // Lo que corrige el pre-secuestro: la contraseña del alta no sobrevive a
+    // la confirmación, la fija quien tiene el buzón.
+    it("confirma el correo con la contraseña que elige quien lo confirma", async () => {
       mockEmailVerificationRepository.findOne.mockResolvedValue(
         verificacion as any
       );
-      mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
-      mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
 
-      const result = await service.verifyEmail("token-bueno");
+      const result = await service.verifyEmail("token-bueno", CONTRASENA);
 
+      expect(bcrypt.hash).toHaveBeenCalledWith(CONTRASENA, 12);
       expect(mockUserRepository.update).toHaveBeenCalledWith(mockUser.id, {
         emailVerified: true,
+        password: "hash-elegido",
       });
-      expect(mockEmailVerificationRepository.update).toHaveBeenCalledWith(
-        verificacion.id,
-        expect.objectContaining({ usedAt: expect.any(Date) })
-      );
       expect(result.message).toContain("Correo confirmado");
+    });
+
+    it("gasta el token solo si sigue sin usar, y anula los demás", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+
+      await service.verifyEmail("token-bueno", CONTRASENA);
+
+      expect(mockEmailVerificationRepository.update).toHaveBeenCalledWith(
+        { id: verificacion.id, usedAt: IsNull() },
+        { usedAt: expect.any(Date) }
+      );
+      expect(mockEmailVerificationRepository.update).toHaveBeenCalledWith(
+        { userId: mockUser.id, usedAt: IsNull() },
+        { usedAt: expect.any(Date) }
+      );
+    });
+
+    it("de dos envíos simultáneos del mismo enlace, solo uno fija la contraseña", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+      mockEmailVerificationRepository.update.mockResolvedValue({
+        affected: 0,
+      } as any);
+
+      await expect(
+        service.verifyEmail("token-bueno", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("invalida cualquier sesión abierta con la contraseña anterior", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+
+      await service.verifyEmail("token-bueno", CONTRASENA);
+
+      expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
+        mockUser.id
+      );
+    });
+
+    it("dice si el enlace sirve sin gastarlo", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+
+      await expect(
+        service.tokenDeVerificacionValido("token-bueno")
+      ).resolves.toEqual({ valido: true });
+      expect(mockEmailVerificationRepository.update).not.toHaveBeenCalled();
+
+      mockEmailVerificationRepository.findOne.mockResolvedValue(null);
+      await expect(
+        service.tokenDeVerificacionValido("token-malo")
+      ).resolves.toEqual({ valido: false });
     });
 
     it("rechaza un token desconocido", async () => {
       mockEmailVerificationRepository.findOne.mockResolvedValue(null);
 
-      await expect(service.verifyEmail("token-malo")).rejects.toThrow(
-        BadRequestException
-      );
+      await expect(
+        service.verifyEmail("token-malo", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
     });
 
     it("rechaza un token ya gastado", async () => {
@@ -1235,9 +1347,9 @@ describe("AuthService", () => {
         usedAt: new Date(),
       } as any);
 
-      await expect(service.verifyEmail("token-bueno")).rejects.toThrow(
-        BadRequestException
-      );
+      await expect(
+        service.verifyEmail("token-bueno", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
     });
 
     it("rechaza un token vencido", async () => {
@@ -1246,9 +1358,9 @@ describe("AuthService", () => {
         expiresAt: new Date(Date.now() - 1000),
       } as any);
 
-      await expect(service.verifyEmail("token-bueno")).rejects.toThrow(
-        BadRequestException
-      );
+      await expect(
+        service.verifyEmail("token-bueno", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
