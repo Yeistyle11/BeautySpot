@@ -9,8 +9,8 @@ const columna = (data_type: string, column_name = "c") => ({
 
 describe("valorDeRelleno", () => {
   it.each([
-    ["integer", 0],
-    ["numeric", 0],
+    ["integer", 1],
+    ["numeric", 1],
     ["boolean", false],
     ["date", "2026-01-15"],
     ["time without time zone", "10:00"],

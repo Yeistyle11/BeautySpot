@@ -43,6 +43,8 @@ import { PaymentSplitEntity } from "./payment-split.entity";
   "CHK_payments_status",
   enCatalogo("status", Object.values(PaymentStatus))
 )
+// La devolución va en refund_amount: ni el importe ni la propina son negativos.
+@Check("CHK_payments_importes", `"amount" >= 0 AND "propina" >= 0`)
 export class PaymentEntity extends TenantEntity {
   /** Identificador del intento de cobro; nulo en los cobros que no lo traen. */
   @Column({ type: "uuid", name: "solicitud_id", nullable: true })

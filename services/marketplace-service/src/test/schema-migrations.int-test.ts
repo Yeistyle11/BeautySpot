@@ -83,6 +83,21 @@ describe("Integración: las migraciones reproducen el esquema de las entidades",
       });
     });
 
+    it("la valoración va de 1 a 5", async () => {
+      const resena = (rating: number) =>
+        fila("reviews", { business_id: randomUUID(), rating });
+
+      expect(await resena(0)).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_reviews_rating",
+      });
+      expect(await resena(6)).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_reviews_rating",
+      });
+      expect(await resena(5)).toBeNull();
+    });
+
     it("un perfil por negocio y uno por profesional", async () => {
       const negocio = randomUUID();
       expect(

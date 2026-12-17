@@ -23,7 +23,9 @@ export function valorDeRelleno(columna: Columna): unknown {
     case "numeric":
     case "double precision":
     case "real":
-      return 0;
+      // 1 y no 0: cumple a la vez los CHECK de no negativo y los de rango que
+      // empiezan en 1 (una valoración de 1 a 5).
+      return 1;
     case "boolean":
       return false;
     case "date":

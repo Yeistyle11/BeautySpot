@@ -106,6 +106,20 @@ describe("Integración: las migraciones reproducen el esquema de las entidades",
       ).toMatchObject({ code: VIOLA_CHECK, constraint: "CHK_procesado_cabe" });
     });
 
+    it("el saldo de puntos no baja de cero", async () => {
+      const negocio = await nuevoNegocio();
+
+      expect(
+        await fila("clients", { business_id: negocio, loyalty_points: -1 })
+      ).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_clients_loyalty_points",
+      });
+      expect(
+        await fila("clients", { business_id: negocio, loyalty_points: 0 })
+      ).toBeNull();
+    });
+
     it("el tipo de un campo de ficha, solo del catálogo", async () => {
       expect(
         await fila("campos_de_ficha", {

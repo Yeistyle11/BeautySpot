@@ -1,9 +1,11 @@
-import { Entity, Column, ManyToOne, JoinColumn, Index } from "typeorm";
+import { Entity, Column, ManyToOne, JoinColumn, Index, Check } from "typeorm";
 import { TenantEntity } from "@beautyspot/database";
 import { Business } from "./business.entity";
 
 /** Cliente de un negocio: datos de contacto, notas, puntos de fidelidad y etiquetas. */
 @Entity("clients")
+// El canje descuenta con una sentencia condicionada; la base lo garantiza igual.
+@Check("CHK_clients_loyalty_points", `"loyalty_points" >= 0`)
 @Index(["businessId", "email"])
 @Index(["businessId", "phone"])
 // Una persona, una ficha: el cotejo previo del alta no basta porque entre la

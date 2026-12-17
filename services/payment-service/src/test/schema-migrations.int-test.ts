@@ -124,6 +124,26 @@ describe("Integración: las migraciones reproducen el esquema de las entidades",
       });
     });
 
+    it("ni importe ni propina negativos", async () => {
+      const base = {
+        business_id: randomUUID(),
+        method: "CASH",
+        status: "COMPLETED",
+      };
+
+      expect(await fila("payments", { ...base, amount: -1 })).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_payments_importes",
+      });
+      expect(
+        await fila("payments", { ...base, amount: 10, propina: -1 })
+      ).toMatchObject({
+        code: VIOLA_CHECK,
+        constraint: "CHK_payments_importes",
+      });
+      expect(await fila("payments", { ...base, amount: 0 })).toBeNull();
+    });
+
     it("estado y medio de pago, solo del catálogo", async () => {
       const base = { business_id: randomUUID(), method: "CASH" };
 

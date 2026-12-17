@@ -11,6 +11,8 @@ export enum ReviewStatus {
 @Entity("reviews")
 // El catalogo de visibilidades, acotado en la base.
 @Check("CHK_reviews_status", enCatalogo("status", Object.values(ReviewStatus)))
+// De ella sale la nota media del negocio y del profesional.
+@Check("CHK_reviews_rating", `"rating" BETWEEN 1 AND 5`)
 // El listado de un negocio ordena siempre por fecha; sin este índice Postgres
 // lee todas sus reseñas y las ordena en memoria en cada página.
 @Index("idx_reviews_negocio_fecha", ["businessId", "createdAt"])
