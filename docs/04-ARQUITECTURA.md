@@ -75,7 +75,11 @@ una de ellas**:
    su propio prefijo y reenvia a `<SERVICE_URL><ruta>`. No conoce las rutas de
    los servicios ni hay tabla que mantener: si el nombre del servicio es valido,
    se reenvia lo que venga.
-2. **Autenticar**: valida la firma y la expiracion del JWT (`AuthGatewayGuard`).
+2. **Autenticar, de forma opcional**: si la peticion trae token y es valido
+   (firma y expiracion), `AuthGatewayGuard` adjunta el usuario; si no trae o no
+   vale, la peticion sigue como anonima. Que ruta es publica lo decide cada
+   servicio con su `JwtAuthGuard` global y `@Public()`: sin `@Public()`, el
+   servicio responde 401. Tampoco aqui hay tabla de rutas publicas que mantener.
    La revocacion por `tokenVersion` la comprueba cada microservicio (5.3).
 3. **Resolver el tenant**: saca el negocio del token y lo inyecta como
    `x-business-id`. **El cliente no puede falsificarlo**, porque la cabecera se
@@ -83,7 +87,9 @@ una de ellas**:
 4. **Limitar el trafico**: `RateLimitGuard` sobre Redis, mas estricto en las
    rutas de autenticacion.
 5. **Cortar cuando un servicio cae**: cada reenvio va dentro de un circuit
-   breaker por servicio, con timeout (`PROXY_TIMEOUT_MS`).
+   breaker por servicio, con timeout (`PROXY_TIMEOUT_MS`). El servicio recibe
+   ese limite como `x-deadline` y lo respeta en sus llamadas internas y antes
+   de escribir, para no confirmar algo cuando el gateway ya respondio 504.
 
 **Quien autoriza es cada servicio**, con `@Roles(...)` y `RolesGuard` sobre el
 token que el gateway reenvia. Ponerlo en el gateway obligaria a tener aqui una
@@ -267,10 +273,12 @@ manifiesta como un 401 en todo.
 ```
 1. La peticion trae Authorization: Bearer <token>, o la cookie bs_access
 
-2. AuthGatewayGuard verifica la firma (HS256 con JWT_SECRET) y la expiracion
+2. AuthGatewayGuard verifica la firma (HS256 con JWT_SECRET) y la expiracion;
+   si no valen, sigue sin usuario y el servicio decide (401 si la ruta no es
+   @Public())
 
 3. Reenvia authorization tal cual e inyecta x-business-id con el negocio
-   resuelto del token
+   resuelto del token, solo si el token valio
 ```
 
 Quien comprueba la revocacion es cada microservicio, no el gateway: el

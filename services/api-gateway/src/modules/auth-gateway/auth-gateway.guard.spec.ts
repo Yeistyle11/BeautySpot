@@ -1,10 +1,16 @@
 import { ExecutionContext } from "@nestjs/common";
 import { AuthGatewayGuard } from "./auth-gateway.guard";
 
-/** Contexto mínimo con la ruta y el método que mira el guard. */
-function contextoDe(path: string, method: string): ExecutionContext {
+/** Contexto mínimo con las cabeceras que mira el guard. */
+function contextoDe(headers: Record<string, string> = {}): ExecutionContext {
   return {
-    switchToHttp: () => ({ getRequest: () => ({ path, method }) }),
+    switchToHttp: () => ({
+      getRequest: () => ({
+        path: "/api/v1/core/clients",
+        method: "GET",
+        headers,
+      }),
+    }),
   } as unknown as ExecutionContext;
 }
 
@@ -16,137 +22,51 @@ describe("AuthGatewayGuard", () => {
     guard = new AuthGatewayGuard();
     superCanActivate = jest
       .spyOn(Object.getPrototypeOf(AuthGatewayGuard.prototype), "canActivate")
-      .mockReturnValue(false);
+      .mockResolvedValue(true);
   });
 
   afterEach(() => jest.restoreAllMocks());
 
-  describe("rutas sin token", () => {
-    it("deja pasar el login", () => {
-      expect(guard.canActivate(contextoDe("/api/v1/auth/login", "POST"))).toBe(
-        true
-      );
+  describe("petición sin credencial", () => {
+    // El servicio decide: con @Public() responde, sin él devuelve 401.
+    it("pasa como anónima sin validar nada", async () => {
+      await expect(guard.canActivate(contextoDe())).resolves.toBe(true);
+      expect(superCanActivate).not.toHaveBeenCalled();
     });
 
-    it.each(["/api/v1/auth/verify-email", "/api/v1/auth/resend-verification"])(
-      "deja pasar %s, que se usa justo antes de tener sesión",
-      (ruta) => {
-        expect(guard.canActivate(contextoDe(ruta, "POST"))).toBe(true);
-      }
-    );
-
-    it("deja pasar el escaparate del marketplace por GET", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/marketplace/profiles/salon-aurora", "GET")
-        )
-      ).toBe(true);
-    });
-
-    it("deja pasar el catálogo público del negocio, que alimenta la reserva", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/core/public/businesses/abc/services", "GET")
-        )
-      ).toBe(true);
-    });
-
-    it("deja reservar a un invitado sin token", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/booking/public/appointments", "POST")
-        )
-      ).toBe(true);
-    });
-
-    it("deja consultar horarios libres antes de tener sesión", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/booking/appointments/availability", "GET")
-        )
-      ).toBe(true);
-    });
-
-    it("acepta también el alias con sufijo -service", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/booking-service/public/appointments", "POST")
-        )
-      ).toBe(true);
+    it("una cabecera Authorization que no es Bearer no cuenta", async () => {
+      await guard.canActivate(contextoDe({ authorization: "Basic abc" }));
+      expect(superCanActivate).not.toHaveBeenCalled();
     });
   });
 
-  describe("lo que no debe abrir de paso", () => {
-    it("exige token para escribir en el marketplace", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/marketplace/profiles/salon-aurora", "POST")
-        )
-      ).toBe(false);
+  describe("petición con credencial", () => {
+    it("valida el token de la cookie de sesión", async () => {
+      await expect(
+        guard.canActivate(contextoDe({ cookie: "bs_access=tok" }))
+      ).resolves.toBe(true);
       expect(superCanActivate).toHaveBeenCalled();
     });
 
-    it("exige token para el resto de la agenda", () => {
-      expect(
-        guard.canActivate(contextoDe("/api/v1/booking/appointments", "POST"))
-      ).toBe(false);
-    });
-
-    it("no abre la agenda entera por compartir el prefijo public", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/booking/public/appointments/secreto", "POST")
-        )
-      ).toBe(false);
-    });
-
-    it("exige token para escribir en el catálogo público", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/core/public/businesses/abc/services", "POST")
-        )
-      ).toBe(false);
-    });
-
-    it("no deja escribir citas por la puerta de disponibilidad", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/booking/appointments/availability", "POST")
-        )
-      ).toBe(false);
-    });
-
-    it("exige token para las citas propias del cliente", () => {
-      expect(
-        guard.canActivate(
-          contextoDe("/api/v1/booking/appointments/mine", "GET")
-        )
-      ).toBe(false);
-    });
-
-    it("exige token para los clientes del negocio", () => {
-      expect(guard.canActivate(contextoDe("/api/v1/core/clients", "GET"))).toBe(
-        false
-      );
+    it("valida el token Bearer", async () => {
+      await guard.canActivate(contextoDe({ authorization: "Bearer tok" }));
+      expect(superCanActivate).toHaveBeenCalled();
     });
   });
 
-  describe("respuesta al rechazar", () => {
-    it("responde en español a la petición sin usuario", () => {
-      expect(() => guard.handleRequest(null, false)).toThrow(
-        "Tu sesión no es válida o ha caducado"
-      );
-    });
-
-    it("responde en español al error de la estrategia", () => {
-      expect(() => guard.handleRequest(new Error("jwt expired"), null)).toThrow(
-        "Tu sesión no es válida o ha caducado"
-      );
-    });
-
-    it("devuelve el usuario cuando el token es válido", () => {
+  describe("handleRequest", () => {
+    it("adjunta el usuario cuando el token es válido", () => {
       const usuario = { userId: "u-1" };
       expect(guard.handleRequest(null, usuario)).toBe(usuario);
+    });
+
+    // Con la cookie caducada, el login y la renovación tienen que llegar a
+    // auth; lo protegido lo rechaza el servicio, que vuelve a validar.
+    it.each([
+      ["el token caducado", new Error("jwt expired"), null],
+      ["la petición sin usuario", null, false],
+    ])("con %s no adjunta usuario ni rechaza", (_caso, error, usuario) => {
+      expect(guard.handleRequest(error, usuario)).toBeUndefined();
     });
   });
 });
