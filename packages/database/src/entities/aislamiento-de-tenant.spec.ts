@@ -57,10 +57,6 @@ const SIN_NEGOCIO_A_PROPOSITO: Record<string, string> = {
     "Reseña pública, buscada por su propio id",
   "marketplace-service/src/modules/reviews/reviews.service.ts#findByAppointment":
     "La cita ya identifica al negocio; quien pregunta trae su id",
-  "marketplace-service/src/modules/reviews/reviews.service.ts#markHelpful":
-    "El voto de útil se cuenta sobre la reseña señalada por su id",
-  "marketplace-service/src/modules/reviews/reviews.service.ts#unmarkHelpful":
-    "El voto de útil se retira de la reseña señalada por su id",
 };
 
 /** Raíz del repositorio, subiendo desde este fichero. */
