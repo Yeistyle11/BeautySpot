@@ -86,6 +86,38 @@ export class MembershipsService {
   }
 
   /**
+   * Deja al usuario como miembro activo del negocio con ese rol, sin fallar si
+   * ya lo es: el alta del dueño llega dos veces, por la llamada de core tras
+   * confirmar el negocio y por su evento, y la segunda no hace nada.
+   */
+  async asegurar(data: {
+    userId: string;
+    businessId: string;
+    role: Role;
+    invitedBy?: string;
+  }): Promise<Membership> {
+    const viva = () =>
+      this.membershipRepository.findOne({
+        where: {
+          userId: data.userId,
+          businessId: data.businessId,
+          active: true,
+        },
+      });
+
+    const existente = await viva();
+    if (existente) return existente;
+    try {
+      return await this.create(data);
+    } catch (error) {
+      // La otra vía la creó entre la lectura y el alta.
+      const creada = await viva();
+      if (creada) return creada;
+      throw error;
+    }
+  }
+
+  /**
    * Crea la membresía o, si el usuario fue dado de baja del negocio, reactiva
    * la anterior con el rol nuevo: la unicidad (usuario, negocio) cuenta también
    * las inactivas.

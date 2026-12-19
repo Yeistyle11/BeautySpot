@@ -331,17 +331,22 @@ para SUPER_ADMIN); para otro negocio responde **403**.
 
 ### Internos
 
-| Método | Ruta                                         | Descripción                                           |
-| ------ | -------------------------------------------- | ----------------------------------------------------- |
-| POST   | `/internal/memberships`                      | Crea membresía; valida el DTO y rechaza `SUPER_ADMIN` |
-| GET    | `/internal/memberships/business/:businessId` | Quién trabaja en el negocio y con qué rol             |
-| GET    | `/internal/users/:id/token-version`          | Versión de token vigente, para validar sesiones       |
-| GET    | `/internal/users/:id/contacto`               | Correo, nombre y fecha de nacimiento de la cuenta     |
+| Método | Ruta                                         | Descripción                                                 |
+| ------ | -------------------------------------------- | ----------------------------------------------------------- |
+| POST   | `/internal/memberships`                      | Asegura la membresía; valida el DTO y rechaza `SUPER_ADMIN` |
+| GET    | `/internal/memberships/business/:businessId` | Quién trabaja en el negocio y con qué rol                   |
+| GET    | `/internal/users/:id/token-version`          | Versión de token vigente, para validar sesiones             |
+| GET    | `/internal/users/:id/contacto`               | Correo, nombre y fecha de nacimiento de la cuenta           |
 
 `POST /internal/memberships` acepta `invitedBy`, que por defecto es el propio
 `userId`. El rol va contra la misma lista asignable que las rutas con sesión, así
 que un `role: SUPER_ADMIN` por la vía interna responde **400**: el secreto
 interno dice de dónde viene la petición, no qué puede conceder.
+
+Es idempotente: si el usuario ya es miembro activo del negocio devuelve esa
+membresía. Core la pide para el dueño **después** de confirmar el alta del
+negocio, y auth la asegura otra vez al consumir `core.business.created`, que
+viaja con `ownerId`: si la llamada falla, el evento la crea.
 
 ---
 

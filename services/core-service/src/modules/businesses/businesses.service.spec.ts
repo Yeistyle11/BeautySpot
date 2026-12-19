@@ -1,3 +1,4 @@
+import { EventNames } from "@beautyspot/event-types";
 import { Test, TestingModule } from "@nestjs/testing";
 import { DataSource, Repository } from "typeorm";
 import { OutboxService, InternalHttpClient } from "@beautyspot/nest-common";
@@ -185,7 +186,29 @@ describe("BusinessesService", () => {
       );
     });
 
-    it("createWithOwner deshace el negocio si la membresía no se puede crear", async () => {
+    // Pedirla dentro de la transacción dejaba una membresía apuntando a un
+    // negocio que no llegaba a confirmarse.
+    it("createWithOwner pide la membresía con el negocio ya confirmado", async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      mockRepository.create.mockReturnValue(mockBusiness);
+      mockRepository.save.mockResolvedValue(mockBusiness);
+      let confirmado = false;
+      const transaccion = mockDataSourceTransaction.getMockImplementation()!;
+      mockDataSourceTransaction.mockImplementation(async (cb) => {
+        const resultado = await transaccion(cb);
+        confirmado = true;
+        return resultado;
+      });
+      mockHttp.enviar.mockImplementation(async () => {
+        expect(confirmado).toBe(true);
+      });
+
+      await service.createWithOwner({ name: "Mi Barberia" }, "user-1");
+
+      expect(mockHttp.enviar).toHaveBeenCalled();
+    });
+
+    it("createWithOwner deja el negocio aunque auth no responda: el evento lleva al dueño", async () => {
       mockRepository.findOne.mockResolvedValue(null);
       mockRepository.create.mockReturnValue(mockBusiness);
       mockRepository.save.mockResolvedValue(mockBusiness);
@@ -193,30 +216,15 @@ describe("BusinessesService", () => {
 
       await expect(
         service.createWithOwner({ name: "Mi Barberia" }, "user-1")
-      ).rejects.toThrow("auth caido");
+      ).resolves.toEqual(mockBusiness);
 
-      expect(mockDataSourceTransaction).toHaveBeenCalledTimes(1);
-      expect(mockHttp.enviar.mock.invocationCallOrder[0]).toBeGreaterThan(
-        mockOutbox.enqueue.mock.invocationCallOrder[0]
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: EventNames.CORE_BUSINESS_CREATED,
+          payload: expect.objectContaining({ ownerId: "user-1" }),
+        })
       );
-      expect(mockRepository.delete).not.toHaveBeenCalled();
-    });
-
-    it("createWithOwner deshace también el negocio sembrado", async () => {
-      mockRepository.findOne.mockResolvedValue(null);
-      mockRepository.create.mockReturnValue(mockBusiness);
-      mockRepository.save.mockResolvedValue(mockBusiness);
-      mockHttp.enviar.mockRejectedValue(new Error("auth caido"));
-
-      await expect(
-        service.createWithOwner(
-          { name: "Mi Barberia", businessType: "BARBERIA" },
-          "user-1",
-          { sembrar: true }
-        )
-      ).rejects.toThrow("auth caido");
-
-      expect(sembrado.BusinessHours?.length ?? 0).toBeGreaterThan(0);
       expect(mockRepository.delete).not.toHaveBeenCalled();
     });
 

@@ -64,11 +64,7 @@ export class BusinessesService {
   async create(
     data: Partial<Business>,
     creadoPor = "",
-    opciones: {
-      sembrar?: boolean;
-      /** Corre dentro de la transacción del alta; si falla, no se crea nada. */
-      antesDeConfirmar?: (creado: Business) => Promise<void>;
-    } = {}
+    opciones: { sembrar?: boolean } = {}
   ): Promise<Business> {
     const slug = generateSlug(data.name!);
     const existing = await this.repo.findOne({ where: { slug } });
@@ -98,8 +94,6 @@ export class BusinessesService {
           ownerId: creadoPor,
         },
       });
-
-      if (opciones.antesDeConfirmar) await opciones.antesDeConfirmar(creado);
 
       return creado;
     });
@@ -162,34 +156,32 @@ export class BusinessesService {
   }
 
   /**
-   * Alta de negocio por parte de quien lo va a regentar: crea el negocio y
-   * pide a auth-service su membresia de OWNER.
+   * Alta de negocio por parte de quien lo va a regentar: crea el negocio y,
+   * ya confirmado, pide a auth-service su membresía de OWNER, que el panel
+   * necesita al renovar la sesión justo después. Si esa llamada falla, auth la
+   * crea al consumir `core.business.created`, que viaja con el dueño.
    */
   async createWithOwner(
     data: Partial<Business>,
     ownerId: string,
     opciones: { sembrar?: boolean } = {}
   ): Promise<Business> {
-    // La membresía se pide antes de confirmar el alta: si auth no la crea, el
-    // negocio, lo sembrado y su evento se deshacen juntos con la transacción.
-    return this.create(data, ownerId, {
-      ...opciones,
-      antesDeConfirmar: async (creado) => {
-        try {
-          await this.http.enviar("auth", "/internal/memberships", {
-            userId: ownerId,
-            businessId: creado.id,
-            role: Role.OWNER,
-          });
-        } catch (error) {
-          this.logger.error(
-            `No se pudo crear la membresía OWNER del negocio ${creado.id}`,
-            error instanceof Error ? error.stack : undefined
-          );
-          throw error;
-        }
-      },
-    });
+    const creado = await this.create(data, ownerId, opciones);
+
+    try {
+      await this.http.enviar("auth", "/internal/memberships", {
+        userId: ownerId,
+        businessId: creado.id,
+        role: Role.OWNER,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `La membresía OWNER del negocio ${creado.id} llegará por su evento: auth no respondió (${
+          error instanceof Error ? error.message : String(error)
+        })`
+      );
+    }
+    return creado;
   }
 
   /**

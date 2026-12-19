@@ -92,6 +92,57 @@ describe("MembershipsService", () => {
     service = module.get<MembershipsService>(MembershipsService);
   });
 
+  describe("asegurar", () => {
+    const dueno = {
+      userId: "user-123",
+      businessId: "biz-123",
+      role: Role.OWNER,
+      invitedBy: "user-123",
+    };
+
+    it("devuelve la membresía activa sin crear otra", async () => {
+      mockRepo.findOne.mockResolvedValue(mockMembership);
+
+      await expect(service.asegurar(dueno)).resolves.toBe(mockMembership);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+      expect(mockOutbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("la crea aceptada si no existe", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockImplementation((m: any) => m);
+      mockRepo.save.mockImplementation(async (m: any) => m);
+
+      const result = await service.asegurar(dueno);
+
+      expect(result).toMatchObject({
+        role: Role.OWNER,
+        acceptedAt: expect.any(Date),
+      });
+    });
+
+    it("si la otra vía la creó a la vez, devuelve esa", async () => {
+      mockRepo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(mockMembership);
+      mockRepo.create.mockImplementation((m: any) => m);
+      mockRepo.save.mockRejectedValue(
+        Object.assign(new Error("duplicate key"), { code: "23505" })
+      );
+
+      await expect(service.asegurar(dueno)).resolves.toBe(mockMembership);
+    });
+
+    it("propaga el error si tampoco hay membresía después", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockImplementation((m: any) => m);
+      mockRepo.save.mockRejectedValue(new Error("sin conexión"));
+
+      await expect(service.asegurar(dueno)).rejects.toThrow("sin conexión");
+    });
+  });
+
   describe("create", () => {
     it("debería crear una membresía exitosamente", async () => {
       const data = {

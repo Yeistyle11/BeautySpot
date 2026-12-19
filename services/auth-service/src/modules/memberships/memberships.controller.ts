@@ -111,10 +111,13 @@ export class MembershipsController {
 export class InternalMembershipsController {
   constructor(private readonly membershipsService: MembershipsService) {}
 
-  /** Crea una membresía a petición de otro microservicio (p. ej. al registrar un negocio). */
+  /**
+   * Asegura una membresía a petición de otro microservicio (el dueño al
+   * registrar su negocio); repetirla devuelve la que ya hay.
+   */
   @Post()
   async create(@Body() dto: CrearMembresiaInternaDto) {
-    return this.membershipsService.create({
+    return this.membershipsService.asegurar({
       userId: dto.userId,
       businessId: dto.businessId,
       role: dto.role,

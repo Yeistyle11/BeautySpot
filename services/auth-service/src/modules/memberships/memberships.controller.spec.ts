@@ -12,11 +12,11 @@ import { Role } from "@beautyspot/shared-types";
  */
 describe("InternalMembershipsController", () => {
   let controller: InternalMembershipsController;
-  let service: { create: jest.Mock; findByBusiness: jest.Mock };
+  let service: { asegurar: jest.Mock; findByBusiness: jest.Mock };
 
   beforeEach(async () => {
     service = {
-      create: jest.fn().mockResolvedValue({ id: "mem-1" }),
+      asegurar: jest.fn().mockResolvedValue({ id: "mem-1" }),
       findByBusiness: jest.fn().mockResolvedValue([]),
     };
 
@@ -37,7 +37,7 @@ describe("InternalMembershipsController", () => {
         invitedBy: "user-2",
       });
 
-      expect(service.create).toHaveBeenCalledWith({
+      expect(service.asegurar).toHaveBeenCalledWith({
         userId: "user-1",
         businessId: "biz-1",
         role: Role.OWNER,
@@ -53,7 +53,7 @@ describe("InternalMembershipsController", () => {
         role: Role.OWNER,
       });
 
-      expect(service.create).toHaveBeenCalledWith(
+      expect(service.asegurar).toHaveBeenCalledWith(
         expect.objectContaining({ invitedBy: "user-1" })
       );
     });
