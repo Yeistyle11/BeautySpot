@@ -177,6 +177,51 @@ a los publicadores al 60 % en vez de dejar que Docker lo mate. Si se cambia su
 
 ## 2. Construcción de las imágenes
 
+Hay dos formas de tener las 9 imágenes en el servidor. Lo normal es
+descargarlas de GHCR: son las que construyó y validó la CI para esa versión. La
+otra es construirlas en el propio servidor, que es lo que se describe a partir
+de «Construirlas en el servidor».
+
+### Descargarlas de GHCR
+
+Una versión se publica con un tag. Desde el equipo de desarrollo, con `main`
+actualizado:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+La CI corre entera sobre ese commit y, si pasa, el job `publicar` sube las 9
+imágenes como `ghcr.io/<usuario>/beautyspot-<imagen>:1.0.1`. Se espera a que
+el run termine en verde en la pestaña Actions.
+
+En el servidor, una sola vez:
+
+1. En GitHub, Settings → Developer settings → Personal access tokens → Tokens
+   (classic), crear uno con **solo** el permiso `read:packages`. GHCR no acepta
+   los tokens de grano fino.
+2. Iniciar sesión con él (el usuario es el de GitHub):
+
+   ```bash
+   docker login ghcr.io -u <usuario>
+   ```
+
+   Pide el token como contraseña y debe responder `Login Succeeded`.
+
+3. En el `.env` de la raíz, `IMAGENES=ghcr.io/<usuario en minúsculas>/beautyspot`.
+
+Después, para cada versión, poner `VERSION=1.0.1` en el `.env` y:
+
+```bash
+docker compose -f docker-compose.prod.yml pull
+```
+
+Descarga las 9 imágenes. Postgres, Redis y RabbitMQ también se descargan, ya
+publicados por sus autores.
+
+### Construirlas en el servidor
+
 Todos los Dockerfile son multi-stage y **exigen que el contexto sea la raíz del
 monorepo**, porque necesitan acceso a los workspaces `@beautyspot/*`:
 
@@ -525,7 +570,7 @@ Las dependencias importan:
 5. **frontend**.
 
 ```bash
-export VERSION=1.0.0
+export VERSION=1.0.0   # o en el .env, junto con IMAGENES
 docker compose -f docker-compose.prod.yml up -d --wait
 ```
 
@@ -770,7 +815,7 @@ fallarían. Se arregla **una sola vez**, antes de desplegar:
 
 ### Actualización de versión
 
-Cada versión se construye con su propia etiqueta (`beautyspot-<servicio>:<VERSION>`),
+Cada versión lleva su propia etiqueta (`<IMAGENES>-<servicio>:<VERSION>`),
 así que las imágenes de la anterior siguen en el servidor y volver a ella es
 cuestión de segundos. Pasos:
 
@@ -789,12 +834,16 @@ cuestión de segundos. Pasos:
 
    Debe terminar con `Copia terminada`. Si falla, no se sigue.
 
-3. Traer el código, poner la versión nueva en `VERSION=` del `.env` y construir
-   las 9 imágenes (sección 2):
+3. Traer el código, poner la versión nueva en `VERSION=` del `.env` y tener
+   sus 9 imágenes (sección 2): con GHCR, `docker compose -f
+docker-compose.prod.yml pull`; si no, construirlas.
 
    ```bash
    git pull origin main
    ```
+
+   El `git pull` sigue haciendo falta con GHCR: el compose, `infra/` y los
+   scripts de copias salen del repositorio.
 
 4. Aplicar las migraciones con las imágenes nuevas y arrancar (el bucle de
    `migration:run` de la sección 4), terminando en:
@@ -824,7 +873,7 @@ Las imágenes viejas ocupan disco. Cuando una versión lleva unos días estable,
 borran las de dos versiones atrás:
 
 ```bash
-docker images 'beautyspot-*' --format '{{.Repository}}:{{.Tag}}' | grep ':<versión vieja>$' | xargs docker rmi
+docker images --format '{{.Repository}}:{{.Tag}}' | grep 'beautyspot-.*:<versión vieja>$' | xargs docker rmi
 ```
 
 ### Volver a la versión anterior
@@ -1121,7 +1170,7 @@ Revisa el .env del servicio contra su .env.example.
 
 Despliegue:
 
-- [ ] Las 9 imágenes construidas desde la raíz del monorepo
+- [ ] Las 9 imágenes de la versión, descargadas de GHCR (`IMAGENES` y `docker login ghcr.io`) o construidas desde la raíz del monorepo
 - [ ] Migraciones aplicadas antes de arrancar
 - [ ] Reverse proxy con HTTPS hacia el frontend (`infra/caddy/Caddyfile`) y `TRUST_PROXY=2` en el gateway
 - [ ] El servidor cumple «El servidor» (§6): cortafuegos, SSH con clave, parches automáticos

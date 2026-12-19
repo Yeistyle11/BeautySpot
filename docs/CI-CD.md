@@ -6,7 +6,7 @@ Un único workflow: `.github/workflows/tests.yml`, con nombre **CI**.
 
 | Evento              | Detalle                                                 |
 | ------------------- | ------------------------------------------------------- |
-| `push`              | Sólo a `main`                                           |
+| `push`              | A `main`, y los tags de versión `v*.*.*`                |
 | `pull_request`      | `opened`, `synchronize`, `reopened`, `ready_for_review` |
 | `workflow_dispatch` | Manual                                                  |
 
@@ -30,6 +30,7 @@ cada commit de la rama principal conserve su propio run concluido.
 | `integration`  | —                    | Los `*.int-test.ts` de los 8 servicios contra infra real |
 | `changes`      | —                    | Calcula qué imágenes Docker hay que construir            |
 | `docker-build` | `quality`, `changes` | Construye las imágenes de la matriz                      |
+| `publicar`     | todos menos `ci`     | Solo en un tag: sube las 9 imágenes a GHCR               |
 | `ci`           | todos                | **Check agregado**                                       |
 
 ### `quality`
@@ -118,6 +119,23 @@ igual, pero no permite distinguir ese caso de uno con varias imágenes rotas por
 motivos distintos, y convierte un fallo transitorio del registro en la
 cancelación de builds sin relación.
 
+### `publicar` — las imágenes de una versión
+
+Corre solo con un tag `v*.*.*` y después de que `quality`, `test`,
+`integration` y `docker-build` hayan pasado sobre ese commit. En un tag no hay
+base con la que comparar, así que `changes` elige las nueve imágenes y
+`docker-build` las construye y deja su caché. `publicar` las vuelve a construir
+desde esa caché y las sube a
+`ghcr.io/<dueño en minúsculas>/beautyspot-<imagen>:<versión sin la v>`.
+
+Es el único job con `packages: write`; el resto del workflow sigue con
+`contents: read`. El frontend recibe `NEXT_PUBLIC_SITE_URL` y
+`NEXT_PUBLIC_IMAGE_HOSTS` de las variables del repositorio (Settings →
+Variables → Actions); sin la primera usa `https://appbeautyspot.com`.
+
+No forma parte de `ci`: en un PR o en `main` se omite, y en un tag un fallo al
+publicar se ve en su propio job.
+
 ### `ci` — el check agregado
 
 ```yaml
@@ -198,6 +216,7 @@ Todas fuera de Node 20, que GitHub está retirando de los runners:
 | `codecov/codecov-action`     | v7      | composite (sin Node) |
 | `docker/setup-buildx-action` | v4      | node24               |
 | `docker/build-push-action`   | v7      | node24               |
+| `docker/login-action`        | v4      | node24               |
 
 Para comprobar el runtime de una action sin instalar nada:
 
@@ -207,8 +226,8 @@ curl -s https://raw.githubusercontent.com/<repo>/<tag>/action.yml | grep -A4 '^r
 
 ## Lo que el CI no hace
 
-- **No despliega.** No hay job de deploy ni registro de imágenes: `docker-build`
-  sólo valida que los Dockerfile construyen (`push: false`), no publica nada.
+- **No despliega.** Publica las imágenes de una versión (`publicar`), pero
+  descargarlas y arrancarlas en el servidor es manual (DEPLOY.md §2).
 - **No despliega migraciones.** Sí las ejecuta en el job `integration`: cada
   servicio tiene un `schema-migrations.int-test.ts` que crea el esquema desde
   cero con `migration:run` y comprueba que coincide con las entidades. Lo que no

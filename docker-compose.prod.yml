@@ -121,7 +121,7 @@ services:
   # ─── Microservicios ───────────────────────────────────────────────────────
   auth-service:
     <<: *app
-    image: beautyspot-auth-service:${VERSION}
+    image: ${IMAGENES:-beautyspot}-auth-service:${VERSION}
     mem_limit: 512m
     env_file: ./env/auth-service.env
     depends_on:
@@ -131,7 +131,7 @@ services:
 
   core-service:
     <<: *app
-    image: beautyspot-core-service:${VERSION}
+    image: ${IMAGENES:-beautyspot}-core-service:${VERSION}
     mem_limit: 512m
     env_file: ./env/core-service.env
     # Las imágenes que suben los negocios. Sin volumen se perderían con cada
@@ -145,7 +145,7 @@ services:
 
   booking-service:
     <<: *app
-    image: beautyspot-booking-service:${VERSION}
+    image: ${IMAGENES:-beautyspot}-booking-service:${VERSION}
     mem_limit: 512m
     env_file: ./env/booking-service.env
     depends_on:
@@ -155,7 +155,7 @@ services:
 
   payment-service:
     <<: *app
-    image: beautyspot-payment-service:${VERSION}
+    image: ${IMAGENES:-beautyspot}-payment-service:${VERSION}
     mem_limit: 512m
     env_file: ./env/payment-service.env
     depends_on:
@@ -165,7 +165,7 @@ services:
 
   notification-service:
     <<: *app
-    image: beautyspot-notification-service:${VERSION}
+    image: ${IMAGENES:-beautyspot}-notification-service:${VERSION}
     mem_limit: 512m
     env_file: ./env/notification-service.env
     depends_on:
@@ -175,7 +175,7 @@ services:
 
   marketplace-service:
     <<: *app
-    image: beautyspot-marketplace-service:${VERSION}
+    image: ${IMAGENES:-beautyspot}-marketplace-service:${VERSION}
     mem_limit: 512m
     env_file: ./env/marketplace-service.env
     depends_on:
@@ -185,7 +185,7 @@ services:
 
   analytics-service:
     <<: *app
-    image: beautyspot-analytics-service:${VERSION}
+    image: ${IMAGENES:-beautyspot}-analytics-service:${VERSION}
     mem_limit: 512m
     env_file: ./env/analytics-service.env
     depends_on:
@@ -196,7 +196,7 @@ services:
   # ─── Borde: lo único accesible desde el host ──────────────────────────────
   api-gateway:
     <<: *app
-    image: beautyspot-api-gateway:${VERSION}
+    image: ${IMAGENES:-beautyspot}-api-gateway:${VERSION}
     mem_limit: 384m
     env_file: ./env/api-gateway.env
     ports:
@@ -216,7 +216,7 @@ services:
 
   frontend:
     <<: *app
-    image: beautyspot-frontend:${VERSION}
+    image: ${IMAGENES:-beautyspot}-frontend:${VERSION}
     mem_limit: 768m
     env_file: ./env/frontend.env
     ports:
