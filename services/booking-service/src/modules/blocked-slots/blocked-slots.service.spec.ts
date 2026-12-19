@@ -1,5 +1,5 @@
 import { Test } from "@nestjs/testing";
-import { getRepositoryToken } from "@nestjs/typeorm";
+import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import { Between, Repository } from "typeorm";
 import { BlockedSlotsService } from "./blocked-slots.service";
 import { BlockedSlot } from "../../entities/blocked-slot.entity";
@@ -22,6 +22,8 @@ describe("BlockedSlotsService", () => {
   let service: BlockedSlotsService;
   let mockRepo: jest.Mocked<Repository<BlockedSlot>>;
   let mockApptRepo: jest.Mocked<Repository<Appointment>>;
+  /** Candados de agenda pedidos en la transacción. */
+  let candados: jest.Mock;
 
   const mockBlockedSlot: BlockedSlot = {
     id: "block-123",
@@ -60,6 +62,7 @@ describe("BlockedSlotsService", () => {
 
     // Sin citas encima: cada test que necesite un choque las pone.
     mockApptRepo = { find: jest.fn().mockResolvedValue([]) } as any;
+    candados = jest.fn().mockResolvedValue([]);
 
     const module = await Test.createTestingModule({
       providers: [
@@ -69,8 +72,18 @@ describe("BlockedSlotsService", () => {
           useValue: mockRepo,
         },
         {
-          provide: getRepositoryToken(Appointment),
-          useValue: mockApptRepo,
+          // La transacción del alta: las citas se leen y los bloqueos se
+          // guardan con su manager, después de tomar la agenda.
+          provide: getDataSourceToken(),
+          useValue: {
+            transaction: async (cb: (m: unknown) => unknown) =>
+              cb({
+                query: candados,
+                find: (_entidad: unknown, opciones: unknown) =>
+                  mockApptRepo.find(opciones as never),
+                getRepository: () => mockRepo,
+              }),
+          },
         },
         {
           provide: ZonaDelNegocioService,
@@ -265,6 +278,27 @@ describe("BlockedSlotsService", () => {
 
     // Un bloqueo encima de una cita viva la deja huérfana: sigue agendada en una
     // franja que la agenda ya da por cerrada.
+    // BS-154: sin la agenda tomada, una reserva podía entrar entre la
+    // comprobación de citas y el guardado del bloqueo.
+    it("toma la agenda del profesional antes de mirar sus citas", async () => {
+      mockRepo.create.mockImplementation((b: any) => b);
+      mockRepo.save.mockImplementation(async (b: any) => b);
+
+      await service.create("business-123", "prof-123", {
+        date: dentroDeDias(3),
+        startTime: "14:00",
+        endTime: "15:00",
+      });
+
+      expect(candados).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
+      );
+      expect(candados.mock.invocationCallOrder[0]).toBeLessThan(
+        mockApptRepo.find.mock.invocationCallOrder[0]
+      );
+    });
+
     it("avisa si la franja tiene citas vivas encima", async () => {
       mockApptRepo.find.mockResolvedValue([
         { date: MANANA, startTime: "12:30", endTime: "13:30" },

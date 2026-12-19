@@ -4,7 +4,6 @@ import {
   InternalHttpClient,
   RedisCacheService,
   ZonaDelNegocioService,
-  withSerializableRetry,
 } from "@beautyspot/nest-common";
 import { HorarioDelNegocioService } from "./horario-del-negocio.service";
 import { PoliticaDeReservaService } from "./politica-de-reserva.service";
@@ -202,6 +201,8 @@ describe("AppointmentsService", () => {
               find: jest.fn().mockResolvedValue([]),
               update: jest.fn().mockResolvedValue({ affected: 1 }),
               getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
+              // Los candados de agenda.
+              query: jest.fn().mockResolvedValue([]),
             };
             return await callback(mockManager);
           }
@@ -784,7 +785,9 @@ describe("AppointmentsService", () => {
       expect(mockDataSource.transaction).not.toHaveBeenCalled();
     });
 
-    it("debería usar transacción SERIALIZABLE para prevenir doble-booking", async () => {
+    // BS-153: SERIALIZABLE sobre todas las citas del día hacía chocar reservas
+    // de profesionales distintos; ahora solo espera quien reserva al mismo.
+    it("toma la agenda del profesional antes de comprobar solapes y bloqueos", async () => {
       const data = {
         professionalId: "prof-123",
         clientId: "client-123",
@@ -799,16 +802,57 @@ describe("AppointmentsService", () => {
 
       await service.create("business-123", data);
 
-      // El primer argumento de transaction debe ser el nivel de aislamiento
-      expect(mockDataSource.transaction).toHaveBeenCalledWith(
-        "SERIALIZABLE",
-        expect.any(Function)
+      const query = mockManager.query as jest.Mock;
+      expect(query).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
+      );
+      const find = mockManager.find as jest.Mock;
+      expect(query.mock.invocationCallOrder[0]).toBeLessThan(
+        find.mock.invocationCallOrder[0]
+      );
+      // Los bloqueos se vuelven a leer dentro de la transacción (BS-154).
+      expect(find).toHaveBeenCalledWith(BlockedSlot, expect.anything());
+    });
+
+    it("rechaza la cita si dentro de la transacción aparece un bloqueo encima", async () => {
+      const data = {
+        professionalId: "prof-123",
+        clientId: "client-123",
+        serviceIds: [SERVICIO_CORTE],
+        date: FECHA_CITA,
+        startTime: "10:00",
+      };
+      mockAvailRepo.find.mockResolvedValue(JORNADAS);
+      mockBlockRepo.find.mockResolvedValue([]);
+      mockApptRepo.find.mockResolvedValue([]);
+      const bloqueo = {
+        businessId: "business-123",
+        professionalId: "prof-123",
+        date: FECHA_CITA,
+        startTime: "09:30",
+        endTime: "10:30",
+      };
+      mockDataSource.transaction.mockImplementationOnce(async (cb: any) =>
+        cb({
+          query: jest.fn().mockResolvedValue([]),
+          find: jest.fn(async (entidad: unknown) =>
+            entidad === BlockedSlot ? [bloqueo] : []
+          ),
+          getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
+          create: jest.fn(),
+          save: jest.fn(),
+        })
+      );
+
+      await expect(service.create("business-123", data)).rejects.toThrow(
+        "El horario seleccionado no está disponible"
       );
     });
 
     it("debería detectar conflicto dentro de la tx (race condition)", async () => {
       // Simula doble-booking: el pre-check pasa (sin conflicto) pero dentro
-      // de la tx SERIALIZABLE aparece una cita conflictiva (otra tx insertó).
+      // de la transacción aparece una cita conflictiva (otra tx insertó).
       const data = {
         professionalId: "prof-123",
         clientId: "client-123",
@@ -841,6 +885,7 @@ describe("AppointmentsService", () => {
             find: jest.fn().mockResolvedValue([conflictingAppt]),
             update: jest.fn(),
             getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
+            query: jest.fn().mockResolvedValue([]),
           };
           return await cb(manager);
         }
@@ -1427,9 +1472,7 @@ describe("AppointmentsService", () => {
     afterEach(() => {
       jest.useRealTimers();
     });
-    // Un 40001 en SERIALIZABLE es esperable, no excepcional: el alta lo
-    // reintentaba y el reagendado lo devolvia como un 500 al usuario.
-    it("reagenda a través del reintento de serialización, como el alta", async () => {
+    it("reagenda con la agenda del profesional tomada, como el alta", async () => {
       const manana = new Date();
       manana.setDate(manana.getDate() + 1);
 
@@ -1450,10 +1493,13 @@ describe("AppointmentsService", () => {
         "15:00"
       );
 
-      expect(withSerializableRetry).toHaveBeenCalled();
+      expect(mockManager.query).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
+      );
     });
 
-    it("debería reagendar una cita correctamente dentro de tx SERIALIZABLE", async () => {
+    it("debería reagendar una cita correctamente dentro de la transacción", async () => {
       const futureDate = new Date();
       futureDate.setDate(futureDate.getDate() + 1);
       const futureDateStr = futureDate.toISOString().split("T")[0];
@@ -1482,6 +1528,7 @@ describe("AppointmentsService", () => {
             findOne: jest.fn(),
             find: jest.fn().mockResolvedValue([]),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
+            query: jest.fn().mockResolvedValue([]),
           };
           capturedManager = manager;
           return await cb(manager);
@@ -1495,10 +1542,9 @@ describe("AppointmentsService", () => {
         "15:00"
       );
 
-      // Debe usar tx SERIALIZABLE (prevencion de doble-booking)
-      expect(mockDataSource.transaction).toHaveBeenCalledWith(
-        "SERIALIZABLE",
-        expect.any(Function)
+      expect(capturedManager.query).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
       );
       // El update ocurre dentro de la tx via el manager, con la duración real
       // de los servicios de la cita (60 min) y sin tocar el estado.
@@ -1544,6 +1590,7 @@ describe("AppointmentsService", () => {
             findOne: jest.fn(),
             find: jest.fn().mockResolvedValue([]),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
+            query: jest.fn().mockResolvedValue([]),
           };
           return await cb(capturedManager);
         }

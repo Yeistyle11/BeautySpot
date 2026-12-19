@@ -4,8 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Between, In, Repository, MoreThanOrEqual } from "typeorm";
+import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
+import {
+  Between,
+  DataSource,
+  EntityManager,
+  In,
+  Repository,
+  MoreThanOrEqual,
+} from "typeorm";
 import {
   esFechaPasadaEn,
   esHoraValida,
@@ -21,6 +28,7 @@ import {
 import { ZonaDelNegocioService } from "@beautyspot/nest-common";
 import { BlockedSlot } from "../../entities/blocked-slot.entity";
 import { Appointment } from "../../entities/appointment.entity";
+import { tomarAgendas } from "../appointments/candado-de-agenda";
 
 /** Estados de cita que impiden bloquear la franja por encima. */
 const ESTADOS_VIVOS = [
@@ -43,9 +51,8 @@ export class BlockedSlotsService {
   constructor(
     @InjectRepository(BlockedSlot)
     private readonly repo: Repository<BlockedSlot>,
-    @InjectRepository(Appointment)
-    private readonly apptRepo: Repository<Appointment>,
-    private readonly zonas: ZonaDelNegocioService
+    private readonly zonas: ZonaDelNegocioService,
+    @InjectDataSource() private readonly dataSource: DataSource
   ) {}
 
   /** Lista los bloqueos de un profesional (por defecto solo los futuros). */
@@ -108,31 +115,40 @@ export class BlockedSlotsService {
     await this.validar(businessId, bloqueo);
     const fechas = this.fechasDeLaSerie(bloqueo.date, repeticion, repetirHasta);
 
-    const conflictos = await this.fechasQueChocan(
-      businessId,
-      professionalId,
-      fechas,
-      bloqueo
-    );
-    if (conflictos.length > 0) {
-      throw new BadRequestException(
-        `Hay citas en ${conflictos.join(", ")}. Cancelalas o reasignalas antes de bloquear esos dias.`
-      );
-    }
+    // Con la agenda del profesional tomada, ninguna reserva suya entra entre
+    // la comprobación de citas y el guardado del bloqueo.
+    return this.dataSource.transaction(async (manager) => {
+      await tomarAgendas(manager, businessId, [professionalId]);
 
-    // Solo las series llevan identificador: un bloqueo suelto no forma parte de
-    // nada y marcarlo invitaría a borrar de más.
-    const serieId = fechas.length > 1 ? randomUUID() : null;
-    const slots = fechas.map((date) =>
-      this.repo.create({
-        ...bloqueo,
-        date,
+      const conflictos = await this.fechasQueChocan(
+        manager,
         businessId,
         professionalId,
-        serieId,
-      })
-    );
-    return this.repo.save(slots);
+        fechas,
+        bloqueo
+      );
+      if (conflictos.length > 0) {
+        throw new BadRequestException(
+          `Hay citas en ${conflictos.join(", ")}. Cancelalas o reasignalas antes de bloquear esos dias.`
+        );
+      }
+
+      // Solo las series llevan identificador: un bloqueo suelto no forma parte
+      // de nada y marcarlo invitaría a borrar de más.
+      const serieId = fechas.length > 1 ? randomUUID() : null;
+      const repo = manager.getRepository(BlockedSlot);
+      return repo.save(
+        fechas.map((date) =>
+          repo.create({
+            ...bloqueo,
+            date,
+            businessId,
+            professionalId,
+            serieId,
+          })
+        )
+      );
+    });
   }
 
   /** Elimina un bloqueo del negocio; lanza 404 si no existe. */
@@ -226,12 +242,13 @@ export class BlockedSlotsService {
    * una consulta: «los martes hasta fin de año» son medio centenar de fechas.
    */
   private async fechasQueChocan(
+    manager: EntityManager,
     businessId: string,
     professionalId: string,
     fechas: string[],
     franja: { startTime: string; endTime: string }
   ): Promise<string[]> {
-    const citas = await this.apptRepo.find({
+    const citas = await manager.find(Appointment, {
       where: {
         businessId,
         professionalId,

@@ -33,7 +33,6 @@ import {
   InternalHttpClient,
   OutboxService,
   RedisCacheService,
-  withSerializableRetry,
   exigirTiempoRestante,
   ZonaDelNegocioService,
 } from "@beautyspot/nest-common";
@@ -45,6 +44,7 @@ import {
 import { serviciosDelEvento } from "../../common/servicios-del-evento";
 import { AvailabilityQueryService } from "./availability-query.service";
 import { PoliticaDeReservaService } from "./politica-de-reserva.service";
+import { tomarAgendas } from "./candado-de-agenda";
 import { PROPORCION_PUNTOS_FIDELIDAD } from "@beautyspot/shared-constants";
 
 /** Lo que se guardan las sedes de un negocio. */
@@ -61,6 +61,7 @@ import {
   horaDeReloj,
   repartoPorProfesional,
   instanteDe,
+  type OcupacionDeProfesional,
 } from "@beautyspot/shared-utils";
 
 /**
@@ -167,8 +168,9 @@ function cuerpoDeCita(
 }
 
 /**
- * Orquesta el ciclo de vida de las citas, evita el doble-booking con
- * transacciones SERIALIZABLE y publica cada cambio por el Outbox.
+ * Orquesta el ciclo de vida de las citas, evita el doble-booking tomando la
+ * agenda de cada profesional en la transacción que guarda y publica cada
+ * cambio por el Outbox.
  */
 @Injectable()
 export class AppointmentsService {
@@ -357,7 +359,7 @@ export class AppointmentsService {
     }
 
     // Pre-check rapido (UX): fast-fail en slots obviamente invalidos fuera
-    // de transaccion. El check autoritativo corre DENTRO de la tx SERIALIZABLE.
+    // de transaccion. El check autoritativo corre dentro, con las agendas tomadas.
     const dayOfWeek = diaDeLaSemana(data.date);
     const available = await this.disponibilidad.franjaDentroDelHorario(
       businessId,
@@ -381,73 +383,69 @@ export class AppointmentsService {
     // No guarda la cita si la petición ya venció.
     exigirTiempoRestante();
 
-    // Dentro de la transaccion SERIALIZABLE se repite la comprobacion de
-    // conflicto; el error 40001 lo reintenta withSerializableRetry.
-    const appointment = await withSerializableRetry(() =>
-      this.dataSource.transaction("SERIALIZABLE", async (manager) => {
-        const conflictInTx = await this.disponibilidad.hayConflictoEn(
-          manager,
-          businessId,
-          data.date,
-          reparto
-        );
-        if (conflictInTx) {
-          throw new BadRequestException("Ya existe una cita en ese horario");
-        }
+    // Con las agendas de sus profesionales tomadas, se repiten la comprobación
+    // de solapes y la de bloqueos: nadie puede reservar ni bloquear a esos
+    // profesionales hasta que esta transacción termine.
+    const appointment = await this.dataSource.transaction(async (manager) => {
+      await tomarAgendas(
+        manager,
+        businessId,
+        reparto.map((o) => o.professionalId)
+      );
+      await this.exigirAgendaLibre(manager, businessId, data.date, reparto);
 
-        const created = manager.create(Appointment, {
-          businessId,
-          branchId: data.branchId,
-          clientId: data.clientId,
-          professionalId: data.professionalId,
-          date: data.date,
-          startTime: data.startTime,
-          endTime: finGuardado,
-          ocupadoHasta: ocupadoHastaGuardado,
-          totalAmount,
-          notes: data.notes,
-          createdBy: data.createdBy,
-        });
-        const saved = await manager.save(Appointment, created);
+      const created = manager.create(Appointment, {
+        businessId,
+        branchId: data.branchId,
+        clientId: data.clientId,
+        professionalId: data.professionalId,
+        date: data.date,
+        startTime: data.startTime,
+        endTime: finGuardado,
+        ocupadoHasta: ocupadoHastaGuardado,
+        totalAmount,
+        notes: data.notes,
+        createdBy: data.createdBy,
+      });
+      const saved = await manager.save(Appointment, created);
 
-        // Se congela el precio y el nombre del momento de la reserva: si el
-        // negocio cambia la tarifa mañana, esta cita conserva la suya.
-        const apptServices = lineas.map((s) =>
-          manager.create(AppointmentServiceEntity, {
-            appointmentId: saved.id,
-            serviceId: s.id,
-            serviceName: s.name,
-            price: s.price,
-            duration: s.duration,
-            orden: s.orden,
-            procesadoDesde: s.procesadoDesde,
-            procesadoMinutos: s.procesadoMinutos,
-            bufferDespues: s.bufferDespues,
-            professionalId: s.professionalId,
-          })
-        );
-        await manager.save(AppointmentServiceEntity, apptServices);
+      // Se congela el precio y el nombre del momento de la reserva: si el
+      // negocio cambia la tarifa mañana, esta cita conserva la suya.
+      const apptServices = lineas.map((s) =>
+        manager.create(AppointmentServiceEntity, {
+          appointmentId: saved.id,
+          serviceId: s.id,
+          serviceName: s.name,
+          price: s.price,
+          duration: s.duration,
+          orden: s.orden,
+          procesadoDesde: s.procesadoDesde,
+          procesadoMinutos: s.procesadoMinutos,
+          bufferDespues: s.bufferDespues,
+          professionalId: s.professionalId,
+        })
+      );
+      await manager.save(AppointmentServiceEntity, apptServices);
 
-        // El evento se persiste en la misma transaccion que la cita; el
-        // OutboxRelayWorker lo publica tras el commit.
-        await this.outbox.enqueue(manager, {
-          eventType: EventNames.BOOKING_APPOINTMENT_CREATED,
-          aggregateType: "appointment",
-          aggregateId: saved.id,
-          payload: {
-            ...cuerpoDeCita(saved, businessId, {
-              services: serviciosDelEvento(apptServices),
-            }),
-          },
-        });
+      // El evento se persiste en la misma transaccion que la cita; el
+      // OutboxRelayWorker lo publica tras el commit.
+      await this.outbox.enqueue(manager, {
+        eventType: EventNames.BOOKING_APPOINTMENT_CREATED,
+        aggregateType: "appointment",
+        aggregateId: saved.id,
+        payload: {
+          ...cuerpoDeCita(saved, businessId, {
+            services: serviciosDelEvento(apptServices),
+          }),
+        },
+      });
 
-        const result = await manager.findOne(Appointment, {
-          where: { id: saved.id },
-          relations: ["appointmentServices"],
-        });
-        return result!;
-      })
-    );
+      const result = await manager.findOne(Appointment, {
+        where: { id: saved.id },
+        relations: ["appointmentServices"],
+      });
+      return result!;
+    });
 
     return appointment;
   }
@@ -806,47 +804,79 @@ export class AppointmentsService {
 
     exigirTiempoRestante();
 
-    // Dentro de la transaccion SERIALIZABLE se repite la comprobacion de
-    // conflicto; el error 40001 lo reintenta withSerializableRetry.
-    await withSerializableRetry(() =>
-      this.dataSource.transaction("SERIALIZABLE", async (manager) => {
-        const conflictInTx = await this.disponibilidad.hayConflictoEn(
-          manager,
-          businessId,
-          newDate,
-          reparto,
-          id
-        );
-        if (conflictInTx)
-          throw new BadRequestException(
-            "Ya existe una cita en el nuevo horario"
-          );
+    // Con las agendas tomadas se repiten las comprobaciones de solapes, sin
+    // contar la propia cita, y de bloqueos.
+    await this.dataSource.transaction(async (manager) => {
+      await tomarAgendas(
+        manager,
+        businessId,
+        reparto.map((o) => o.professionalId)
+      );
+      await this.exigirAgendaLibre(
+        manager,
+        businessId,
+        newDate,
+        reparto,
+        id,
+        "Ya existe una cita en el nuevo horario"
+      );
 
-        // El estado no se toca: una cita confirmada sigue confirmada al moverla.
-        await transicionar(manager, id, businessId, ESTADOS_REAGENDABLES, {
-          date: newDate,
-          startTime: newStartTime,
-          endTime: finGuardado,
-          ocupadoHasta: ocupadoHastaGuardado,
-        });
+      // El estado no se toca: una cita confirmada sigue confirmada al moverla.
+      await transicionar(manager, id, businessId, ESTADOS_REAGENDABLES, {
+        date: newDate,
+        startTime: newStartTime,
+        endTime: finGuardado,
+        ocupadoHasta: ocupadoHastaGuardado,
+      });
 
-        await this.outbox.enqueue(manager, {
-          eventType: EventNames.BOOKING_APPOINTMENT_RESCHEDULED,
-          aggregateType: "appointment",
-          aggregateId: id,
-          payload: {
-            ...cuerpoDeCita(appt, businessId, {
-              date: newDate,
-              startTime: newStartTime,
-              endTime: finGuardado,
-            }),
-            previousDate: appt.date,
-            previousStartTime: appt.startTime,
-          },
-        });
-      })
-    );
+      await this.outbox.enqueue(manager, {
+        eventType: EventNames.BOOKING_APPOINTMENT_RESCHEDULED,
+        aggregateType: "appointment",
+        aggregateId: id,
+        payload: {
+          ...cuerpoDeCita(appt, businessId, {
+            date: newDate,
+            startTime: newStartTime,
+            endTime: finGuardado,
+          }),
+          previousDate: appt.date,
+          previousStartTime: appt.startTime,
+        },
+      });
+    });
     return this.findById(id, businessId);
+  }
+
+  /**
+   * Rechaza la reserva si, ya dentro de la transacción y con las agendas
+   * tomadas, pisa otra cita viva o un bloqueo de alguno de sus profesionales.
+   */
+  private async exigirAgendaLibre(
+    manager: EntityManager,
+    businessId: string,
+    date: string,
+    reparto: OcupacionDeProfesional[],
+    excludeId?: string,
+    mensajeDeSolape = "Ya existe una cita en ese horario"
+  ): Promise<void> {
+    if (
+      await this.disponibilidad.hayConflictoEn(
+        manager,
+        businessId,
+        date,
+        reparto,
+        excludeId
+      )
+    ) {
+      throw new BadRequestException(mensajeDeSolape);
+    }
+    if (
+      await this.disponibilidad.hayBloqueoEn(manager, businessId, date, reparto)
+    ) {
+      throw new BadRequestException(
+        "El horario seleccionado no está disponible"
+      );
+    }
   }
 
   /** Obtiene una cita del negocio con sus servicios; lanza 404 si no existe. */
