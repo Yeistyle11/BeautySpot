@@ -117,7 +117,7 @@ export class BusinessesController {
 export class InternalBusinessesController {
   constructor(private readonly service: BusinessesService) {}
 
-  /** Resuelve el negocio a partir de su slug (lo usa el gateway para el tenant). */
+  /** Negocio con ese slug. */
   @Get("resolve")
   async resolveBySlug(@Query("slug") slug: string) {
     return this.service.findBySlug(slug);
