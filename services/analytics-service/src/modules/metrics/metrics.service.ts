@@ -1,8 +1,12 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { InjectRepository, InjectDataSource } from "@nestjs/typeorm";
 import { Repository, DataSource, EntityManager, Between } from "typeorm";
 import { DailyMetricEntity } from "../../entities/daily-metric.entity";
 import { ProfessionalMetricEntity } from "../../entities/professional-metric.entity";
+import { diasEntre } from "../../common/rango.dto";
+
+/** Días que abarca como mucho una consulta de métricas. */
+export const MAXIMO_DIAS_DE_METRICAS = 366;
 
 /** Incrementos a aplicar sobre los contadores de la métrica diaria de un negocio. */
 export interface DailyMetricIncrements {
@@ -119,8 +123,22 @@ export class MetricsService {
     );
   }
 
-  /** Devuelve las métricas diarias del negocio y de sus profesionales en un rango de fechas. */
+  /**
+   * Devuelve todas las métricas diarias del negocio y de sus profesionales en
+   * un rango de fechas de hasta {@link MAXIMO_DIAS_DE_METRICAS} días.
+   */
   async getMetrics(businessId: string, from: string, to: string) {
+    if (from > to) {
+      throw new BadRequestException(
+        "La fecha de inicio del periodo es posterior a la de fin"
+      );
+    }
+    if (diasEntre(from, to) > MAXIMO_DIAS_DE_METRICAS) {
+      throw new BadRequestException(
+        `El periodo no puede pasar de ${MAXIMO_DIAS_DE_METRICAS} días`
+      );
+    }
+
     const [daily, professional] = await Promise.all([
       this.dailyRepo.find({
         where: { businessId, date: Between(from, to) },
@@ -129,7 +147,6 @@ export class MetricsService {
       this.profRepo.find({
         where: { businessId, date: Between(from, to) },
         order: { date: "DESC", professionalId: "ASC" },
-        take: 100,
       }),
     ]);
 

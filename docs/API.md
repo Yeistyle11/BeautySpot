@@ -1174,6 +1174,10 @@ meses no cabe en una semana.
 > Los endpoints de incremento son **INCREMENT**, no SET: se resuelven con upserts
 > atómicos en SQL para que dos eventos concurrentes no se pisen.
 
+`GET /` exige `from` y `to` y devuelve todas las filas diarias del negocio y de
+cada profesional en ese periodo, que puede abarcar hasta **366 días**; uno más
+largo o al revés responde **400**.
+
 ### Reportes — `/api/v1/analytics/reports`
 
 | Método | Ruta             | Descripción             |
