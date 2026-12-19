@@ -1972,11 +1972,11 @@ Grupos por causa raíz:
 | BS-117 | Alta    | G10   | Eventos      | Los eventos caducan a los 5 minutos                            | XS       | ✅     |
 | BS-118 | Alta    | G10   | Eventos      | El canal de publicación no se recupera; health en verde        | M        | ✅     |
 | BS-119 | Alta    | G10   | Eventos      | La DLQ no tiene reproceso ni alerta                            | M        | ✅     |
-| BS-120 | Media   | G10   | Eventos      | Eventos sin cola enlazada se pierden (sin `mandatory`)         | M        | ⬜     |
+| BS-120 | Media   | G10   | Eventos      | Eventos sin cola enlazada se pierden (sin `mandatory`)         | M        | ✅     |
 | BS-121 | Media   | G10   | Eventos      | El relay publica en paralelo y rompe el orden por agregado     | S        | ✅     |
 | BS-122 | Media   | G10   | Eventos      | Reclamo del outbox sin lease; purga sin índice                 | S        | ✅     |
 | BS-123 | Media   | G10   | Eventos      | `timestamp` del evento = momento de publicar                   | XS       | ✅     |
-| BS-124 | Baja    | G10   | Eventos      | Config de RabbitMQ copiada 8 veces; eventos sin dueño          | S        | 🟨     |
+| BS-124 | Baja    | G10   | Eventos      | Config de RabbitMQ copiada 8 veces; eventos sin dueño          | S        | ✅     |
 | BS-125 | Alta    | G11   | Agenda       | Transiciones de cita sin guarda: doble evento y puntos         | S        | ✅     |
 | BS-126 | Alta    | G11   | Pagos        | Se puede cobrar una cita cancelada o no asistida               | XS       | ✅     |
 | BS-127 | Alta    | G11   | Caja         | Movimiento manual entra en una sesión ya cerrada               | XS       | ✅     |
@@ -2032,10 +2032,10 @@ Grupos por causa raíz:
 | BS-177 | Alta    | G18   | Tests        | Rate limit y sesión solo con Redis simulado                    | M        | ✅     |
 | BS-178 | Media   | G18   | Tests        | `schema-migrations` no prueba índices parciales ni CHECK       | M        | ✅     |
 | BS-179 | Media   | G18   | Tests        | Asserts débiles y tests que dependen del reloj                 | S        | ✅     |
-| BS-180 | Media   | G19   | Código       | Servicios dios y controladores de categorías clonados          | M        | ⬜     |
-| BS-181 | Media   | G19   | Docs         | Documentos 🟢 que contradicen el código                        | XS       | ⬜     |
-| BS-182 | Media   | G19   | Arquitectura | Acoplamiento síncrono en ciclo (core↔booking, core↔auth)       | M        | ⬜     |
-| BS-183 | Baja    | G19   | Frontend     | Descarga de PDF, `window.open`, `key={index}`, settings        | S        | ⬜     |
+| BS-180 | Media   | G19   | Código       | Servicios dios y controladores de categorías clonados          | M        | ✅     |
+| BS-181 | Media   | G19   | Docs         | Documentos 🟢 que contradicen el código                        | XS       | ✅     |
+| BS-182 | Media   | G19   | Arquitectura | Acoplamiento síncrono en ciclo (core↔booking, core↔auth)       | M        | ❓     |
+| BS-183 | Baja    | G19   | Frontend     | Descarga de PDF, `window.open`, `key={index}`, settings        | S        | ✅     |
 
 ## Decisiones tomadas
 
@@ -2046,7 +2046,7 @@ Grupos por causa raíz:
 | BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos         |
 | BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                             |
 | BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                                     |
-| BS-124 | Hecha la fábrica compartida de RabbitMQ; quedan los eventos sin consumidor y las routing keys literales del correo                    |
+| BS-124 | Los eventos sin consumidor dejan de publicarse y salen del catálogo; uno nuevo entra junto con quien lo consume                       |
 | BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                           |
 | BS-128 | Estado `PARTIALLY_REFUNDED` (no tabla de reembolsos): `refund_amount` acumula; motivo, fecha y autor son los de la última devolución  |
 | BS-128 | Un cobro devuelto en parte se factura por lo que se quedó el negocio                                                                  |
@@ -2088,9 +2088,17 @@ Grupos por causa raíz:
 | BS-153 | Reservar, reagendar y bloquear toman un advisory lock por profesional en vez de SERIALIZABLE sobre el día del negocio                 |
 | BS-154 | Los bloqueos se vuelven a comprobar dentro de la transacción de la reserva, con la agenda tomada                                      |
 | BS-162 | Avisos: los leídos se borran a los 90 días y cualquiera al año; auditoría a los 365 días; los tres plazos por entorno                 |
+| BS-120 | `mandatory`: un evento sin cola es un fallo que reintenta el outbox y acaba en DEAD, en vez de darse por publicado                    |
+| BS-180 | Se separan los contratos internos de booking; payments y clients se quedan enteros: son una sola entidad con su ciclo de vida         |
+| BS-183 | La clave de cada tramo de horario vive en el panel y no se envía; settings comparte un manejador de guardado y no se parte más        |
 
 ## Pendiente de decidir
 
+- **BS-182:** core llama a booking para borrar un profesional (si tiene
+  historial) y para la lista de clientes de un profesional; booking llama a
+  core para casi todo. Las dos llamadas de core fallan cerradas y el resto en
+  abierto donde se puede. Romper el ciclo pide replicar en core, por eventos,
+  quién ha atendido a quién, con una carga inicial desde booking.
 - **BS-172 (resto):** desplegar la imagen que validó CI exige un registro
   (GHCR): CI publica las 9 imágenes por versión y el VPS las descarga en vez
   de construirlas. Pide un token de lectura en el servidor.
@@ -2100,7 +2108,7 @@ Grupos por causa raíz:
 
 ## Detalle
 
-### G10 · Bus de eventos (BS-115…BS-119, BS-121…BS-123, BS-135) ✅
+### G10 · Bus de eventos (BS-115…BS-124, BS-135) ✅
 
 - **Consumidores (BS-115):** `opcionesDeRabbitMQ` (`nest-common`) es la
   configuración de los ocho servicios. Un handler que lanza deja el evento en
@@ -2119,7 +2127,15 @@ Grupos por causa raíz:
 - **Avisos (BS-135):** un fallo al enviar el correo o al dejar el aviso hace
   fallar el evento, que se reintenta. Sin destinatario no se encola nada
   (`CorreoSinDestinatario`).
-- **Pendiente:** BS-120 (`mandatory`) y el resto de BS-124.
+- **Sin cola (BS-120):** `emit` publica con `mandatory`; si el broker lo
+  devuelve (`basic.return` llega antes que el ack), lanza «Ninguna cola recibe»
+  y el outbox lo reintenta hasta que el consumidor declare su cola. Probado
+  contra RabbitMQ real (`evento-sin-cola`, auth).
+- **Sin dueño (BS-124):** dejan de publicarse `auth.user.logged-in`,
+  `auth.membership.created`/`role-changed`, `payment.cash.session.closed` y las
+  trazas `notification.email.*`, que además llevaban el correo al bus. Salen de
+  `EventNames` con `core.service.*` y `marketplace.review.updated`: quedan 29,
+  todos con consumidor. La conexión de emergencia a la DLQ ya no existía.
 
 ### G11 · Dinero y estados (BS-125…BS-130) ✅
 
@@ -2457,3 +2473,21 @@ password }` y la contraseña elegida sustituye a la del alta; el token se
   petición (`esRechazoDeLaPeticion`: 4xx salvo 401, 403, 408 y 429), con el
   mensaje y el código de su sobre. Lo demás sigue siendo 503. El texto técnico
   (servicio, estado, ruta) queda en `message` para los logs.
+
+### G19 · Código y documentación (BS-180, BS-181, BS-183 ✅, BS-182 ❓)
+
+- **Categorías (BS-180):** las de servicio y de profesional paginan con
+  `paginacionDeCatalogo` (página y límite acotados, sin `NaN`) y reordenan con
+  `ReordenarCatalogoDto` (uuids, posiciones ≥ 0, sin repetidos, hasta 500).
+  `professionals-count` pasa a GET; fuera un `@Roles` repetido.
+- **Casts (BS-180):** la tarifa propia de `ProfessionalService` es nullable en
+  el tipo; los casts que quedan sobre TypeORM llevan comentario.
+- **Servicios grandes (BS-180):** `ContratosInternosDeCitasService` atiende
+  `internal/appointments`; `AppointmentsService` queda para la agenda.
+- **Documentos (BS-181):** 04-ARQUITECTURA (elección de negocio con
+  `x-business-id`, 5xx que llega tal cual, propiedad de datos) y DEPLOY (pools
+  de 15 y 10, `@Internal()`, arranque con colas sin declarar).
+- **Panel (BS-183):** la descarga de PDF hace clic con el enlace en el
+  documento y revoca la URL al minuto; «Ver perfil público» con `noopener` y
+  slug codificado; los tramos del horario llevan clave propia.
+- **Pendiente:** BS-182 (ver «Pendiente de decidir»).
