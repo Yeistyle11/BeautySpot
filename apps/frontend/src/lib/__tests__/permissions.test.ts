@@ -78,6 +78,13 @@ describe("paginaActiva", () => {
 });
 
 describe("canDo", () => {
+  // Quien abre la caja tiene que poder cerrarla: con una sola caja abierta por
+  // sede, una que nadie puede cerrar impide abrir la del día siguiente.
+  it("deja cerrar la caja a los mismos roles que la abren", () => {
+    expect(ACTIONS.cash_register_close).toEqual(ACTIONS.cash_register_open);
+    expect(canDo("RECEPTIONIST", "cash_register_close")).toBe(true);
+  });
+
   it("niega la accion cuando no hay rol", () => {
     expect(canDo(null, "services_create")).toBe(false);
   });

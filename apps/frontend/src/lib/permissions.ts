@@ -184,7 +184,7 @@ export const ACTIONS = {
   invoices_create: ["OWNER", "ADMIN", "RECEPTIONIST"],
   invoices_status: ["OWNER", "ADMIN"],
   cash_register_open: ["OWNER", "ADMIN", "RECEPTIONIST"],
-  cash_register_close: ["OWNER", "ADMIN"],
+  cash_register_close: ["OWNER", "ADMIN", "RECEPTIONIST"],
   marketplace_edit: ["OWNER", "ADMIN"],
   staff_create: ["OWNER", "ADMIN", "SUPER_ADMIN"],
   staff_edit: ["OWNER", "ADMIN", "SUPER_ADMIN"],

@@ -97,10 +97,8 @@ negocios son los que lo vigilan.
 `src/middleware.ts` redirige en el Edge cuando el rol no puede ver la ruta. Es
 experiencia de usuario: decide el backend. Al cambiar los roles de una ruta hay
 que tocar los dos sitios; si se olvida uno, el fallo es cosmético (un botón que da
-403 o que falta), no un agujero. Divergencias actuales:
+403 o que falta), no un agujero. Divergencia actual:
 
-- `cash_register_close` es solo `OWNER`/`ADMIN` en el frontend, mientras que el
-  backend deja cerrar la caja también a `RECEPTIONIST`.
 - `/dashboard/notifications` y `/dashboard/settings` incluyen `SUPER_ADMIN`, pero
   las rutas de notificaciones no lo listan (pasaría igualmente por `RolesGuard`).
 
