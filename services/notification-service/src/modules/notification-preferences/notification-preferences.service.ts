@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
@@ -19,7 +20,10 @@ export class NotificationPreferencesService {
     return this.repo.find({ where: { userId, businessId } });
   }
 
-  /** Crea o actualiza la preferencia de un tipo+canal para el usuario. */
+  /**
+   * Crea o actualiza la preferencia de un tipo+canal para el usuario en una
+   * sola sentencia, así dos guardados simultáneos no crean dos filas.
+   */
   async upsert(data: {
     businessId: string;
     userId: string;
@@ -27,21 +31,24 @@ export class NotificationPreferencesService {
     channel: string;
     enabled: boolean;
   }): Promise<NotificationPreferenceEntity> {
-    const existing = await this.repo.findOne({
-      where: {
-        businessId: data.businessId,
-        userId: data.userId,
-        type: data.type,
-        channel: data.channel,
-      },
-    });
+    const [fila] = (await this.repo.query(
+      `INSERT INTO "notification_preferences"
+         ("id", "business_id", "user_id", "type", "channel", "enabled")
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT ("business_id", "user_id", "type", "channel")
+       DO UPDATE SET "enabled" = EXCLUDED."enabled", "updated_at" = now()
+       RETURNING "id"`,
+      [
+        randomUUID(),
+        data.businessId,
+        data.userId,
+        data.type,
+        data.channel,
+        data.enabled,
+      ]
+    )) as { id: string }[];
 
-    if (existing) {
-      existing.enabled = data.enabled;
-      return this.repo.save(existing);
-    }
-
-    return this.repo.save(this.repo.create(data));
+    return this.repo.findOneByOrFail({ id: fila.id });
   }
 
   /** Indica si el usuario acepta ese tipo+canal; por defecto true si no hay preferencia. */
