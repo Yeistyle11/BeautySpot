@@ -4,14 +4,13 @@ import {
   InternalHttpClient,
   RedisCacheService,
   ZonaDelNegocioService,
-  withSerializableRetry,
 } from "@beautyspot/nest-common";
 import { HorarioDelNegocioService } from "./horario-del-negocio.service";
 import { PoliticaDeReservaService } from "./politica-de-reserva.service";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { Repository, In } from "typeorm";
 import { DataSource } from "typeorm";
-import { ServiceUnavailableException } from "@nestjs/common";
+import { ConflictException, ServiceUnavailableException } from "@nestjs/common";
 import { AppointmentsService } from "./appointments.service";
 import { AvailabilityQueryService } from "./availability-query.service";
 import { Appointment } from "../../entities/appointment.entity";
@@ -24,7 +23,7 @@ import {
   BadRequestException,
   ForbiddenException,
 } from "@nestjs/common";
-import { OutboxService } from "@beautyspot/nest-common";
+import { OutboxService, conContextoPeticion } from "@beautyspot/nest-common";
 import { EventNames } from "@beautyspot/event-types";
 
 /** Las fechas del fixture se calculan al vuelo: agendar exige futuro. */
@@ -51,6 +50,21 @@ function dentroDeMinutos(minutos: number): { date: string; startTime: string } {
     startTime: `${dos(d.getHours())}:${dos(d.getMinutes())}`,
   };
 }
+
+/** Respuesta de core a `/internal/clients/names`: todas las fichas pedidas son del negocio. */
+function fichasDelNegocio(ruta: string): { id: string }[] {
+  if (!ruta.startsWith("/internal/clients/names")) return [];
+  const ids = new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "";
+  return ids
+    .split(",")
+    .filter(Boolean)
+    .map((id) => ({ id }));
+}
+
+/** Core responde estas sedes y, a la pregunta por fichas, que son del negocio. */
+const conSedes =
+  (sedes: { id: string }[]) => async (_servicio: string, ruta: string) =>
+    ruta.startsWith("/internal/branches") ? sedes : fichasDelNegocio(ruta);
 
 describe("AppointmentsService", () => {
   let service: AppointmentsService;
@@ -187,6 +201,8 @@ describe("AppointmentsService", () => {
               find: jest.fn().mockResolvedValue([]),
               update: jest.fn().mockResolvedValue({ affected: 1 }),
               getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
+              // Los candados de agenda.
+              query: jest.fn().mockResolvedValue([]),
             };
             return await callback(mockManager);
           }
@@ -198,7 +214,11 @@ describe("AppointmentsService", () => {
     };
 
     mockHttp = {
-      pedir: jest.fn().mockResolvedValue([]),
+      // Las fichas por las que se pregunta son del negocio; el resto de
+      // consultas a core no devuelven nada salvo que el test lo diga.
+      pedir: jest.fn(async (_servicio: string, ruta: string) =>
+        fichasDelNegocio(ruta)
+      ),
       enviar: jest.fn().mockResolvedValue([CORTE]),
     };
 
@@ -313,7 +333,39 @@ describe("AppointmentsService", () => {
         ],
       });
       expect(mockDataSource.transaction).toHaveBeenCalled();
-      expect(mockOutbox.enqueue).toHaveBeenCalled();
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: EventNames.BOOKING_APPOINTMENT_CREATED,
+          aggregateType: "appointment",
+          payload: expect.objectContaining({
+            businessId: "business-123",
+            professionalId: "prof-123",
+            clientId: "client-123",
+            date: FECHA_CITA,
+            startTime: "10:00",
+          }),
+        })
+      );
+    });
+
+    it("no guarda la cita si la petición ya agotó su tiempo", async () => {
+      mockAvailRepo.find.mockResolvedValue(JORNADAS);
+      mockBlockRepo.find.mockResolvedValue([]);
+      mockApptRepo.find.mockResolvedValue([]);
+
+      await expect(
+        conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () =>
+          service.create("business-123", {
+            professionalId: "prof-123",
+            clientId: "client-123",
+            serviceIds: [SERVICIO_CORTE],
+            date: FECHA_CITA,
+            startTime: "10:00",
+          })
+        )
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
     });
 
     it("deja anidar una cita en el hueco de procesado de otra", async () => {
@@ -660,7 +712,7 @@ describe("AppointmentsService", () => {
       });
 
       it("acepta una sede del negocio", async () => {
-        mockHttp.pedir.mockResolvedValue([{ id: "branch-123" }]);
+        mockHttp.pedir.mockImplementation(conSedes([{ id: "branch-123" }]));
 
         await service.create("business-123", enSede);
 
@@ -672,7 +724,7 @@ describe("AppointmentsService", () => {
       });
 
       it("la sede viaja en el evento de la cita", async () => {
-        mockHttp.pedir.mockResolvedValue([{ id: "branch-123" }]);
+        mockHttp.pedir.mockImplementation(conSedes([{ id: "branch-123" }]));
 
         await service.create("business-123", enSede);
 
@@ -685,11 +737,21 @@ describe("AppointmentsService", () => {
       });
 
       it("rechaza una sede que no es del negocio", async () => {
-        mockHttp.pedir.mockResolvedValue([{ id: "branch-de-otro" }]);
+        mockHttp.pedir.mockImplementation(conSedes([{ id: "branch-de-otro" }]));
 
         await expect(service.create("business-123", enSede)).rejects.toThrow(
           BadRequestException
         );
+        expect(mockDataSource.transaction).not.toHaveBeenCalled();
+      });
+
+      it("rechaza una ficha de cliente de otro negocio", async () => {
+        // Core no encuentra la ficha en este negocio.
+        mockHttp.pedir.mockResolvedValue([]);
+
+        await expect(
+          service.create("business-123", { ...enSede, branchId: undefined })
+        ).rejects.toThrow("El cliente no es de este negocio");
         expect(mockDataSource.transaction).not.toHaveBeenCalled();
       });
 
@@ -723,7 +785,8 @@ describe("AppointmentsService", () => {
       expect(mockDataSource.transaction).not.toHaveBeenCalled();
     });
 
-    it("debería usar transacción SERIALIZABLE para prevenir doble-booking", async () => {
+    // El candado es por profesional: solo espera quien reserva al mismo.
+    it("toma la agenda del profesional antes de comprobar solapes y bloqueos", async () => {
       const data = {
         professionalId: "prof-123",
         clientId: "client-123",
@@ -738,16 +801,57 @@ describe("AppointmentsService", () => {
 
       await service.create("business-123", data);
 
-      // El primer argumento de transaction debe ser el nivel de aislamiento
-      expect(mockDataSource.transaction).toHaveBeenCalledWith(
-        "SERIALIZABLE",
-        expect.any(Function)
+      const query = mockManager.query as jest.Mock;
+      expect(query).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
+      );
+      const find = mockManager.find as jest.Mock;
+      expect(query.mock.invocationCallOrder[0]).toBeLessThan(
+        find.mock.invocationCallOrder[0]
+      );
+      // Los bloqueos se vuelven a leer dentro de la transacción.
+      expect(find).toHaveBeenCalledWith(BlockedSlot, expect.anything());
+    });
+
+    it("rechaza la cita si dentro de la transacción aparece un bloqueo encima", async () => {
+      const data = {
+        professionalId: "prof-123",
+        clientId: "client-123",
+        serviceIds: [SERVICIO_CORTE],
+        date: FECHA_CITA,
+        startTime: "10:00",
+      };
+      mockAvailRepo.find.mockResolvedValue(JORNADAS);
+      mockBlockRepo.find.mockResolvedValue([]);
+      mockApptRepo.find.mockResolvedValue([]);
+      const bloqueo = {
+        businessId: "business-123",
+        professionalId: "prof-123",
+        date: FECHA_CITA,
+        startTime: "09:30",
+        endTime: "10:30",
+      };
+      mockDataSource.transaction.mockImplementationOnce(async (cb: any) =>
+        cb({
+          query: jest.fn().mockResolvedValue([]),
+          find: jest.fn(async (entidad: unknown) =>
+            entidad === BlockedSlot ? [bloqueo] : []
+          ),
+          getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
+          create: jest.fn(),
+          save: jest.fn(),
+        })
+      );
+
+      await expect(service.create("business-123", data)).rejects.toThrow(
+        "El horario seleccionado no está disponible"
       );
     });
 
     it("debería detectar conflicto dentro de la tx (race condition)", async () => {
       // Simula doble-booking: el pre-check pasa (sin conflicto) pero dentro
-      // de la tx SERIALIZABLE aparece una cita conflictiva (otra tx insertó).
+      // de la transacción aparece una cita conflictiva (otra tx insertó).
       const data = {
         professionalId: "prof-123",
         clientId: "client-123",
@@ -780,6 +884,7 @@ describe("AppointmentsService", () => {
             find: jest.fn().mockResolvedValue([conflictingAppt]),
             update: jest.fn(),
             getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
+            query: jest.fn().mockResolvedValue([]),
           };
           return await cb(manager);
         }
@@ -883,6 +988,61 @@ describe("AppointmentsService", () => {
     });
   });
 
+  describe("transiciones concurrentes", () => {
+    /** La cita la cambió otro entre la lectura y la escritura. */
+    const yaCambiada = () =>
+      (mockDataSource.transaction as jest.Mock).mockImplementationOnce(
+        async (a: any, b?: any) => {
+          const callback = typeof a === "function" ? a : b;
+          mockManager = {
+            update: jest.fn().mockResolvedValue({ affected: 0 }),
+          } as any;
+          return callback(mockManager);
+        }
+      );
+
+    it.each([
+      [
+        "confirm",
+        AppointmentStatus.PENDING,
+        (s: AppointmentsService) => s.confirm("appt-123", "business-123"),
+      ],
+      [
+        "complete",
+        AppointmentStatus.CONFIRMED,
+        (s: AppointmentsService) => s.complete("appt-123", "business-123"),
+      ],
+      [
+        "markNoShow",
+        AppointmentStatus.CONFIRMED,
+        (s: AppointmentsService) => s.markNoShow("appt-123", "business-123"),
+      ],
+      [
+        "cancel",
+        AppointmentStatus.CONFIRMED,
+        (s: AppointmentsService) =>
+          s.cancel("appt-123", "business-123", {
+            tipo: CancelReason.NEGOCIO_CANCELA,
+          }),
+      ],
+    ])(
+      "%s responde 409 y no encola el evento si la cita ya cambió",
+      async (_nombre, estado, accion) => {
+        mockApptRepo.findOne.mockResolvedValue({
+          ...mockAppointment,
+          status: estado,
+          // Ya pasada: completar y no asistió lo exigen; confirmar no.
+          date: _nombre === "confirm" ? "2099-01-01" : "2020-01-01",
+          generateId: () => {},
+        } as any);
+        yaCambiada();
+
+        await expect(accion(service)).rejects.toThrow(ConflictException);
+        expect(mockOutbox.enqueue).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   describe("startService", () => {
     it("debería iniciar una cita confirmada", async () => {
       const confirmedAppt = {
@@ -895,8 +1055,13 @@ describe("AppointmentsService", () => {
 
       await service.startService("appt-123", "business-123");
 
-      expect(mockApptRepo.update).toHaveBeenCalledWith(
-        { id: "appt-123", businessId: "business-123" },
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Appointment,
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         {
           status: AppointmentStatus.IN_PROGRESS,
           startedAt: expect.any(Date),
@@ -916,7 +1081,8 @@ describe("AppointmentsService", () => {
 
       await service.startService("appt-123", "business-123");
 
-      expect(mockApptRepo.update).toHaveBeenCalledWith(
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Appointment,
         expect.anything(),
         expect.objectContaining({ startedAt: empezada })
       );
@@ -991,7 +1157,11 @@ describe("AppointmentsService", () => {
 
       expect(mockManager.update).toHaveBeenCalledWith(
         Appointment,
-        { id: "appt-123", businessId: "business-123" },
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         expect.objectContaining({ completedAt: expect.any(Date) })
       );
     });
@@ -1123,7 +1293,11 @@ describe("AppointmentsService", () => {
 
       expect(mockManager.update).toHaveBeenCalledWith(
         Appointment,
-        { id: "appt-123", businessId: "business-123" },
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         expect.objectContaining({
           cancelReasonType: CancelReason.PROFESIONAL_NO_DISPONIBLE,
           cancelReason: "Baja médica",
@@ -1297,9 +1471,7 @@ describe("AppointmentsService", () => {
     afterEach(() => {
       jest.useRealTimers();
     });
-    // Un 40001 en SERIALIZABLE es esperable, no excepcional: el alta lo
-    // reintentaba y el reagendado lo devolvia como un 500 al usuario.
-    it("reagenda a través del reintento de serialización, como el alta", async () => {
+    it("reagenda con la agenda del profesional tomada, como el alta", async () => {
       const manana = new Date();
       manana.setDate(manana.getDate() + 1);
 
@@ -1320,10 +1492,13 @@ describe("AppointmentsService", () => {
         "15:00"
       );
 
-      expect(withSerializableRetry).toHaveBeenCalled();
+      expect(mockManager.query).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
+      );
     });
 
-    it("debería reagendar una cita correctamente dentro de tx SERIALIZABLE", async () => {
+    it("debería reagendar una cita correctamente dentro de la transacción", async () => {
       const futureDate = new Date();
       futureDate.setDate(futureDate.getDate() + 1);
       const futureDateStr = futureDate.toISOString().split("T")[0];
@@ -1352,6 +1527,7 @@ describe("AppointmentsService", () => {
             findOne: jest.fn(),
             find: jest.fn().mockResolvedValue([]),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
+            query: jest.fn().mockResolvedValue([]),
           };
           capturedManager = manager;
           return await cb(manager);
@@ -1365,16 +1541,19 @@ describe("AppointmentsService", () => {
         "15:00"
       );
 
-      // Debe usar tx SERIALIZABLE (prevencion de doble-booking)
-      expect(mockDataSource.transaction).toHaveBeenCalledWith(
-        "SERIALIZABLE",
-        expect.any(Function)
+      expect(capturedManager.query).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
       );
       // El update ocurre dentro de la tx via el manager, con la duración real
       // de los servicios de la cita (60 min) y sin tocar el estado.
       expect(capturedManager.update).toHaveBeenCalledWith(
         Appointment,
-        { id: "appt-123", businessId: "business-123" },
+        {
+          id: "appt-123",
+          businessId: "business-123",
+          status: expect.anything(),
+        },
         {
           date: FECHA_SIGUIENTE,
           startTime: "15:00",
@@ -1410,6 +1589,7 @@ describe("AppointmentsService", () => {
             findOne: jest.fn(),
             find: jest.fn().mockResolvedValue([]),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
+            query: jest.fn().mockResolvedValue([]),
           };
           return await cb(capturedManager);
         }
@@ -1685,136 +1865,6 @@ describe("AppointmentsService", () => {
     });
   });
 
-  describe("datosDeCobro", () => {
-    it("devuelve el importe, el estado y el cliente de la cita", async () => {
-      mockApptRepo.findOne.mockResolvedValue({
-        ...mockAppointment,
-        appointmentServices: [],
-      } as never);
-
-      await expect(
-        service.datosDeCobro("appt-123", "business-123")
-      ).resolves.toEqual({
-        clientId: "client-123",
-        totalAmount: 50000,
-        status: AppointmentStatus.PENDING,
-        services: [],
-      });
-    });
-
-    // El recibo del cobro dice qué se pagó, y payment solo guarda el importe.
-    it("devuelve los servicios de la cita", async () => {
-      mockApptRepo.findOne.mockResolvedValue({
-        ...mockAppointment,
-        appointmentServices: [
-          {
-            serviceId: "serv-1",
-            serviceName: "Corte",
-            price: "30000",
-            duration: 30,
-          },
-        ],
-      } as never);
-
-      await expect(
-        service.datosDeCobro("appt-123", "business-123")
-      ).resolves.toMatchObject({
-        services: [
-          { serviceId: "serv-1", name: "Corte", price: 30000, duration: 30 },
-        ],
-      });
-    });
-
-    it("devuelve null para una cita de otro negocio", async () => {
-      mockApptRepo.findOne.mockResolvedValue(null);
-
-      await expect(
-        service.datosDeCobro("appt-123", "business-123")
-      ).resolves.toBeNull();
-      expect(mockApptRepo.findOne).toHaveBeenCalledWith({
-        where: { id: "appt-123", businessId: "business-123" },
-        relations: { appointmentServices: true },
-      });
-    });
-  });
-
-  describe("citaReseñablePor", () => {
-    const completada: Appointment = {
-      ...mockAppointment,
-      clientId: "ficha-a",
-      professionalId: "prof-123",
-      status: AppointmentStatus.COMPLETED,
-      appointmentServices: [{ serviceName: "Corte" } as never],
-      generateId: () => {},
-    };
-
-    it("acepta una cita completada del propio usuario", async () => {
-      mockApptRepo.findOne.mockResolvedValue(completada);
-      mockHttp.pedir.mockResolvedValue([{ id: "ficha-a" }]);
-
-      await expect(
-        service.citaReseñablePor("appt-1", "user-1", "business-123")
-      ).resolves.toMatchObject({ resenable: true });
-    });
-
-    // El marketplace los usa para no fiarse del cuerpo de la resena.
-    it("devuelve el profesional y los servicios atendidos", async () => {
-      mockApptRepo.findOne.mockResolvedValue(completada);
-      mockHttp.pedir.mockResolvedValue([{ id: "ficha-a" }]);
-
-      await expect(
-        service.citaReseñablePor("appt-1", "user-1", "business-123")
-      ).resolves.toEqual({
-        resenable: true,
-        professionalId: "prof-123",
-        servicios: ["Corte"],
-      });
-    });
-
-    it("no filtra el profesional de una cita que no es del usuario", async () => {
-      mockApptRepo.findOne.mockResolvedValue(completada);
-      mockHttp.pedir.mockResolvedValue([{ id: "ficha-de-otro" }]);
-
-      await expect(
-        service.citaReseñablePor("appt-1", "user-1", "business-123")
-      ).resolves.toEqual({ resenable: false });
-    });
-
-    it("rechaza una cita de otro usuario", async () => {
-      mockApptRepo.findOne.mockResolvedValue(completada);
-      mockHttp.pedir.mockResolvedValue([{ id: "ficha-de-otro" }]);
-
-      await expect(
-        service.citaReseñablePor("appt-1", "user-1", "business-123")
-      ).resolves.toEqual({ resenable: false });
-    });
-
-    it("rechaza una cita que aún no se ha atendido", async () => {
-      mockApptRepo.findOne.mockResolvedValue({
-        ...completada,
-        status: AppointmentStatus.CONFIRMED,
-      } as Appointment);
-
-      await expect(
-        service.citaReseñablePor("appt-1", "user-1", "business-123")
-      ).resolves.toEqual({ resenable: false });
-    });
-
-    it("rechaza una cita inexistente o de otro negocio", async () => {
-      mockApptRepo.findOne.mockResolvedValue(null);
-
-      await expect(
-        service.citaReseñablePor("inventada", "user-1", "business-123")
-      ).resolves.toEqual({ resenable: false });
-      // La búsqueda va acotada al negocio que dice la reseña.
-      expect(mockApptRepo.findOne).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "inventada", businessId: "business-123" },
-        })
-      );
-    });
-  });
-
   describe("contarVencidas", () => {
     it("cuenta las citas que quedaron por cerrar", async () => {
       mockApptRepo.count.mockResolvedValue(7);
@@ -1838,6 +1888,114 @@ describe("AppointmentsService", () => {
       };
       expect(where[0].branchId).toBe("branch-1");
     });
+  });
+
+  describe("exigirCitaPropia", () => {
+    const deLaCita = (perfil: { id: string } | null) =>
+      mockHttp.pedir.mockImplementation(async (_s: string, ruta: string) =>
+        ruta.startsWith("/internal/profiles/professional-by-user") ? perfil : []
+      );
+
+    it("deja operar al profesional que atiende la cita", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        professionalId: "pro-1",
+        appointmentServices: [],
+      } as never);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).resolves.toBeUndefined();
+      expect(mockHttp.pedir).toHaveBeenCalledWith(
+        "core",
+        "/internal/profiles/professional-by-user?userId=user-pro&businessId=business-123"
+      );
+    });
+
+    it("deja operar a quien atiende una de las líneas", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        professionalId: "pro-titular",
+        appointmentServices: [{ professionalId: "pro-1" }],
+      } as never);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).resolves.toBeUndefined();
+    });
+
+    it("rechaza la cita de otro profesional", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        professionalId: "pro-otro",
+        appointmentServices: [{ professionalId: null }],
+      } as never);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("rechaza al usuario sin perfil profesional en el negocio", async () => {
+      mockApptRepo.findOne.mockResolvedValue({
+        ...mockAppointment,
+        appointmentServices: undefined,
+      } as never);
+      deLaCita(null);
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("responde 404 a la cita que no es del negocio", async () => {
+      mockApptRepo.findOne.mockResolvedValue(null);
+      deLaCita({ id: "pro-1" });
+
+      await expect(
+        service.exigirCitaPropia("appt-1", "business-123", "user-pro")
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe("búsqueda de quien no ve el contacto", () => {
+    it("con soloNombre pide a core que busque solo por nombre", async () => {
+      const pedir = jest.fn().mockResolvedValue([]);
+      (mockHttp as unknown as { pedir: jest.Mock }).pedir = pedir;
+      mockApptRepo.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findByBusiness(
+        "business-123",
+        { search: "300 123", soloNombre: true },
+        { page: 1, limit: 20, offset: 0, sort: "date", order: "DESC" }
+      );
+
+      expect(pedir).toHaveBeenCalledWith(
+        "core",
+        "/internal/clients/search?businessId=business-123&q=300%20123&soloNombre=true"
+      );
+    });
+  });
+
+  // Buscar solo por servicio daría por vacía una búsqueda que no se hizo entera.
+  it("si core no responde, la búsqueda falla en vez de quedarse a medias", async () => {
+    (mockHttp as unknown as { pedir: jest.Mock }).pedir = jest
+      .fn()
+      .mockRejectedValue(
+        new ServiceUnavailableException("core-service no está disponible")
+      );
+
+    await expect(
+      service.findByBusiness(
+        "business-123",
+        { search: "Ana" },
+        { page: 1, limit: 20, offset: 0, sort: "date", order: "DESC" }
+      )
+    ).rejects.toThrow(ServiceUnavailableException);
+    expect(mockApptRepo.findAndCount).not.toHaveBeenCalled();
   });
 
   describe("findByBusiness", () => {
@@ -1979,96 +2137,6 @@ describe("AppointmentsService", () => {
       expect(typeof service.reschedule).toBe("function");
       expect(typeof service.findById).toBe("function");
       expect(typeof service.findByBusiness).toBe("function");
-    });
-  });
-
-  describe("clientIdsAtendidosPor", () => {
-    /** Deja el constructor de consultas devolviendo esas filas agrupadas. */
-    function conFilas(clientIds: string[]) {
-      const getRawMany = jest
-        .fn()
-        .mockResolvedValue(clientIds.map((clientId) => ({ clientId })));
-      const qb: any = {
-        select: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        groupBy: jest.fn().mockReturnThis(),
-        orderBy: jest.fn().mockReturnThis(),
-        limit: jest.fn().mockReturnThis(),
-        getRawMany,
-      };
-      (mockApptRepo.createQueryBuilder as jest.Mock).mockReturnValue(qb);
-      return qb;
-    }
-
-    it("devuelve los clientes del profesional en ese negocio", async () => {
-      const qb = conFilas(["client-1", "client-2"]);
-
-      const resultado = await service.clientIdsAtendidosPor(
-        "prof-123",
-        "business-123"
-      );
-
-      expect(resultado).toEqual({
-        clientIds: ["client-1", "client-2"],
-        truncado: false,
-      });
-      expect(qb.where).toHaveBeenCalledWith(
-        "a.professional_id = :professionalId",
-        { professionalId: "prof-123" }
-      );
-      expect(qb.andWhere).toHaveBeenCalledWith("a.business_id = :businessId", {
-        businessId: "business-123",
-      });
-    });
-
-    // Reservar y cancelar no crea relación con la ficha; si contara, bastaría
-    // eso para adoptar un cliente ajeno.
-    it("deja fuera las citas canceladas", async () => {
-      const qb = conFilas([]);
-
-      await service.clientIdsAtendidosPor("prof-123", "business-123");
-
-      expect(qb.andWhere).toHaveBeenCalledWith("a.status != :cancelada", {
-        cancelada: AppointmentStatus.CANCELLED,
-      });
-    });
-
-    it("agrupa por cliente y ordena por la cita más reciente", async () => {
-      const qb = conFilas([]);
-
-      await service.clientIdsAtendidosPor("prof-123", "business-123");
-
-      expect(qb.groupBy).toHaveBeenCalledWith("a.client_id");
-      expect(qb.orderBy).toHaveBeenCalledWith("MAX(a.date)", "DESC");
-    });
-
-    it("avisa de que hay más clientes de los que caben", async () => {
-      const qb = conFilas(["client-1", "client-2", "client-3"]);
-
-      const resultado = await service.clientIdsAtendidosPor(
-        "prof-123",
-        "business-123",
-        2
-      );
-
-      expect(resultado).toEqual({
-        clientIds: ["client-1", "client-2"],
-        truncado: true,
-      });
-      // Se pide uno de más justo para poder decirlo.
-      expect(qb.limit).toHaveBeenCalledWith(3);
-    });
-
-    it("devuelve la lista vacía si no ha atendido a nadie", async () => {
-      conFilas([]);
-
-      const resultado = await service.clientIdsAtendidosPor(
-        "prof-123",
-        "business-123"
-      );
-
-      expect(resultado).toEqual({ clientIds: [], truncado: false });
     });
   });
 

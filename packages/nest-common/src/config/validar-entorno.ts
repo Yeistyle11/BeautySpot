@@ -1,4 +1,5 @@
 import { DEFAULT_WEAK_SECRETS, MIN_SECRET_LENGTH } from "../security/secretos";
+import { SUFIJO_SECRETO_ANTERIOR } from "../security/secretos-vigentes";
 
 /** Qué exige un servicio de su entorno para poder arrancar. */
 export interface RequisitosDeEntorno {
@@ -17,6 +18,11 @@ export interface RequisitosDeEntorno {
    * lo explota.
    */
   distintos?: [string, string][];
+  /**
+   * Variables que en producción deben venir con un entero no negativo. En
+   * desarrollo pueden faltar: valen los valores por defecto.
+   */
+  enterosEnProduccion?: string[];
 }
 
 /**
@@ -49,21 +55,19 @@ export function problemasDelEntorno(
       problemas.push(`${nombre} no está definida`);
       continue;
     }
+    if (esProduccion) problemas.push(...problemasDelSecreto(nombre, valor));
 
-    // Fuera de producción se admiten los secretos de ejemplo: son los que
-    // hacen que el proyecto arranque recién clonado.
-    if (!esProduccion) continue;
-
-    if (DEFAULT_WEAK_SECRETS.includes(valor)) {
-      problemas.push(`${nombre} tiene un valor de ejemplo conocido`);
-    } else if (valor.includes(MARCA_DE_EJEMPLO)) {
+    // El de una rotación en curso es opcional, pero si está se acepta para
+    // verificar, así que pasa por las mismas reglas.
+    const nombreAnterior = `${nombre}${SUFIJO_SECRETO_ANTERIOR}`;
+    const anterior = entorno[nombreAnterior]?.trim();
+    if (!anterior) continue;
+    if (anterior === valor) {
       problemas.push(
-        `${nombre} conserva el valor de ejemplo ("...${MARCA_DE_EJEMPLO}")`
+        `${nombreAnterior} es igual que ${nombre}: la rotación no cambiaría nada`
       );
-    } else if (valor.length < MIN_SECRET_LENGTH) {
-      problemas.push(
-        `${nombre} es demasiado corta (mínimo ${MIN_SECRET_LENGTH} caracteres)`
-      );
+    } else if (esProduccion) {
+      problemas.push(...problemasDelSecreto(nombreAnterior, anterior));
     }
   }
 
@@ -72,6 +76,17 @@ export function problemasDelEntorno(
     const valorOtro = entorno[otro]?.trim();
     if (valorUno && valorOtro && valorUno === valorOtro) {
       problemas.push(`${uno} y ${otro} tienen el mismo valor y deben diferir`);
+    }
+  }
+
+  if (esProduccion) {
+    for (const nombre of requisitos.enterosEnProduccion ?? []) {
+      const valor = entorno[nombre]?.trim();
+      if (!valor) {
+        problemas.push(`${nombre} no está definida`);
+      } else if (!/^\d+$/.test(valor)) {
+        problemas.push(`${nombre} debe ser un entero: "${valor}"`);
+      }
     }
   }
 
@@ -85,6 +100,27 @@ export function problemasDelEntorno(
   }
 
   return problemas;
+}
+
+/**
+ * Lo que impide usar un secreto en producción. Fuera de ella se admiten los de
+ * ejemplo: son los que hacen que el proyecto arranque recién clonado.
+ */
+function problemasDelSecreto(nombre: string, valor: string): string[] {
+  if (DEFAULT_WEAK_SECRETS.includes(valor)) {
+    return [`${nombre} tiene un valor de ejemplo conocido`];
+  }
+  if (valor.includes(MARCA_DE_EJEMPLO)) {
+    return [
+      `${nombre} conserva el valor de ejemplo ("...${MARCA_DE_EJEMPLO}")`,
+    ];
+  }
+  if (valor.length < MIN_SECRET_LENGTH) {
+    return [
+      `${nombre} es demasiado corta (mínimo ${MIN_SECRET_LENGTH} caracteres)`,
+    ];
+  }
+  return [];
 }
 
 /** Aborta el arranque si el entorno no da para funcionar. */

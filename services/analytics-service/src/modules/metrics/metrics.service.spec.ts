@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
@@ -185,7 +186,6 @@ describe("MetricsService", () => {
       expect(mockProfRepo.find).toHaveBeenCalledWith({
         where: { businessId: "business-123", date: expect.any(Object) },
         order: { date: "DESC", professionalId: "ASC" },
-        take: 100,
       });
       expect(result).toEqual({
         daily: dailyMetrics,
@@ -205,6 +205,20 @@ describe("MetricsService", () => {
 
       expect(result.daily).toEqual([]);
       expect(result.professional).toEqual([]);
+    });
+
+    // Antes que recortar en silencio, el periodo se acota y se dice.
+    it("rechaza un periodo de más de un año", async () => {
+      await expect(
+        service.getMetrics("business-123", "2024-01-01", "2025-01-02")
+      ).rejects.toThrow(BadRequestException);
+      expect(mockProfRepo.find).not.toHaveBeenCalled();
+    });
+
+    it("rechaza un periodo al revés", async () => {
+      await expect(
+        service.getMetrics("business-123", "2024-02-01", "2024-01-01")
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

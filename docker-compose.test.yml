@@ -3,7 +3,7 @@ version: "3.9"
 services:
   # ─── PostgreSQL para Tests ───────────────────────────────────────────
   postgres-test:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: beautyspot-postgres-test
     restart: unless-stopped
     environment:
@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: postgres_test
       POSTGRES_DB: postgres
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - postgres_test_data:/var/lib/postgresql/data
       - ./infra/docker/postgres/init-test.sql:/docker-entrypoint-initdb.d/init-test.sql
@@ -23,11 +23,11 @@ services:
 
   # ─── Redis para Tests ───────────────────────────────────────────────
   redis-test:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     container_name: beautyspot-redis-test
     restart: unless-stopped
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     command: redis-server --requirepass redis_test --save ""
     volumes:
       - redis_test_data:/data
@@ -42,15 +42,18 @@ services:
 
   # ─── RabbitMQ para Tests ────────────────────────────────────────────
   rabbitmq-test:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.4.2-management-alpine
     container_name: beautyspot-rabbitmq-test
+    # Nombre de nodo fijo: RabbitMQ guarda sus datos en rabbit@<hostname>, y
+    # sin esto cada vez que se recrea el contenedor arranca vacío.
+    hostname: rabbitmq-test
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: beautyspot_test
       RABBITMQ_DEFAULT_PASS: test123
     ports:
-      - "5673:5672"
-      - "15673:15672"
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
     volumes:
       - rabbitmq_test_data:/var/lib/rabbitmq
     healthcheck:

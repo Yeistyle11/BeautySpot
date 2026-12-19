@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { Repository, EntityManager } from "typeorm";
 import { NotificationEntity } from "./notification.entity";
 import {
   NotificationType,
@@ -18,20 +18,25 @@ export class NotificationsService {
   ) {}
 
   /** Crea una notificación para un usuario (canal in-app por defecto). */
-  async create(data: {
-    businessId: string;
-    userId: string;
-    type: NotificationType;
-    title: string;
-    message: string;
-    data?: Record<string, unknown>;
-    channel?: NotificationChannel;
-  }): Promise<NotificationEntity> {
-    const notification = this.repo.create({
+  async create(
+    data: {
+      businessId: string;
+      userId: string;
+      type: NotificationType;
+      title: string;
+      message: string;
+      data?: Record<string, unknown>;
+      channel?: NotificationChannel;
+    },
+    manager?: EntityManager
+  ): Promise<NotificationEntity> {
+    // Con manager, dentro de la transacción de quien llama.
+    const repo = manager?.getRepository(NotificationEntity) ?? this.repo;
+    const notification = repo.create({
       ...data,
       channel: data.channel || NotificationChannel.IN_APP,
     });
-    return this.repo.save(notification);
+    return repo.save(notification);
   }
 
   /** Lista las notificaciones del usuario (opcionalmente solo no leídas) con paginación. */

@@ -14,6 +14,7 @@ import { entities } from "../orm-entities";
 import { AppointmentsService } from "../modules/appointments/appointments.service";
 import { AvailabilityQueryService } from "../modules/appointments/availability-query.service";
 import { PublicBookingService } from "../modules/public-booking/public-booking.service";
+import { BlockedSlotsService } from "../modules/blocked-slots/blocked-slots.service";
 import { ahoraEnElNegocio } from "../common/hora-del-negocio";
 import { Appointment } from "../entities/appointment.entity";
 import { AppointmentServiceEntity } from "../entities/appointment-service.entity";
@@ -24,6 +25,14 @@ const NEGOCIO = "11111111-1111-4111-8111-111111111111";
 const PROFESIONAL = "22222222-2222-4222-8222-222222222222";
 const CLIENTE_A = "33333333-3333-4333-8333-333333333333";
 const CLIENTE_B = "44444444-4444-4444-8444-444444444444";
+/** Más profesionales del mismo negocio, para las reservas que no compiten. */
+const OTROS_PROFESIONALES = [
+  "66666666-6666-4666-8666-666666666661",
+  "66666666-6666-4666-8666-666666666662",
+  "66666666-6666-4666-8666-666666666663",
+  "66666666-6666-4666-8666-666666666664",
+  "66666666-6666-4666-8666-666666666665",
+];
 /**
  * Fecha futura calculada, no escrita a mano: el servicio rechaza agendar en el
  * pasado y una constante fija caduca sola. El día de la semana da igual, el
@@ -45,6 +54,7 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
   let dataSource: DataSource;
   let citas: AppointmentsService;
   let reservaPublica: PublicBookingService;
+  let bloqueos: BlockedSlotsService;
 
   const SERVICIO = "55555555-5555-4555-8555-555555555555";
   const servicioDeUnaHora = [SERVICIO];
@@ -102,7 +112,14 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
     // Las dos llamadas a core se simulan —el cliente invitado y el catálogo—:
     // aquí interesa cómo persiste la reserva, no de dónde salen esos datos.
     const http = {
-      pedir: jest.fn(),
+      // Las fichas por las que se pregunta son del negocio de la prueba.
+      pedir: jest.fn(async (_servicio: string, ruta: string) =>
+        ruta.startsWith("/internal/clients/names")
+          ? (new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "")
+              .split(",")
+              .map((id) => ({ id }))
+          : null
+      ),
       enviar: jest
         .fn()
         .mockImplementation(async (_servicio: string, ruta: string) =>
@@ -153,6 +170,12 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
       citas,
       disponibilidad
     );
+
+    bloqueos = new BlockedSlotsService(
+      dataSource.getRepository(BlockedSlot),
+      zonas,
+      dataSource
+    );
   }, 60000);
 
   afterAll(async () => {
@@ -168,14 +191,16 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
     // ejecuta sobre instancias de la entidad.
     const disponibilidades = dataSource.getRepository(Availability);
     await disponibilidades.save(
-      Array.from({ length: 7 }, (_, dia) =>
-        disponibilidades.create({
-          businessId: NEGOCIO,
-          professionalId: PROFESIONAL,
-          dayOfWeek: dia,
-          startTime: "09:00",
-          endTime: "18:00",
-        })
+      [PROFESIONAL, ...OTROS_PROFESIONALES].flatMap((professionalId) =>
+        Array.from({ length: 7 }, (_, dia) =>
+          disponibilidades.create({
+            businessId: NEGOCIO,
+            professionalId,
+            dayOfWeek: dia,
+            startTime: "09:00",
+            endTime: "18:00",
+          })
+        )
       )
     );
   });
@@ -196,8 +221,8 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
     expect(total).toBe(1);
   });
 
-  // El caso que de verdad importa: es la transacción SERIALIZABLE la que impide
-  // que las dos comprobaciones de conflicto lean "libre" a la vez.
+  // El caso que de verdad importa: es el candado de la agenda del profesional
+  // el que impide que las dos comprobaciones de conflicto lean "libre" a la vez.
   it("con dos reservas simultáneas del mismo hueco, solo una prospera", async () => {
     const resultados = await Promise.allSettled([
       reservar(CLIENTE_A),
@@ -268,5 +293,51 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
     ).rejects.toThrow();
 
     expect(await dataSource.getRepository(Appointment).count()).toBe(1);
+  });
+
+  // Reservas simultáneas de profesionales distintos no se esperan ni se
+  // abortan entre sí: todas entran.
+  it("reservas simultáneas con profesionales distintos prosperan todas", async () => {
+    const resultados = await Promise.allSettled(
+      [PROFESIONAL, ...OTROS_PROFESIONALES].map((professionalId) =>
+        citas.create(NEGOCIO, {
+          professionalId,
+          clientId: CLIENTE_A,
+          serviceIds: servicioDeUnaHora,
+          date: FECHA,
+          startTime: HORA,
+        })
+      )
+    );
+
+    expect(resultados.filter((r) => r.status === "rejected")).toEqual([]);
+    expect(await dataSource.getRepository(Appointment).count()).toBe(6);
+  });
+
+  // Un bloqueo y una reserva simultáneos sobre la misma franja: solo uno de
+  // los dos se guarda.
+  it("un bloqueo y una reserva simultáneos de la misma franja no entran los dos", async () => {
+    for (let vuelta = 0; vuelta < 8; vuelta++) {
+      await dataSource.query(
+        'TRUNCATE TABLE "appointment_services", "appointments", "blocked_slots" CASCADE'
+      );
+
+      await Promise.allSettled([
+        reservar(CLIENTE_A),
+        bloqueos.create(NEGOCIO, PROFESIONAL, {
+          date: FECHA,
+          startTime: "09:30",
+          endTime: "10:30",
+        }),
+      ]);
+
+      const citasGuardadas = await dataSource
+        .getRepository(Appointment)
+        .count();
+      const bloqueosGuardados = await dataSource
+        .getRepository(BlockedSlot)
+        .count();
+      expect(citasGuardadas + bloqueosGuardados).toBe(1);
+    }
   });
 });

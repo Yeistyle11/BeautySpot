@@ -38,6 +38,17 @@ interface QueueEmailInput {
 }
 
 /** Lo que devuelve encolar: el trabajo y el asunto con que saldrá. */
+/**
+ * El correo no tiene a quién ir: un cliente sin correo en su ficha. No se
+ * arregla reintentando.
+ */
+export class CorreoSinDestinatario extends Error {
+  constructor(plantilla: string) {
+    super(`sin destinatario para ${plantilla}`);
+    this.name = "CorreoSinDestinatario";
+  }
+}
+
 export interface CorreoEncolado {
   jobId: string;
   subject: string;
@@ -161,6 +172,7 @@ export class EmailService {
 
   /** Encola el correo en BullMQ para que el worker lo envíe de forma asíncrona. */
   private async queueEmail(input: QueueEmailInput): Promise<CorreoEncolado> {
+    if (!input.to?.trim()) throw new CorreoSinDestinatario(input.template);
     const context = {
       ...input.data,
       subject: input.subject,
@@ -404,17 +416,22 @@ export class EmailService {
     });
   }
 
-  /** Bienvenida de quien un negocio da de alta en su equipo (prioridad baja). */
+  /** Bienvenida de equipo con el enlace de contraseña (prioridad alta). */
   async queueBienvenidaEquipo(
     to: string,
-    data: { clientName: string; businessName: string }
+    data: {
+      clientName: string;
+      businessName: string;
+      enlaceContrasena: string;
+      expiryHours: number;
+    }
   ): Promise<CorreoEncolado> {
     return this.queueEmail({
       to,
       template: "bienvenida-equipo",
-      data: { ...data, enlacePanel: `${this.appUrl()}/login` },
+      data,
       subject: `Ya tienes acceso al equipo de ${data.businessName}`,
-      priority: "low",
+      priority: "high",
     });
   }
 
@@ -428,6 +445,23 @@ export class EmailService {
       template: "registro-duplicado",
       data: { ...data, loginLink: `${this.appUrl()}/login` },
       subject: "Ya tienes una cuenta en BeautySpot",
+      priority: "high",
+    });
+  }
+
+  /**
+   * Aviso de bloqueo de acceso al titular (prioridad alta). `desdeTodas` marca
+   * el bloqueo de la cuenta entera.
+   */
+  async queueCuentaBloqueada(
+    to: string,
+    data: { clientName: string; minutos: number; desdeTodas: boolean }
+  ): Promise<CorreoEncolado> {
+    return this.queueEmail({
+      to,
+      template: "cuenta-bloqueada",
+      data: { ...data, recoveryLink: `${this.appUrl()}/forgot-password` },
+      subject: "Bloqueamos el acceso a tu cuenta de BeautySpot",
       priority: "high",
     });
   }

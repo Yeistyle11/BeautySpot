@@ -49,9 +49,16 @@ describe("Integración: numeración de facturas por negocio", () => {
       dataSource,
       outbox as unknown as OutboxService,
       // Aqui solo se emiten facturas; el PDF, que consulta a core, no se genera.
-      // Sin serie configurada: numera con la de por defecto.
+      // Core como respondería: el cliente es del negocio, y el negocio no tiene
+      // serie configurada, así que numera con la de por defecto.
       {
-        pedirONulo: jest.fn().mockResolvedValue(null),
+        pedir: jest.fn(async (_servicio: string, ruta: string) => {
+          if (ruta.startsWith("/internal/clients/names")) {
+            const ids = new URL(ruta, "http://core").searchParams.get("ids");
+            return [{ id: ids, name: "Cliente" }];
+          }
+          return { business: {} };
+        }),
       } as unknown as InternalHttpClient,
       {
         de: jest.fn().mockResolvedValue("America/Bogota"),

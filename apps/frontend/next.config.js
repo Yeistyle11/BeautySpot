@@ -1,3 +1,4 @@
+const path = require("path");
 /** @type {import('next').NextConfig} */
 
 // Hosts externos desde los que se permite optimizar imagenes.
@@ -90,6 +91,17 @@ const nextConfig = {
   // proyecto: dos ficheros con el mismo nombre y distinto contenido solo pueden
   // confundir.
   agentRules: false,
+  // La imagen de producción lleva solo el servidor que Next traza y los
+  // módulos que de verdad usa, no el node_modules entero del monorepo. La raíz
+  // de la traza es la del repo porque las dependencias están izadas allí.
+  output: "standalone",
+  outputFileTracingRoot: path.join(__dirname, "../.."),
+  // La traza copia el binario de sharp pero no las bibliotecas de libvips que
+  // carga (un paquete @img/sharp-libvips-* aparte en Linux): sin ellas el
+  // optimizador de imágenes sirve el original sin convertir.
+  outputFileTracingIncludes: {
+    "/**": ["../../node_modules/@img/**/*"],
+  },
   compiler: {
     removeConsole:
       process.env.NODE_ENV === "production" ? { exclude: ["error"] } : false,

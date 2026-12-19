@@ -6,7 +6,8 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
-import { DataSource, In, LessThan, Repository } from "typeorm";
+import { DataSource, In, Repository } from "typeorm";
+import { borrarEnLotes } from "@beautyspot/database";
 import { EVENTOS_CON_SECRETO } from "@beautyspot/event-types";
 import { EventBusService } from "../event-bus/event-bus.service";
 import { OutboxMessageEntity, OutboxStatus } from "./outbox-message.entity";
@@ -21,9 +22,16 @@ const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const SONDEOS_ENTRE_PURGAS = 300;
 /** Lotes como mucho en un sondeo, para no monopolizar el pool con un atasco. */
 const MAXIMO_LOTES_POR_SONDEO = 20;
+/** Lo más que se espera al sondeo en curso al parar: menos que los 30 s de Docker. */
+const ESPERA_MAXIMA_AL_PARAR_MS = 20_000;
 /** Espera tras el primer fallo; se dobla en cada intento hasta el tope. */
 const RETRASO_BASE_MS = 5000;
 const RETRASO_MAXIMO_MS = 5 * 60 * 1000;
+/**
+ * Cuánto queda apartado un lote reclamado. Holgado frente a lo que tarda en
+ * publicarse (cada publicación espera la confirmación como mucho 10 s).
+ */
+const PLAZO_DE_RECLAMO_MS = 2 * 60 * 1000;
 
 /** Cómo terminó la publicación de un mensaje del lote. */
 interface ResultadoDePublicacion {
@@ -52,6 +60,8 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
   private readonly enabled: boolean;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  private sondeoEnCurso: Promise<void> | null = null;
+  private deteniendo = false;
   private sondeosDesdePurga = 0;
 
   constructor(
@@ -104,10 +114,33 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * Deja terminar el sondeo en curso antes de que se cierren la base y el
+   * broker: cortarlo a medias deja eventos reclamados sin anotar, que se
+   * publicarían dos veces. No espera más que ESPERA_MAXIMA_AL_PARAR_MS, para
+   * caber en el margen que da Docker antes de matar el proceso.
+   */
   async onModuleDestroy(): Promise<void> {
+    this.deteniendo = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (!this.sondeoEnCurso) return;
+
+    let plazo: ReturnType<typeof setTimeout> | undefined;
+    const agotado = new Promise<"agotado">((resolver) => {
+      plazo = setTimeout(() => resolver("agotado"), ESPERA_MAXIMA_AL_PARAR_MS);
+    });
+    const fin = await Promise.race([
+      this.sondeoEnCurso.then(() => "terminado" as const),
+      agotado,
+    ]);
+    clearTimeout(plazo);
+    if (fin === "agotado") {
+      this.logger.warn(
+        "El sondeo del outbox no terminó a tiempo; lo que quede reclamado se reintenta al volver"
+      );
     }
   }
 
@@ -117,29 +150,35 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
    * varios ciclos en vez de retener las conexiones en uno solo.
    */
   async poll(): Promise<void> {
-    if (this.running) return;
+    if (this.running || this.deteniendo) return;
     this.running = true;
-    try {
-      await this.purgarSiToca();
-
-      for (let lote = 0; lote < MAXIMO_LOTES_POR_SONDEO; lote++) {
-        const claimed = await this.claimBatch();
-        if (claimed.length === 0) return;
-        await this.publicarEnParalelo(claimed);
-        if (claimed.length < this.batchSize) return;
-      }
-
-      this.logger.warn(
-        `El sondeo agotó sus ${MAXIMO_LOTES_POR_SONDEO} lotes; el resto se publica en el siguiente ciclo`
-      );
-    } finally {
+    this.sondeoEnCurso = this.sondear().finally(() => {
       this.running = false;
+      this.sondeoEnCurso = null;
+    });
+    return this.sondeoEnCurso;
+  }
+
+  private async sondear(): Promise<void> {
+    await this.purgarSiToca();
+
+    for (let lote = 0; lote < MAXIMO_LOTES_POR_SONDEO; lote++) {
+      // Al parar se termina el lote que se tiene, pero no se reclama otro.
+      if (this.deteniendo) return;
+      const claimed = await this.claimBatch();
+      if (claimed.length === 0) return;
+      await this.publicarEnParalelo(claimed);
+      if (claimed.length < this.batchSize) return;
     }
+
+    this.logger.warn(
+      `El sondeo agotó sus ${MAXIMO_LOTES_POR_SONDEO} lotes; el resto se publica en el siguiente ciclo`
+    );
   }
 
   /**
    * Borra cada varios sondeos los mensajes ya publicados que superan la
-   * retención.
+   * retención, y los muertos que llevan el triple sin que nadie los mire.
    */
   private async purgarSiToca(): Promise<void> {
     if (this.sondeosDesdePurga++ < SONDEOS_ENTRE_PURGAS) return;
@@ -147,14 +186,26 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
 
     const limite = new Date(Date.now() - this.retentionDays * MS_POR_DIA);
     try {
-      const { affected } = await this.dataSource
-        .getRepository(OutboxMessageEntity)
-        .delete({
-          status: OutboxStatus.PROCESSED,
-          processedAt: LessThan(limite),
-        });
-      if (affected) {
-        this.logger.log(`Outbox: purgados ${affected} mensajes ya publicados`);
+      const publicados = await borrarEnLotes(
+        this.dataSource,
+        `DELETE FROM outbox_messages WHERE id IN (
+           SELECT id FROM outbox_messages
+           WHERE status = 'PROCESSED' AND processed_at < $1 LIMIT $2
+         )`,
+        [limite]
+      );
+      const muertos = await borrarEnLotes(
+        this.dataSource,
+        `DELETE FROM outbox_messages WHERE id IN (
+           SELECT id FROM outbox_messages
+           WHERE status = 'DEAD' AND created_at < $1 LIMIT $2
+         )`,
+        [new Date(Date.now() - 3 * this.retentionDays * MS_POR_DIA)]
+      );
+      if (publicados || muertos) {
+        this.logger.log(
+          `Outbox: purgados ${publicados} mensajes publicados y ${muertos} muertos`
+        );
       }
     } catch (error: unknown) {
       // La purga es mantenimiento: si falla, el relay debe seguir publicando.
@@ -166,18 +217,32 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Toma en exclusiva un lote de pendientes y les suma un intento. */
+  /**
+   * Toma en exclusiva un lote de pendientes, les suma un intento y los aparta
+   * durante `PLAZO_DE_RECLAMO_MS`. Solo entra el pendiente más antiguo de cada
+   * agregado, así que los eventos de una misma entidad salen en orden aunque
+   * el lote se publique en paralelo o uno de ellos tenga que reintentarse.
+   */
   private async claimBatch(): Promise<OutboxMessageEntity[]> {
     return this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(OutboxMessageEntity);
+      const ahora = new Date();
       const rows = await repo
         .createQueryBuilder("o")
         .where("o.status = :status", { status: OutboxStatus.PENDING })
         .andWhere("o.attempts < :max", { max: this.maxAttempts })
         // Los que fallaron esperan su turno; los que nunca fallaron no tienen.
         .andWhere("(o.nextAttemptAt IS NULL OR o.nextAttemptAt <= :ahora)", {
-          ahora: new Date(),
+          ahora,
         })
+        .andWhere(
+          `NOT EXISTS (
+            SELECT 1 FROM outbox_messages anterior
+            WHERE anterior.aggregate_id = o.aggregate_id
+              AND anterior.status = :status
+              AND anterior.created_at < o.created_at
+          )`
+        )
         .orderBy("o.createdAt", "ASC")
         .take(this.batchSize)
         .setLock("pessimistic_write")
@@ -186,11 +251,22 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
 
       if (rows.length === 0) return [];
 
-      // Un solo UPDATE para todo el lote, dentro de la transacción que
-      // mantiene el bloqueo.
-      await repo.increment({ id: In(rows.map((r) => r.id)) }, "attempts", 1);
+      // El plazo hace de reserva: otra instancia no vuelve a tomar el lote
+      // mientras este se publica, y si el proceso muere a medias el lote
+      // vuelve a estar disponible al vencer.
+      const reservadoHasta = new Date(ahora.getTime() + PLAZO_DE_RECLAMO_MS);
+      await repo
+        .createQueryBuilder()
+        .update(OutboxMessageEntity)
+        .set({
+          attempts: () => "attempts + 1",
+          nextAttemptAt: reservadoHasta,
+        })
+        .whereInIds(rows.map((r) => r.id))
+        .execute();
       for (const row of rows) {
         row.attempts += 1;
+        row.nextAttemptAt = reservadoHasta;
       }
       return rows;
     });
@@ -220,7 +296,11 @@ export class OutboxRelayWorker implements OnModuleInit, OnModuleDestroy {
       // El id de la fila identifica el evento y se repite en cada reintento.
       await this.eventBus.emit(message.eventType, message.payload, {
         eventId: message.id,
-        correlationId: message.aggregateId,
+        // La petición que escribió el evento o, en su defecto, el agregado.
+        correlationId: message.correlationId ?? message.aggregateId,
+        // El momento del hecho es el de la escritura, no el de la publicación:
+        // con el outbox atrasado, los consumidores fechan bien igual.
+        timestamp: message.createdAt,
       });
       return { mensaje: message };
     } catch (error: unknown) {

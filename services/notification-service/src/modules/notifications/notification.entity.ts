@@ -10,6 +10,8 @@ import {
 // El listado y el contador de no leídas son por usuario.
 @Index("idx_notifications_usuario_fecha", ["userId", "createdAt"])
 @Index("idx_notifications_usuario_leida", ["userId", "read"])
+// La purga por antigüedad recorre la tabla por fecha.
+@Index("idx_notifications_creada", ["createdAt"])
 export class NotificationEntity extends TenantEntity {
   @Column({ type: "uuid", name: "user_id" }) userId!: string;
   @Column({ type: "enum", enum: NotificationType }) type!: NotificationType;

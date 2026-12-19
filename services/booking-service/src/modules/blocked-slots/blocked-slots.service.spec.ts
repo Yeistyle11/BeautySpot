@@ -1,26 +1,29 @@
 import { Test } from "@nestjs/testing";
-import { getRepositoryToken } from "@nestjs/typeorm";
+import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import { Between, Repository } from "typeorm";
 import { BlockedSlotsService } from "./blocked-slots.service";
 import { BlockedSlot } from "../../entities/blocked-slot.entity";
 import { Appointment } from "../../entities/appointment.entity";
 import { ZonaDelNegocioService } from "@beautyspot/nest-common";
 import { RepeticionDeBloqueo } from "@beautyspot/shared-types";
+import { fechaDeHoyEn } from "@beautyspot/shared-utils";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 
-/** Bloquear exige futuro, así que las fechas del fixture se calculan al vuelo. */
+const ZONA = "America/Bogota";
+
+/** Fecha a esos días del día del negocio, que es contra el que compara el servicio. */
 function dentroDeDias(dias: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + dias);
-  // Componentes locales: el servicio compara contra el día del negocio.
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+  const d = new Date(`${fechaDeHoyEn(ZONA)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
 }
 
 describe("BlockedSlotsService", () => {
   let service: BlockedSlotsService;
   let mockRepo: jest.Mocked<Repository<BlockedSlot>>;
   let mockApptRepo: jest.Mocked<Repository<Appointment>>;
+  /** Candados de agenda pedidos en la transacción. */
+  let candados: jest.Mock;
 
   const mockBlockedSlot: BlockedSlot = {
     id: "block-123",
@@ -59,6 +62,7 @@ describe("BlockedSlotsService", () => {
 
     // Sin citas encima: cada test que necesite un choque las pone.
     mockApptRepo = { find: jest.fn().mockResolvedValue([]) } as any;
+    candados = jest.fn().mockResolvedValue([]);
 
     const module = await Test.createTestingModule({
       providers: [
@@ -68,12 +72,22 @@ describe("BlockedSlotsService", () => {
           useValue: mockRepo,
         },
         {
-          provide: getRepositoryToken(Appointment),
-          useValue: mockApptRepo,
+          // La transacción del alta: las citas se leen y los bloqueos se
+          // guardan con su manager, después de tomar la agenda.
+          provide: getDataSourceToken(),
+          useValue: {
+            transaction: async (cb: (m: unknown) => unknown) =>
+              cb({
+                query: candados,
+                find: (_entidad: unknown, opciones: unknown) =>
+                  mockApptRepo.find(opciones as never),
+                getRepository: () => mockRepo,
+              }),
+          },
         },
         {
           provide: ZonaDelNegocioService,
-          useValue: { de: jest.fn().mockResolvedValue("America/Bogota") },
+          useValue: { de: jest.fn().mockResolvedValue(ZONA) },
         },
       ],
     }).compile();
@@ -264,6 +278,27 @@ describe("BlockedSlotsService", () => {
 
     // Un bloqueo encima de una cita viva la deja huérfana: sigue agendada en una
     // franja que la agenda ya da por cerrada.
+    // Con la agenda tomada, ninguna reserva entra entre la comprobación de citas
+    // y el guardado del bloqueo.
+    it("toma la agenda del profesional antes de mirar sus citas", async () => {
+      mockRepo.create.mockImplementation((b: any) => b);
+      mockRepo.save.mockImplementation(async (b: any) => b);
+
+      await service.create("business-123", "prof-123", {
+        date: dentroDeDias(3),
+        startTime: "14:00",
+        endTime: "15:00",
+      });
+
+      expect(candados).toHaveBeenCalledWith(
+        expect.stringContaining("pg_advisory_xact_lock"),
+        ["agenda:business-123:prof-123"]
+      );
+      expect(candados.mock.invocationCallOrder[0]).toBeLessThan(
+        mockApptRepo.find.mock.invocationCallOrder[0]
+      );
+    });
+
     it("avisa si la franja tiene citas vivas encima", async () => {
       mockApptRepo.find.mockResolvedValue([
         { date: MANANA, startTime: "12:30", endTime: "13:30" },

@@ -4,17 +4,14 @@ import { Repository } from "typeorm";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
 import {
   BusinessUpdatedEvent,
-  ClientMergedEvent,
   EventNames,
-  EVENTS_EXCHANGE,
+  ProfessionalCreatedEvent,
   ProfessionalUpdatedEvent,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import { BusinessProfileEntity } from "../../entities/business-profile.entity";
 import { BusinessProfilesService } from "../business-profiles/business-profiles.service";
-import { ReviewEntity } from "../../entities/review.entity";
-import { ProfessionalProfileEntity } from "../../entities/professional-profile.entity";
+import { ProfessionalProfilesService } from "../professional-profiles/professional-profiles.service";
+import { suscripcion } from "@beautyspot/nest-common";
 
 /**
  * Campos del negocio que el perfil público duplica, y con qué nombre los guarda.
@@ -44,10 +41,7 @@ export class MarketplaceEventListeners {
     @InjectRepository(BusinessProfileEntity)
     private readonly repo: Repository<BusinessProfileEntity>,
     private readonly profiles: BusinessProfilesService,
-    @InjectRepository(ReviewEntity)
-    private readonly reviewRepo: Repository<ReviewEntity>,
-    @InjectRepository(ProfessionalProfileEntity)
-    private readonly professionalRepo: Repository<ProfessionalProfileEntity>
+    private readonly professionals: ProfessionalProfilesService
   ) {}
 
   /**
@@ -55,12 +49,7 @@ export class MarketplaceEventListeners {
    * tiene perfil, e invalida su caché. Repetir el parche deja el mismo estado,
    * así que no lleva control de duplicados.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_BUSINESS_UPDATED,
-    queue: nombreDeCola("marketplace", EventNames.CORE_BUSINESS_UPDATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("marketplace", EventNames.CORE_BUSINESS_UPDATED))
   async handleBusinessUpdated(event: BusinessUpdatedEvent): Promise<void> {
     const { businessId, changes } = event.payload;
 
@@ -91,48 +80,25 @@ export class MarketplaceEventListeners {
     );
   }
 
-  /** Copia nombre y foto del profesional a su perfil del escaparate, si lo tiene. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_PROFESSIONAL_UPDATED,
-    queue: nombreDeCola("marketplace", EventNames.CORE_PROFESSIONAL_UPDATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  /** Un profesional nuevo en core: se le abre su perfil en el escaparate. */
+  @RabbitSubscribe(
+    suscripcion("marketplace", EventNames.CORE_PROFESSIONAL_CREATED)
+  )
+  async handleProfessionalCreated(
+    event: ProfessionalCreatedEvent
+  ): Promise<void> {
+    await this.professionals.sincronizar(event.payload);
+    await this.profiles.invalidarCache(event.payload.businessId);
+  }
+
+  /** Nombre, foto y si sigue activo; crea el perfil si no existe. */
+  @RabbitSubscribe(
+    suscripcion("marketplace", EventNames.CORE_PROFESSIONAL_UPDATED)
+  )
   async handleProfessionalUpdated(
     event: ProfessionalUpdatedEvent
   ): Promise<void> {
-    const { professionalId, businessId, name, photo } = event.payload;
-
-    const { affected } = await this.professionalRepo.update(
-      { professionalId, businessId },
-      { name, photo }
-    );
-    if (!affected) return;
-
-    await this.profiles.invalidarCache(businessId);
-  }
-
-  /**
-   * Dos fichas del mismo cliente pasaron a ser una: las resenas de la absorbida
-   * pasan a la ficha buena, que es donde el negocio mira el historial.
-   */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_CLIENT_MERGED,
-    queue: nombreDeCola("marketplace", EventNames.CORE_CLIENT_MERGED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
-  async handleClientMerged(event: ClientMergedEvent): Promise<void> {
-    const { businessId, supervivienteId, absorbidoId } = event.payload;
-
-    // Reasignar es idempotente: una reentrega no encuentra ya nada que mover.
-    const { affected } = await this.reviewRepo.update(
-      { businessId, clientId: absorbidoId },
-      { clientId: supervivienteId }
-    );
-
-    this.logger.log(
-      `Fusion de clientes ${absorbidoId} -> ${supervivienteId}: ${affected ?? 0} las resenas reasignadas`
-    );
+    await this.professionals.sincronizar(event.payload);
+    await this.profiles.invalidarCache(event.payload.businessId);
   }
 }

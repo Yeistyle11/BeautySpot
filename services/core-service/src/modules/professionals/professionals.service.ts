@@ -12,12 +12,14 @@ import {
   asegurarImagenPropia,
   esViolacionDeUnicidad,
   imagenesQueSobran,
+  rechazarSiOtroGuardoAntes,
 } from "@beautyspot/nest-common";
 import {
   EventNames,
   type ProfessionalUpdatedPayload,
 } from "@beautyspot/event-types";
-import { Repository, DataSource } from "typeorm";
+import { Repository, DataSource, EntityManager } from "typeorm";
+import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import { Professional } from "../../entities/professional.entity";
 import { CategoriesService } from "../categories/categories.service";
 import { ProfessionalService } from "../../entities/professional-service.entity";
@@ -98,12 +100,14 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
 
   /**
    * Actualiza la ficha de un profesional, la publica por el outbox y borra del
-   * almacén la foto que deja de usarse.
+   * almacén la foto que deja de usarse. Con `updatedAtEsperado`, responde 409
+   * si otra persona la guardó después de esa versión.
    */
   async update(
     id: string,
     businessId: string,
-    data: Partial<Professional>
+    data: Partial<Professional>,
+    updatedAtEsperado?: Date
   ): Promise<Professional> {
     const previo = await this.findById(id, businessId);
     await this.validarCategoria(data.categoryId, businessId);
@@ -111,23 +115,25 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
 
     const actualizado = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Professional);
-      await repo.update({ id, businessId }, data as never);
+      if (updatedAtEsperado) {
+        // El bloqueo sostiene la fila entre el cotejo y la escritura.
+        const actual = await repo.findOne({
+          where: { id, businessId },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (!actual) throw new NotFoundException("Profesional no encontrado");
+        rechazarSiOtroGuardoAntes(actual.updatedAt, updatedAtEsperado);
+      }
+      // `Partial<Professional>` incluye sus relaciones y métodos, que `update`
+      // no admite; lo que llega son solo columnas, validadas por el DTO.
+      await repo.update(
+        { id, businessId },
+        data as QueryDeepPartialEntity<Professional>
+      );
       const guardado = await repo.findOne({ where: { id, businessId } });
       if (!guardado) throw new NotFoundException("Profesional no encontrado");
 
-      const payload: ProfessionalUpdatedPayload = {
-        professionalId: id,
-        businessId,
-        name: guardado.name,
-        photo: guardado.photo ?? null,
-      };
-      await this.outbox.enqueue(manager, {
-        eventType: EventNames.CORE_PROFESSIONAL_UPDATED,
-        aggregateType: "professional",
-        aggregateId: id,
-        payload: { ...payload },
-      });
-
+      await this.publicarFicha(manager, guardado, businessId);
       return guardado;
     });
 
@@ -136,6 +142,42 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
       businessId
     );
     return actualizado;
+  }
+
+  /**
+   * Publica la ficha tal como queda, con si sigue activo: el escaparate crea,
+   * actualiza u oculta el perfil a partir de este evento.
+   */
+  private async publicarFicha(
+    manager: EntityManager,
+    profesional: Professional,
+    businessId: string
+  ): Promise<void> {
+    const payload: ProfessionalUpdatedPayload = {
+      professionalId: profesional.id,
+      businessId,
+      name: profesional.name,
+      photo: profesional.photo ?? null,
+      active: profesional.active,
+      specialties: profesional.specialties ?? [],
+    };
+    await this.outbox.enqueue(manager, {
+      eventType: EventNames.CORE_PROFESSIONAL_UPDATED,
+      aggregateType: "professional",
+      aggregateId: profesional.id,
+      payload: { ...payload },
+    });
+  }
+
+  /** Da de baja al profesional y lo publica, para que deje de verse en el escaparate. */
+  override async deactivate(id: string, businessId: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Professional);
+      await repo.update({ id, businessId }, { active: false });
+      const guardado = await repo.findOne({ where: { id, businessId } });
+      if (!guardado) throw new NotFoundException("Profesional no encontrado");
+      await this.publicarFicha(manager, guardado, businessId);
+    });
   }
 
   /** Asigna un servicio a un profesional, con precio/duración propios opcionales. */
@@ -158,8 +200,8 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
     });
     const ps = this.psRepo.create({
       ...(existente ?? { professionalId, serviceId }),
-      customPrice: customPrice ?? (null as unknown as number),
-      customDuration: customDuration ?? (null as unknown as number),
+      customPrice: customPrice ?? null,
+      customDuration: customDuration ?? null,
     });
 
     return this.psRepo.save(ps).catch((error: unknown) => {

@@ -12,11 +12,11 @@ import { Role } from "@beautyspot/shared-types";
  */
 describe("InternalMembershipsController", () => {
   let controller: InternalMembershipsController;
-  let service: { create: jest.Mock; findByBusiness: jest.Mock };
+  let service: { asegurar: jest.Mock; findByBusiness: jest.Mock };
 
   beforeEach(async () => {
     service = {
-      create: jest.fn().mockResolvedValue({ id: "mem-1" }),
+      asegurar: jest.fn().mockResolvedValue({ id: "mem-1" }),
       findByBusiness: jest.fn().mockResolvedValue([]),
     };
 
@@ -37,7 +37,7 @@ describe("InternalMembershipsController", () => {
         invitedBy: "user-2",
       });
 
-      expect(service.create).toHaveBeenCalledWith({
+      expect(service.asegurar).toHaveBeenCalledWith({
         userId: "user-1",
         businessId: "biz-1",
         role: Role.OWNER,
@@ -53,7 +53,7 @@ describe("InternalMembershipsController", () => {
         role: Role.OWNER,
       });
 
-      expect(service.create).toHaveBeenCalledWith(
+      expect(service.asegurar).toHaveBeenCalledWith(
         expect.objectContaining({ invitedBy: "user-1" })
       );
     });
@@ -102,6 +102,7 @@ describe("MembershipsController", () => {
   let controller: MembershipsController;
   let service: {
     create: jest.Mock;
+    accept: jest.Mock;
     updateRole: jest.Mock;
     deactivate: jest.Mock;
     findByBusiness: jest.Mock;
@@ -113,6 +114,7 @@ describe("MembershipsController", () => {
   beforeEach(async () => {
     service = {
       create: jest.fn().mockResolvedValue({ id: "mem-1" }),
+      accept: jest.fn().mockResolvedValue({ id: "mem-1" }),
       updateRole: jest.fn().mockResolvedValue({ id: "mem-1" }),
       deactivate: jest.fn().mockResolvedValue(undefined),
       findByBusiness: jest.fn().mockResolvedValue([]),
@@ -134,12 +136,13 @@ describe("MembershipsController", () => {
 
   // El negocio del cuerpo se ignora: quien invita solo puede hacerlo en el suyo,
   // y el suyo lo dice el token.
-  it("una dueña invita siempre a su propio negocio", async () => {
+  it("una dueña invita siempre a su propio negocio, pendiente de aceptar", async () => {
     await controller.create(invitacion, DUENA, Role.OWNER, NEGOCIO);
 
     expect(service.create).toHaveBeenCalledWith(
       expect.objectContaining({ businessId: NEGOCIO, invitedBy: DUENA }),
-      { userId: DUENA, role: Role.OWNER, businessId: NEGOCIO }
+      { userId: DUENA, role: Role.OWNER, businessId: NEGOCIO },
+      true
     );
   });
 
@@ -150,8 +153,15 @@ describe("MembershipsController", () => {
 
     expect(service.create).toHaveBeenCalledWith(
       expect.objectContaining({ businessId: "biz-ajeno" }),
-      expect.anything()
+      expect.anything(),
+      true
     );
+  });
+
+  it("el invitado acepta su propia membresía", async () => {
+    await controller.accept("mem-1", DUENA);
+
+    expect(service.accept).toHaveBeenCalledWith("mem-1", DUENA);
   });
 
   it("cambia el rol pasando al actor que lo pide", async () => {

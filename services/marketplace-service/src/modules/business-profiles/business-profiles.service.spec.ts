@@ -759,74 +759,40 @@ describe("BusinessProfilesService", () => {
     });
   });
 
+  // Las cifras (media, redondeo, cero sin reseñas) las comprueba la prueba de
+  // integración resenas-concurrentes contra Postgres.
   describe("updateRating", () => {
-    const ratingQb = (avg: string | null, count: string) => ({
-      select: jest.fn().mockReturnThis(),
-      addSelect: jest.fn().mockReturnThis(),
-      from: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      getRawOne: jest.fn().mockResolvedValue({ avg, count }),
-    });
-
-    it("calcula media y total de reseñas y actualiza el perfil", async () => {
-      (mockRepo.manager.createQueryBuilder as any).mockReturnValue(
-        ratingQb("4.5", "10")
-      );
+    it("calcula y escribe en una sola sentencia", async () => {
+      (mockRepo.manager as any).query = jest.fn().mockResolvedValue([]);
 
       await service.updateRating("business-123");
 
-      expect(mockRepo.update).toHaveBeenCalledWith(
-        { businessId: "business-123" },
-        { rating: 4.5, totalReviews: 10 }
-      );
+      const [sql, params] = (mockRepo.manager as any).query.mock.calls[0];
+      expect(sql).toMatch(/UPDATE "business_profiles"/);
+      expect(sql).toMatch(/AVG\("rating"\)/);
+      expect(params).toEqual(["business-123"]);
     });
 
     // Ocultar una reseña la retira del listado, no de la nota: si contara, el
     // negocio subiria su calificacion ocultando lo que no le gusta.
     it("cuenta también las reseñas ocultas", async () => {
-      const qb = ratingQb("3.2", "12");
-      (mockRepo.manager.createQueryBuilder as any).mockReturnValue(qb);
+      (mockRepo.manager as any).query = jest.fn().mockResolvedValue([]);
 
       await service.updateRating("business-123");
 
-      expect(qb.andWhere).not.toHaveBeenCalled();
-    });
-
-    it("deja rating en 0 cuando no hay reseñas", async () => {
-      (mockRepo.manager.createQueryBuilder as any).mockReturnValue(
-        ratingQb(null, "0")
-      );
-
-      await service.updateRating("business-123");
-
-      expect(mockRepo.update).toHaveBeenCalledWith(
-        { businessId: "business-123" },
-        { rating: 0, totalReviews: 0 }
+      expect((mockRepo.manager as any).query.mock.calls[0][0]).not.toMatch(
+        /status/
       );
     });
 
     it("usa el manager de la transacción cuando se pasa", async () => {
-      const managerUpdate = jest.fn();
-      const managerQb = {
-        select: jest.fn().mockReturnThis(),
-        addSelect: jest.fn().mockReturnThis(),
-        from: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        getRawOne: jest.fn().mockResolvedValue({ avg: "5", count: "2" }),
-      };
-      const manager: any = {
-        getRepository: jest.fn().mockReturnValue({ update: managerUpdate }),
-        createQueryBuilder: jest.fn().mockReturnValue(managerQb),
-      };
+      const manager: any = { query: jest.fn().mockResolvedValue([]) };
 
       await service.updateRating("business-123", manager);
 
-      expect(managerUpdate).toHaveBeenCalledWith(
-        { businessId: "business-123" },
-        { rating: 5, totalReviews: 2 }
-      );
+      expect(manager.query).toHaveBeenCalledWith(expect.any(String), [
+        "business-123",
+      ]);
     });
   });
 

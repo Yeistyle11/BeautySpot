@@ -1,5 +1,5 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { OutboxService } from "@beautyspot/nest-common";
 import { EventNames } from "@beautyspot/event-types";
@@ -388,7 +388,7 @@ describe("BusinessHoursService", () => {
 
       await expect(
         service.updateOne("non-existent", "business-123", { openTime: "10:00" })
-      ).rejects.toThrow("Horario no encontrado");
+      ).rejects.toThrow(NotFoundException);
     });
 
     it("debería manejar actualización de active", async () => {

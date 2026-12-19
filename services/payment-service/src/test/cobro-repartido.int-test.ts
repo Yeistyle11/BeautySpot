@@ -5,6 +5,7 @@ import { entities } from "../orm-entities";
 import { PaymentEntity } from "../modules/payments/payment.entity";
 import { PaymentSplitEntity } from "../modules/payments/payment-split.entity";
 import { PaymentsService } from "../modules/payments/payments.service";
+import { pedirSimulado } from "./core-simulado";
 
 const NEGOCIO = "11111111-1111-4111-8111-111111111111";
 const CLIENTE = "22222222-2222-4222-8222-222222222222";
@@ -35,7 +36,7 @@ describe("Integración: el cobro repartido se registra", () => {
       dataSource,
       new OutboxService(),
       { de: jest.fn().mockResolvedValue("America/Bogota") } as never,
-      { pedir: jest.fn() } as never
+      { pedir: pedirSimulado() } as never
     );
   }, 60000);
 

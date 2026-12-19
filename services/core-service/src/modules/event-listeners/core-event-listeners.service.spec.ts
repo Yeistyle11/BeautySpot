@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { ProcessedEventsStore } from "@beautyspot/nest-common";
 import { CoreEventListeners } from "./core-event-listeners.service";
 import { ClientsService } from "../clients/clients.service";
+import { CanjesService } from "../canjes/canjes.service";
 
 const CLIENTE = "11111111-1111-4111-8111-111111111111";
 const NEGOCIO = "22222222-2222-4222-8222-222222222222";
@@ -15,6 +16,7 @@ describe("CoreEventListeners", () => {
     copiarDatosDeLaCuenta: jest.Mock;
   };
   let mockProcessedEvents: { once: jest.Mock };
+  let mockCanjes: { confirmar: jest.Mock };
   /** El manager que `once` entrega dentro de su transacción. */
   const manager = { getRepository: jest.fn() };
   /** Registro de los eventos que el store ya dio por procesados. */
@@ -49,6 +51,8 @@ describe("CoreEventListeners", () => {
       copiarDatosDeLaCuenta: jest.fn().mockResolvedValue(2),
     };
 
+    mockCanjes = { confirmar: jest.fn().mockResolvedValue(true) };
+
     // Reproduce el contrato del store real: el trabajo corre una sola vez por
     // (evento, handler) y recibe el manager de la transacción.
     mockProcessedEvents = {
@@ -66,6 +70,7 @@ describe("CoreEventListeners", () => {
         CoreEventListeners,
         { provide: ClientsService, useValue: mockClients },
         { provide: ProcessedEventsStore, useValue: mockProcessedEvents },
+        { provide: CanjesService, useValue: mockCanjes },
       ],
     }).compile();
 
@@ -165,6 +170,7 @@ describe("CoreEventListeners", () => {
           paymentId: "payment-300",
           clientId: CLIENTE,
           businessId: NEGOCIO,
+          solicitudId: "solicitud-300",
           points: 40,
           discount: 40,
         },
@@ -179,10 +185,21 @@ describe("CoreEventListeners", () => {
       expect(mockClients.addLoyaltyPoints).not.toHaveBeenCalled();
     });
 
-    it("deja constancia del canje sin fallar", async () => {
-      await expect(
-        service.handlePointsRedeemed(canje())
-      ).resolves.toBeUndefined();
+    it("confirma el canje dentro de la transacción del evento", async () => {
+      await service.handlePointsRedeemed(canje());
+
+      expect(mockCanjes.confirmar).toHaveBeenCalledWith(
+        NEGOCIO,
+        "solicitud-300",
+        manager
+      );
+    });
+
+    it("no confirma dos veces el mismo evento", async () => {
+      await service.handlePointsRedeemed(canje());
+      await service.handlePointsRedeemed(canje());
+
+      expect(mockCanjes.confirmar).toHaveBeenCalledTimes(1);
     });
   });
 

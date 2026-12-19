@@ -1,15 +1,14 @@
 "use client";
 
 // Dialogo para configurar el horario semanal de un profesional.
-import { Plus } from "lucide-react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BotonDeCancelar, Dialog } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { RangoDeHoras } from "@/components/ui/rango-de-horas";
 import {
   DAYS_MAP,
-  TRAMO_POR_DEFECTO,
+  tramoPorDefecto,
   type DayHours,
   type Professional,
 } from "./schemas";
@@ -95,7 +94,7 @@ export function ScheduleDialog({
                   className="mt-1"
                   checked={trabaja}
                   onCheckedChange={(checked) =>
-                    setTramos(day.value, checked ? [TRAMO_POR_DEFECTO] : [])
+                    setTramos(day.value, checked ? [tramoPorDefecto()] : [])
                   }
                   aria-labelledby={`day-${day.value}`}
                 />
@@ -103,7 +102,7 @@ export function ScheduleDialog({
                   <div className="flex w-full flex-col gap-2 sm:w-auto">
                     {tramos.map((tramo, i) => (
                       <RangoDeHoras
-                        key={i}
+                        key={tramo.clave}
                         desde={tramo.startTime}
                         hasta={tramo.endTime}
                         onDesde={(hora) =>
@@ -132,7 +131,7 @@ export function ScheduleDialog({
                       size="sm"
                       className="h-8 self-start px-2"
                       onClick={() =>
-                        setTramos(day.value, [...tramos, TRAMO_POR_DEFECTO])
+                        setTramos(day.value, [...tramos, tramoPorDefecto()])
                       }
                     >
                       <Plus className="mr-1 h-4 w-4" />

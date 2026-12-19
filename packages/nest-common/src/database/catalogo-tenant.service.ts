@@ -1,5 +1,5 @@
 import { ConflictException, NotFoundException } from "@nestjs/common";
-import { FindOptionsWhere, Repository } from "typeorm";
+import { DeepPartial, FindOptionsWhere, Repository } from "typeorm";
 import { contieneTexto, paginate, PaginateParams } from "@beautyspot/database";
 import { IPaginatedResponse } from "@beautyspot/shared-types";
 
@@ -15,6 +15,11 @@ export interface EntidadDeCatalogo {
 /**
  * CRUD de un catálogo de un negocio: alta con nombre único, listado ordenado,
  * baja lógica y reordenación, siempre acotados al negocio.
+ *
+ * Los `as never` y `FindOptionsWhere<T>` de las llamadas al repositorio no
+ * ocultan nada: TypeORM no puede resolver sus tipos condicionales sobre una
+ * `T` genérica, y las propiedades que se tocan son las de
+ * {@link EntidadDeCatalogo}, que `T` garantiza.
  */
 export abstract class CatalogoTenantService<T extends EntidadDeCatalogo> {
   protected constructor(
@@ -26,11 +31,8 @@ export abstract class CatalogoTenantService<T extends EntidadDeCatalogo> {
   /** Crea un elemento rechazando nombres duplicados dentro del negocio. */
   async create(businessId: string, dto: Partial<T>): Promise<T> {
     await this.asegurarNombreLibre(businessId, dto.name!);
-    const creado = this.repo.create({
-      ...dto,
-      businessId,
-    } as never) as unknown as T;
-    return this.repo.save(creado as never) as unknown as Promise<T>;
+    const creado = this.repo.create({ ...dto, businessId } as DeepPartial<T>);
+    return this.repo.save(creado);
   }
 
   /** Lista los elementos del negocio (por defecto solo activos), ordenados. */

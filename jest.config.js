@@ -14,6 +14,7 @@ module.exports = {
     "<rootDir>/services/notification-service",
     "<rootDir>/services/analytics-service",
     "<rootDir>/services/api-gateway",
+    "<rootDir>/tools/dlq",
   ],
   coverageDirectory: "<rootDir>/coverage",
   coverageReporters: ["json", "lcov", "text", "clover"],

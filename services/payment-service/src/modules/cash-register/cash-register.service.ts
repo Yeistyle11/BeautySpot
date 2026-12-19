@@ -21,13 +21,12 @@ import {
 } from "./dto/cash-register.dto";
 import {
   esViolacionDeUnicidad,
-  OutboxService,
   InternalHttpClient,
 } from "@beautyspot/nest-common";
 import { PaymentEntity } from "../payments/payment.entity";
 import { paginate, PaginateParams } from "@beautyspot/database";
 import { IPaginatedResponse } from "@beautyspot/shared-types";
-import { EventNames } from "@beautyspot/event-types";
+import { redondearAPesos } from "@beautyspot/shared-utils";
 
 /**
  * Gestiona el arqueo de caja: apertura y cierre de sesiones (una abierta por
@@ -38,11 +37,8 @@ export class CashRegisterService {
   constructor(
     @InjectRepository(CashSessionEntity)
     private readonly sessionRepo: Repository<CashSessionEntity>,
-    @InjectRepository(CashMovementEntity)
-    private readonly movementRepo: Repository<CashMovementEntity>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
-    private readonly outbox: OutboxService,
     private readonly http: InternalHttpClient
   ) {}
 
@@ -107,15 +103,16 @@ export class CashRegisterService {
         where: { cashSessionId: sessionId },
       });
 
-      const { totalIn, totalOut, porMetodo, efectivo } = this.arquear(
-        session.movements
-      );
+      const { efectivo } = this.arquear(session.movements);
 
       // Solo el efectivo, que es lo que hay en el cajón.
-      const expectedTotal =
-        Number(session.openingAmount) + efectivo.entradas - efectivo.salidas;
+      const expectedTotal = redondearAPesos(
+        Number(session.openingAmount) + efectivo.entradas - efectivo.salidas
+      );
 
-      const diferencia = Number(dto.closingAmount) - expectedTotal;
+      const diferencia = redondearAPesos(
+        Number(dto.closingAmount) - expectedTotal
+      );
 
       // Un descuadre obliga a dejar escrito el motivo.
       if (diferencia !== 0 && !dto.notes?.trim()) {
@@ -133,30 +130,6 @@ export class CashRegisterService {
 
       const closedSession = await sessionRepo.save(session);
 
-      await this.outbox.enqueue(manager, {
-        eventType: EventNames.PAYMENT_CASH_SESSION_CLOSED,
-        aggregateType: "cash_session",
-        aggregateId: sessionId,
-        payload: {
-          sessionId,
-          businessId,
-          branchId: session.branchId,
-          openedBy: session.openedBy,
-          closedBy,
-          openingAmount: Number(session.openingAmount),
-          closingAmount: Number(dto.closingAmount),
-          totalIn,
-          totalOut,
-          movementCount: session.movements.length,
-          porMetodo,
-          expectedTotal,
-          difference: session.difference,
-          openedAt: session.openedAt,
-          closedAt: session.closedAt,
-          notes: dto.notes,
-        },
-      });
-
       return closedSession;
     });
   }
@@ -168,24 +141,30 @@ export class CashRegisterService {
     registeredBy: string,
     dto: RegisterMovementDto
   ): Promise<CashMovementEntity> {
-    const session = await this.sessionRepo.findOne({
-      where: { id: sessionId, businessId },
-    });
-    if (!session) throw new NotFoundException("Sesión de caja no encontrada");
-    if (session.closedAt)
-      throw new BadRequestException(
-        "No se pueden registrar movimientos en una sesión cerrada"
-      );
+    // Bajo el mismo bloqueo que el cierre: o el movimiento entra antes y el
+    // arqueo lo cuenta, o el cierre va antes y el movimiento se rechaza.
+    return this.dataSource.transaction(async (manager) => {
+      const session = await manager.getRepository(CashSessionEntity).findOne({
+        where: { id: sessionId, businessId },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!session) throw new NotFoundException("Sesión de caja no encontrada");
+      if (session.closedAt)
+        throw new BadRequestException(
+          "No se pueden registrar movimientos en una sesión cerrada"
+        );
 
-    return this.movementRepo.save(
-      this.movementRepo.create({
-        cashSessionId: sessionId,
-        type: dto.type,
-        amount: dto.amount,
-        concept: dto.concept,
-        registeredBy,
-      })
-    );
+      const movimientos = manager.getRepository(CashMovementEntity);
+      return movimientos.save(
+        movimientos.create({
+          cashSessionId: sessionId,
+          type: dto.type,
+          amount: dto.amount,
+          concept: dto.concept,
+          registeredBy,
+        })
+      );
+    });
   }
 
   /** Devuelve el detalle de una sesión con sus movimientos y el total esperado. */
@@ -218,8 +197,9 @@ export class CashRegisterService {
         totalOut,
         movementCount: session.movements.length,
         porMetodo,
-        expectedTotal:
-          Number(session.openingAmount) + efectivo.entradas - efectivo.salidas,
+        expectedTotal: redondearAPesos(
+          Number(session.openingAmount) + efectivo.entradas - efectivo.salidas
+        ),
       },
     };
   }
@@ -283,12 +263,13 @@ export class CashRegisterService {
       const clave = m.method ?? MOVIMIENTO_MANUAL;
       const acumulado = (porMetodo[clave] ??= { entradas: 0, salidas: 0 });
 
+      // Redondea a céntimos en cada paso.
       if (m.type === CashMovementType.IN) {
-        totalIn += importe;
-        acumulado.entradas += importe;
+        totalIn = redondearAPesos(totalIn + importe);
+        acumulado.entradas = redondearAPesos(acumulado.entradas + importe);
       } else {
-        totalOut += importe;
-        acumulado.salidas += importe;
+        totalOut = redondearAPesos(totalOut + importe);
+        acumulado.salidas = redondearAPesos(acumulado.salidas + importe);
       }
     }
 
@@ -298,12 +279,14 @@ export class CashRegisterService {
       porMetodo,
       // Lo anotado a mano también es dinero del cajón.
       efectivo: {
-        entradas:
+        entradas: redondearAPesos(
           (porMetodo[PaymentMethod.CASH]?.entradas ?? 0) +
-          (porMetodo[MOVIMIENTO_MANUAL]?.entradas ?? 0),
-        salidas:
+            (porMetodo[MOVIMIENTO_MANUAL]?.entradas ?? 0)
+        ),
+        salidas: redondearAPesos(
           (porMetodo[PaymentMethod.CASH]?.salidas ?? 0) +
-          (porMetodo[MOVIMIENTO_MANUAL]?.salidas ?? 0),
+            (porMetodo[MOVIMIENTO_MANUAL]?.salidas ?? 0)
+        ),
       },
     };
   }

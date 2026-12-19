@@ -5,6 +5,7 @@ import {
   ZonaDelNegocioModule,
 } from "@beautyspot/nest-common";
 import { AppointmentsService } from "./appointments.service";
+import { ContratosInternosDeCitasService } from "./contratos-internos.service";
 import { AvailabilityQueryService } from "./availability-query.service";
 import { HorarioDelNegocioService } from "./horario-del-negocio.service";
 import { PoliticaDeReservaService } from "./politica-de-reserva.service";
@@ -31,6 +32,7 @@ import { BlockedSlot } from "../../entities/blocked-slot.entity";
   controllers: [AppointmentsController, InternalAppointmentsController],
   providers: [
     AppointmentsService,
+    ContratosInternosDeCitasService,
     AvailabilityQueryService,
     HorarioDelNegocioService,
     PoliticaDeReservaService,

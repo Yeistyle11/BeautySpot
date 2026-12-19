@@ -2,7 +2,7 @@ import { Test } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
 import { InternalHttpClient } from "@beautyspot/nest-common";
 import { Queue } from "bullmq";
-import { EmailService } from "./email.service";
+import { CorreoSinDestinatario, EmailService } from "./email.service";
 import { PlantillasService } from "./plantillas.service";
 import { SmtpTransport } from "./smtp.transport";
 
@@ -174,6 +174,17 @@ describe("EmailService", () => {
       );
       expect(String(contexto.enlaceMapa)).toContain("Av.%20456");
     });
+
+    // Una ficha sin correo no se arregla reintentando: quien encola lo omite.
+    it.each(["", "   "])(
+      "no encola sin destinatario (%j)",
+      async (destinatario) => {
+        await expect(
+          service.queueAppointmentConfirmation(destinatario, CITA)
+        ).rejects.toBeInstanceOf(CorreoSinDestinatario);
+        expect(mockQueue.add).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe("PDF de la factura", () => {
@@ -332,6 +343,13 @@ describe("EmailService", () => {
         "Ya tienes una cuenta en BeautySpot",
       ],
       [
+        "queueCuentaBloqueada",
+        { clientName: "Pedro", minutos: 15, desdeTodas: false },
+        "cuenta-bloqueada",
+        "high",
+        "Bloqueamos el acceso a tu cuenta de BeautySpot",
+      ],
+      [
         "queueWelcomeEmail",
         { clientName: "Pedro" },
         "welcome-email",
@@ -347,9 +365,14 @@ describe("EmailService", () => {
       ],
       [
         "queueBienvenidaEquipo",
-        { clientName: "Pedro", businessName: "EliteBarbers" },
+        {
+          clientName: "Pedro",
+          businessName: "EliteBarbers",
+          enlaceContrasena: "https://x/y",
+          expiryHours: 72,
+        },
         "bienvenida-equipo",
-        "low",
+        "high",
         "Ya tienes acceso al equipo de EliteBarbers",
       ],
     ] as const)(

@@ -13,6 +13,7 @@ const profesionalDeLaApi = {
   rating: 0,
   totalReviews: 0,
   active: true,
+  updatedAt: "2026-12-19T10:00:00.000Z",
 };
 
 describe("professionalSchema", () => {
@@ -68,6 +69,21 @@ describe("toProfessionalPayload", () => {
     photo: "",
     active: "true",
   };
+
+  // Con la versión, el servidor rechaza pisar lo que otra persona guardó.
+  it("manda la versión con la que se abrió el formulario solo si la hay", () => {
+    expect(
+      toProfessionalPayload(
+        formulario,
+        categorias,
+        true,
+        "2026-12-19T10:00:00.000Z"
+      )
+    ).toMatchObject({ updatedAt: "2026-12-19T10:00:00.000Z" });
+    expect(toProfessionalPayload(formulario, categorias)).not.toHaveProperty(
+      "updatedAt"
+    );
+  });
 
   it("parte las especialidades y descarta las vacías", () => {
     const payload = toProfessionalPayload(formulario, categorias);

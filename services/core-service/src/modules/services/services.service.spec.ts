@@ -286,6 +286,31 @@ describe("ServicesService", () => {
     });
   });
 
+  describe("imagen del servicio", () => {
+    const EXTERNA = "https://rastreo.example/pixel.gif";
+
+    it("no crea un servicio con una imagen externa", async () => {
+      await expect(
+        service.create("business-123", {
+          name: "Corte",
+          duration: 30,
+          price: 1,
+          image: EXTERNA,
+        })
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it("no cambia la imagen por una externa", async () => {
+      mockRepo.findOne.mockResolvedValue(mockService);
+
+      await expect(
+        service.update("service-123", "business-123", { image: EXTERNA })
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe("update", () => {
     it("debería actualizar el servicio correctamente", async () => {
       const updateData = {
@@ -367,6 +392,14 @@ describe("ServicesService", () => {
         { id: "service-123", businessId: "business-123" },
         { active: false }
       );
+    });
+
+    it("responde 404 si el servicio no es del negocio", async () => {
+      mockRepo.update.mockResolvedValue({ affected: 0 } as any);
+
+      await expect(
+        service.softDelete("servicio-de-otro", "business-123")
+      ).rejects.toThrow(NotFoundException);
     });
   });
 

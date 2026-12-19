@@ -1,6 +1,12 @@
 import { CircuitBreakerService, CircuitState } from "./circuit-breaker.service";
 import { ConfigService } from "@nestjs/config";
-import { HttpStatus, Logger } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from "@nestjs/common";
 
 describe("CircuitBreakerService", () => {
   let service: CircuitBreakerService;
@@ -25,9 +31,9 @@ describe("CircuitBreakerService", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
-    service.reset("test-service");
-    service.reset("service-1");
-    service.reset("service-2");
+    service.reset("booking");
+    service.reset("core");
+    service.reset("payment");
   });
 
   describe("execute", () => {
@@ -35,7 +41,7 @@ describe("CircuitBreakerService", () => {
       const fn = jest.fn().mockResolvedValue("success");
       Date.now = jest.fn(() => 1000) as any;
 
-      const result = await service.execute("test-service", fn);
+      const result = await service.execute("booking", fn);
 
       expect(result).toBe("success");
       expect(fn).toHaveBeenCalled();
@@ -46,7 +52,7 @@ describe("CircuitBreakerService", () => {
 
       for (let i = 0; i < 5; i++) {
         try {
-          await service.execute("test-service", () =>
+          await service.execute("booking", () =>
             Promise.reject(new Error("fail"))
           );
         } catch {
@@ -54,11 +60,11 @@ describe("CircuitBreakerService", () => {
         }
       }
 
-      const stateInfo = service.getStateInfo("test-service");
+      const stateInfo = service.getStateInfo("booking");
       expect(stateInfo?.state).toBe(CircuitState.OPEN);
 
       await expect(
-        service.execute("test-service", () => Promise.resolve("success"))
+        service.execute("booking", () => Promise.resolve("success"))
       ).rejects.toMatchObject({ status: HttpStatus.SERVICE_UNAVAILABLE });
     });
 
@@ -68,7 +74,7 @@ describe("CircuitBreakerService", () => {
 
       for (let i = 0; i < 5; i++) {
         try {
-          await service.execute("test-service", () =>
+          await service.execute("booking", () =>
             Promise.reject(new Error("fail"))
           );
         } catch {
@@ -78,10 +84,10 @@ describe("CircuitBreakerService", () => {
 
       Date.now = jest.fn(() => 61001) as any;
 
-      await service.execute("test-service", fn);
+      await service.execute("booking", fn);
 
       expect(logSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Circuit breaker HALF_OPEN para test-service")
+        expect.stringContaining("Circuit breaker HALF_OPEN para booking")
       );
       expect(fn).toHaveBeenCalled();
     });
@@ -92,7 +98,7 @@ describe("CircuitBreakerService", () => {
 
       for (let i = 0; i < 5; i++) {
         try {
-          await service.execute("test-service", () =>
+          await service.execute("booking", () =>
             Promise.reject(new Error("fail"))
           );
         } catch {
@@ -102,12 +108,12 @@ describe("CircuitBreakerService", () => {
 
       Date.now = jest.fn(() => 61001) as any;
 
-      await service.execute("test-service", fn);
-      await service.execute("test-service", fn);
-      await service.execute("test-service", fn);
+      await service.execute("booking", fn);
+      await service.execute("booking", fn);
+      await service.execute("booking", fn);
 
       expect(logSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Circuit breaker CLOSED para test-service")
+        expect.stringContaining("Circuit breaker CLOSED para booking")
       );
       expect(fn).toHaveBeenCalledTimes(3);
     });
@@ -118,30 +124,26 @@ describe("CircuitBreakerService", () => {
 
       for (let i = 0; i < 5; i++) {
         try {
-          await service.execute("test-service", failingFn);
+          await service.execute("booking", failingFn);
         } catch {
           // Expected
         }
       }
 
-      expect(service.getStateInfo("test-service")?.state).toBe(
-        CircuitState.OPEN
-      );
+      expect(service.getStateInfo("booking")?.state).toBe(CircuitState.OPEN);
 
       Date.now = jest.fn(() => 61001) as any;
 
       try {
-        await service.execute("test-service", failingFn);
+        await service.execute("booking", failingFn);
       } catch {
         // Expected
       }
 
-      expect(service.getStateInfo("test-service")?.state).toBe(
-        CircuitState.OPEN
-      );
+      expect(service.getStateInfo("booking")?.state).toBe(CircuitState.OPEN);
 
       await expect(
-        service.execute("test-service", () => Promise.resolve("success"))
+        service.execute("booking", () => Promise.resolve("success"))
       ).rejects.toMatchObject({ status: HttpStatus.SERVICE_UNAVAILABLE });
     });
 
@@ -149,16 +151,16 @@ describe("CircuitBreakerService", () => {
       const fn = jest.fn().mockResolvedValue("success");
       Date.now = jest.fn(() => 1000) as any;
 
-      await service.execute("test-service", fn);
+      await service.execute("booking", fn);
 
-      expect(service.getStateInfo("test-service")?.failures).toBe(0);
+      expect(service.getStateInfo("booking")?.failures).toBe(0);
     });
 
     it("debería loguear el error en onFailure", async () => {
       Date.now = jest.fn(() => 1000) as any;
 
       try {
-        await service.execute("test-service", () =>
+        await service.execute("booking", () =>
           Promise.reject(new Error("connection refused"))
         );
       } catch {
@@ -171,17 +173,115 @@ describe("CircuitBreakerService", () => {
     });
   });
 
+  describe("recuperación", () => {
+    /** Abre el circuito de booking con cinco fallos en t=1000. */
+    async function abrir() {
+      Date.now = jest.fn(() => 1000) as any;
+      for (let i = 0; i < 5; i++) {
+        await service
+          .execute("booking", () => Promise.reject(new Error("fail")))
+          .catch(() => undefined);
+      }
+      Date.now = jest.fn(() => 61001) as any;
+    }
+
+    it("en HALF_OPEN deja pasar solo tres pruebas a la vez", async () => {
+      await abrir();
+      const pendientes: Array<() => void> = [];
+      const lenta = () =>
+        new Promise<string>((resolve) => pendientes.push(() => resolve("ok")));
+
+      const pruebas = [1, 2, 3].map(() => service.execute("booking", lenta));
+      await expect(
+        service.execute("booking", () => Promise.resolve("ok"))
+      ).rejects.toMatchObject({ status: HttpStatus.SERVICE_UNAVAILABLE });
+
+      pendientes.forEach((terminar) => terminar());
+      await Promise.all(pruebas);
+      expect(service.getStateInfo("booking")?.state).toBe(CircuitState.CLOSED);
+    });
+
+    it("un fallo en HALF_OPEN reabre y la siguiente recuperación empieza de cero", async () => {
+      await abrir();
+      await service.execute("booking", () => Promise.resolve("ok"));
+      await service.execute("booking", () => Promise.resolve("ok"));
+      await service
+        .execute("booking", () => Promise.reject(new Error("fail")))
+        .catch(() => undefined);
+
+      expect(service.getStateInfo("booking")?.state).toBe(CircuitState.OPEN);
+
+      Date.now = jest.fn(() => 200000) as any;
+      await service.execute("booking", () => Promise.resolve("ok"));
+
+      expect(service.getStateInfo("booking")?.state).toBe(
+        CircuitState.HALF_OPEN
+      );
+      expect(service.getStateInfo("booking")?.successCount).toBe(1);
+    });
+
+    it("booking y booking-service comparten circuito", async () => {
+      await abrir();
+      Date.now = jest.fn(() => 2000) as any;
+
+      await expect(
+        service.execute("booking-service", () => Promise.resolve("ok"))
+      ).rejects.toMatchObject({ status: HttpStatus.SERVICE_UNAVAILABLE });
+    });
+  });
+
+  describe("rechazos de la petición", () => {
+    const fallar = (error: unknown) =>
+      service
+        .execute("booking", () => Promise.reject(error))
+        .catch(() => undefined);
+
+    it("no abre el circuito por rechazos 4xx, por muchos que sean", async () => {
+      Date.now = jest.fn(() => 1000) as any;
+
+      for (let i = 0; i < 20; i++) {
+        await fallar(new HttpException("Subida demasiado grande", 413));
+        await fallar(new ForbiddenException("Negocio no permitido"));
+      }
+
+      expect(service.getStateInfo("booking")).toMatchObject({
+        state: CircuitState.CLOSED,
+        failures: 0,
+      });
+    });
+
+    it("tampoco cuentan como éxito: no borran los fallos ya acumulados", async () => {
+      Date.now = jest.fn(() => 1000) as any;
+      await fallar(new Error("ECONNREFUSED"));
+      await fallar(new BadRequestException("Petición no válida"));
+
+      expect(service.getStateInfo("booking")?.failures).toBe(1);
+    });
+
+    it.each([
+      ["un error de red", new Error("ECONNREFUSED")],
+      ["un 502", new HttpException("Servicio respondió 500", 502)],
+      ["un 503", new HttpException("no disponible", 503)],
+      ["un 504", new HttpException("tiempo límite", 504)],
+    ])("sí cuenta %s", async (_nombre, error) => {
+      Date.now = jest.fn(() => 1000) as any;
+      await fallar(error);
+
+      expect(service.getStateInfo("booking")?.failures).toBe(1);
+    });
+  });
+
   describe("reset", () => {
     it("debería eliminar estado del circuit breaker", async () => {
       const fn = jest.fn().mockResolvedValue("success");
       Date.now = jest.fn(() => 1000) as any;
 
-      await service.execute("test-service", fn);
-      expect(service.getStateInfo("test-service")).toBeDefined();
+      await service.execute("booking", fn);
+      expect(service.getStateInfo("booking")).toBeDefined();
 
-      service.reset("test-service");
+      service.reset("booking");
 
-      expect(service.getStateInfo("test-service")).toBeUndefined();
+      expect(service.getStateInfo("booking")).toBeUndefined();
     });
   });
 
@@ -189,10 +289,10 @@ describe("CircuitBreakerService", () => {
     it("debería retornar todos los estados", async () => {
       Date.now = jest.fn(() => 1000) as any;
 
-      await service.execute("service-1", () => Promise.resolve("ok"));
+      await service.execute("core", () => Promise.resolve("ok"));
 
       try {
-        await service.execute("service-2", () =>
+        await service.execute("payment", () =>
           Promise.reject(new Error("fail"))
         );
       } catch {
@@ -201,10 +301,10 @@ describe("CircuitBreakerService", () => {
 
       const allStates = service.getAllStates();
 
-      expect(allStates).toHaveProperty("service-1");
-      expect(allStates).toHaveProperty("service-2");
-      expect(allStates["service-1"].failures).toBe(0);
-      expect(allStates["service-2"].failures).toBe(1);
+      expect(allStates).toHaveProperty("core");
+      expect(allStates).toHaveProperty("payment");
+      expect(allStates["core"].failures).toBe(0);
+      expect(allStates["payment"].failures).toBe(1);
     });
 
     it("debería retornar objeto vacío si no hay servicios", () => {

@@ -10,6 +10,14 @@ export interface PortfolioItem {
 
 /** Perfil público de un profesional en el marketplace, sincronizado desde core-service y ampliado por el negocio. */
 @Entity("professional_profiles")
+// Un perfil por profesional: los eventos de core lo crean y lo actualizan.
+@Index(
+  "uq_professional_profiles_profesional",
+  ["businessId", "professionalId"],
+  {
+    unique: true,
+  }
+)
 export class ProfessionalProfileEntity extends TenantEntity {
   @Column({ type: "uuid", name: "professional_id" })
   @Index()

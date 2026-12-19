@@ -11,7 +11,12 @@ import {
 } from "@nestjs/common";
 import { CategoriesService } from "./categories.service";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
-import { Roles, BusinessId } from "@beautyspot/nest-common";
+import {
+  Roles,
+  BusinessId,
+  ReordenarCatalogoDto,
+  paginacionDeCatalogo,
+} from "@beautyspot/nest-common";
 import { Role } from "@beautyspot/shared-types";
 
 /** Endpoints de categorías de profesionales; la lectura la comparten todos los roles del negocio. */
@@ -28,7 +33,7 @@ export class CategoriesController {
     return this.service.create(businessId, dto);
   }
 
-  /** Lista las categorías; usa modo paginado si llegan page/limit, o completo si no. */
+  /** Categorías del negocio, paginadas y filtrables por texto. */
   @Roles(
     Role.OWNER,
     Role.ADMIN,
@@ -36,7 +41,6 @@ export class CategoriesController {
     Role.PROFESSIONAL,
     Role.RECEPTIONIST
   )
-  /** Categorías del negocio, paginadas y filtrables por texto. */
   @Get()
   async findAll(
     @BusinessId() businessId: string,
@@ -45,19 +49,10 @@ export class CategoriesController {
     @Query("page") page?: string,
     @Query("limit") limit?: string
   ) {
-    // Si hay paginación, usar el endpoint paginado
     if (page || limit) {
-      const p = Math.max(1, parseInt(page || "1", 10));
-      const l = Math.min(100, Math.max(1, parseInt(limit || "20", 10)));
       return this.service.findPaginated(
         businessId,
-        {
-          page: p,
-          limit: l,
-          offset: (p - 1) * l,
-          sort: "sortOrder",
-          order: "ASC",
-        },
+        paginacionDeCatalogo(page, limit),
         active === "true" ? true : active === "false" ? false : undefined,
         search
       );
@@ -113,7 +108,7 @@ export class CategoriesController {
 
   /** Devuelve cuántos profesionales tiene asignados la categoría. */
   @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
-  @Patch(":id/professionals-count")
+  @Get(":id/professionals-count")
   async getProfessionalsCount(
     @Param("id", ParseUUIDPipe) id: string,
     @BusinessId() businessId: string
@@ -126,7 +121,7 @@ export class CategoriesController {
   @Post("reorder")
   async reorder(
     @BusinessId() businessId: string,
-    @Body() body: { items: { id: string; sortOrder: number }[] }
+    @Body() body: ReordenarCatalogoDto
   ) {
     await this.service.reorder(businessId, body.items);
     return { message: "Orden actualizado" };

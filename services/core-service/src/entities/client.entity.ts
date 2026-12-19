@@ -1,14 +1,15 @@
-import { Entity, Column, ManyToOne, JoinColumn, Index } from "typeorm";
+import { Entity, Column, ManyToOne, JoinColumn, Index, Check } from "typeorm";
 import { TenantEntity } from "@beautyspot/database";
 import { Business } from "./business.entity";
 
 /** Cliente de un negocio: datos de contacto, notas, puntos de fidelidad y etiquetas. */
 @Entity("clients")
-@Index(["businessId", "email"])
-@Index(["businessId", "phone"])
+// Saldo de puntos no negativo.
+@Check("CHK_clients_loyalty_points", `"loyalty_points" >= 0`)
 // Una persona, una ficha: el cotejo previo del alta no basta porque entre la
 // consulta y la escritura cabe otra transaccion. El indice deja fuera el nulo y
-// la cadena vacia, que es lo que guarda la reserva del invitado sin contacto.
+// la cadena vacia (la reserva de un invitado sin contacto) y es el que sirve la
+// busqueda por correo o telefono.
 @Index("uq_clients_email_por_negocio", ["businessId", "email"], {
   unique: true,
   where: '"email" IS NOT NULL AND "email" <> \'\'',

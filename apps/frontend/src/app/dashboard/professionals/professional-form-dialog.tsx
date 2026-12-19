@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/field";
 import { CampoDeImagen } from "@/components/ui/campo-de-imagen";
 import { SelectorDeEntidad } from "@/components/ui/selector-de-entidad";
 import { BotonDeCancelar, Dialog } from "@/components/ui/dialog";
+import { AvisoDeConflicto } from "@/components/ui/aviso-de-conflicto";
 import type { Category, ProfessionalForm } from "./schemas";
 
 interface ProfessionalFormDialogProps {
@@ -22,6 +23,11 @@ interface ProfessionalFormDialogProps {
   onRecargarCategorias?: () => Promise<unknown>;
   title: string;
   submitLabel: string;
+  /** Motivo del 409 cuando otra persona guardó la ficha mientras tanto. */
+  conflicto?: string;
+  /** Cambia lo escrito por la ficha guardada. */
+  onRecargar?: () => void;
+  recargando?: boolean;
 }
 
 /**
@@ -38,6 +44,9 @@ export function ProfessionalFormDialog({
   onRecargarCategorias,
   title,
   submitLabel,
+  conflicto,
+  onRecargar,
+  recargando,
 }: ProfessionalFormDialogProps) {
   const set = (patch: Partial<ProfessionalForm>) =>
     onChange({ ...form, ...patch });
@@ -115,6 +124,13 @@ export function ProfessionalFormDialog({
             />
           </Field>
         </div>
+        {conflicto && onRecargar && (
+          <AvisoDeConflicto
+            mensaje={conflicto}
+            onRecargar={onRecargar}
+            recargando={recargando}
+          />
+        )}
       </form>
     </Dialog>
   );

@@ -1,7 +1,14 @@
 import { NestFactory, Reflector } from "@nestjs/core";
-import { ClassSerializerInterceptor, Logger, type Type } from "@nestjs/common";
+import {
+  ClassSerializerInterceptor,
+  Logger,
+  type INestApplication,
+  type Type,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import helmet from "helmet";
+import * as path from "path";
+import { DataSource } from "typeorm";
 import { JwtAuthGuard } from "../guards/jwt-auth.guard";
 import { BusinessScopeGuard } from "../guards/business-scope.guard";
 import { RolesGuard } from "../guards/roles.guard";
@@ -19,8 +26,10 @@ import { HttpTokenVersionResolver } from "../security/http-token-version.resolve
 import { InternalHttpClient } from "../http/internal-http.client";
 import { buildCorsOptions } from "./cors.options";
 import { requestContextMiddleware } from "../observability/request-context";
+import { ContextoDeEventoInterceptor } from "../observability/contexto-de-evento.interceptor";
 import { StructuredLogger } from "../observability/structured.logger";
 import { LatenciaInterceptor } from "../observability/latencia.interceptor";
+import { exigirMigracionesAlDia } from "./migraciones-al-dia";
 import {
   validarEntorno,
   type RequisitosDeEntorno,
@@ -55,6 +64,15 @@ function resolverDeVersiones(
     // servicios sin tabla de usuarios. Capturarlo exige `abortOnError: false`
     // al crear la aplicación; sin él, el propio `get` mata el proceso.
     return new HttpTokenVersionResolver(new InternalHttpClient(configService));
+  }
+}
+
+/** El DataSource de TypeORM del servicio, o null si no usa base de datos. */
+function baseDeDatosDe(app: Pick<INestApplication, "get">): DataSource | null {
+  try {
+    return app.get(DataSource, { strict: false }) as DataSource;
+  } catch {
+    return null;
   }
 }
 
@@ -100,6 +118,33 @@ export async function createMicroserviceApp(
     abortOnError: false,
   });
 
+  configurarMicroservicio(app);
+
+  // Permite que Nest cierre conexiones a BD, Redis y RabbitMQ al recibir
+  // SIGTERM, en lugar de que el orquestador mate el proceso en caliente.
+  app.enableShutdownHooks();
+
+  await app.init();
+
+  // Las migraciones compiladas quedan junto a main.js, en dist/migrations.
+  const baseDeDatos = baseDeDatosDe(app);
+  if (baseDeDatos) {
+    await exigirMigracionesAlDia(
+      baseDeDatos,
+      path.join(path.dirname(require.main?.filename ?? "."), "migrations")
+    );
+  }
+
+  const port = Number(process.env.PORT ?? DEFAULT_PORT);
+  await app.listen(port);
+  logger.log(`Servicio corriendo en puerto ${port}`);
+}
+
+/**
+ * Seguridad, validación, guards globales, filtro de errores e interceptores de
+ * un microservicio. La comparten el arranque y las pruebas por HTTP.
+ */
+export function configurarMicroservicio(app: INestApplication): void {
   const configService = app.get(ConfigService);
 
   // Va primero: todo lo que se registre después cita el identificador de la
@@ -129,20 +174,11 @@ export async function createMicroserviceApp(
   // El serializador va después del que envuelve: así recibe la entidad cruda y
   // aplica sus @Exclude() antes de que se meta dentro del sobre ApiResponse.
   app.useGlobalInterceptors(
+    new ContextoDeEventoInterceptor(),
     new LatenciaInterceptor(),
     new TransformInterceptor(),
     new ClassSerializerInterceptor(reflector)
   );
-
-  // Permite que Nest cierre conexiones a BD, Redis y RabbitMQ al recibir
-  // SIGTERM, en lugar de que el orquestador mate el proceso en caliente.
-  app.enableShutdownHooks();
-
-  await app.init();
-
-  const port = Number(process.env.PORT ?? DEFAULT_PORT);
-  await app.listen(port);
-  logger.log(`Servicio corriendo en puerto ${port}`);
 }
 
 /**

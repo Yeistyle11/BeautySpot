@@ -1,5 +1,5 @@
 import { ApiError } from "../api-error";
-import { descargarPdf } from "../descargar";
+import { descargarPdf, VIDA_DE_LA_URL_MS } from "../descargar";
 
 describe("descargarPdf", () => {
   const fetchMock = jest.fn();
@@ -42,7 +42,26 @@ describe("descargarPdf", () => {
     expect(click).toHaveBeenCalledTimes(1);
     const enlace = click.mock.contexts[0] as HTMLAnchorElement;
     expect(enlace.download).toBe("factura-A-00001.pdf");
+  });
+
+  // Safari y Firefox cancelan la descarga si la URL se revoca en el acto o si
+  // el enlace no está en el documento.
+  it("hace clic con el enlace en el documento y revoca la URL después", async () => {
+    jest.useFakeTimers();
+    fetchMock.mockResolvedValue(respuesta(200, "application/pdf"));
+    let enDocumento = false;
+    click.mockImplementation(function (this: HTMLAnchorElement) {
+      enDocumento = document.body.contains(this);
+    });
+
+    await descargarPdf("/payment/invoices/1/pdf", "factura.pdf");
+
+    expect(enDocumento).toBe(true);
+    expect(document.querySelector("a[download]")).toBeNull();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(VIDA_DE_LA_URL_MS);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:factura");
+    jest.useRealTimers();
   });
 
   it("falla con el estado del gateway cuando la respuesta no es correcta", async () => {

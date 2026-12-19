@@ -1,9 +1,11 @@
 import {
+  HttpException,
   Injectable,
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { nombreDeServicio } from "../../config/nombre-de-servicio";
 
 /** CLOSED: tráfico normal. OPEN: se rechaza sin llamar. HALF_OPEN: pruebas de recuperación. */
 export enum CircuitState {
@@ -18,6 +20,17 @@ interface CircuitBreakerState {
   failures: number;
   lastFailureTime: number;
   successCount: number;
+  /** Peticiones de prueba en vuelo mientras está HALF_OPEN. */
+  enPrueba: number;
+}
+
+/**
+ * Si un error dice algo de la salud del servicio. Una `HttpException` 4xx es
+ * un rechazo de la petición (cabeceras, tamaño, sesión): no cuenta como fallo,
+ * o cualquier cliente podría abrir el circuito para todos los negocios.
+ */
+export function esFalloDelServicio(error: unknown): boolean {
+  return !(error instanceof HttpException && error.getStatus() < 500);
 }
 
 /**
@@ -46,10 +59,11 @@ export class CircuitBreakerService {
   }
 
   /**
-   * Ejecuta `fn` bajo el breaker del servicio: la rechaza de inmediato si el
-   * circuito está OPEN y, pasado el timeout, pasa a HALF_OPEN para tantear.
+   * Ejecuta `fn` bajo el breaker del servicio: la rechaza con el circuito OPEN
+   * y, vencido el timeout, prueba en HALF_OPEN con pocas peticiones a la vez.
    */
-  async execute<T>(service: string, fn: () => Promise<T>): Promise<T> {
+  async execute<T>(servicio: string, fn: () => Promise<T>): Promise<T> {
+    const service = nombreDeServicio(servicio);
     const state = this.getState(service);
 
     if (state.state === CircuitState.OPEN) {
@@ -58,12 +72,17 @@ export class CircuitBreakerService {
         this.logger.log(`Circuit breaker HALF_OPEN para ${service}`);
       } else {
         this.logger.warn(`Circuit breaker OPEN para ${service}`);
-        // 503 y no 500: el cliente tiene que poder distinguir "el servicio está
-        // temporalmente fuera" de "hay un error en mi petición".
-        throw new ServiceUnavailableException(
-          `Servicio ${service} no disponible temporalmente`
-        );
+        throw this.noDisponible(service);
       }
+    }
+
+    // En HALF_OPEN rechaza lo que pase de `halfOpenMaxCalls` en vuelo.
+    const esPrueba = state.state === CircuitState.HALF_OPEN;
+    if (esPrueba) {
+      if (state.enPrueba >= this.halfOpenMaxCalls) {
+        throw this.noDisponible(service);
+      }
+      state.enPrueba++;
     }
 
     try {
@@ -71,9 +90,19 @@ export class CircuitBreakerService {
       this.onSuccess(service);
       return result;
     } catch (error) {
-      this.onFailure(service, error);
+      // Un rechazo de la petición no es éxito ni fallo: no toca el estado.
+      if (esFalloDelServicio(error)) this.onFailure(service, error);
       throw error;
+    } finally {
+      if (esPrueba && state.enPrueba > 0) state.enPrueba--;
     }
+  }
+
+  /** 503: el servicio está temporalmente fuera. */
+  private noDisponible(service: string): ServiceUnavailableException {
+    return new ServiceUnavailableException(
+      `Servicio ${service} no disponible temporalmente`
+    );
   }
 
   /** Registra un éxito: cierra el circuito tras suficientes pruebas en HALF_OPEN. */
@@ -103,20 +132,25 @@ export class CircuitBreakerService {
       `Fallo registrado para ${service}: ${errorMessage} (total: ${state.failures})`
     );
 
-    if (state.failures >= this.threshold) {
+    // Un fallo en HALF_OPEN reabre el circuito.
+    if (
+      state.state === CircuitState.HALF_OPEN ||
+      state.failures >= this.threshold
+    ) {
       this.transitionTo(service, CircuitState.OPEN);
       this.logger.warn(`Circuit breaker OPENED para ${service}`);
     }
   }
 
-  /** Cambia el estado del circuito y limpia los contadores al volver a CLOSED. */
+  /** Cambia el estado del circuito y pone sus contadores a cero. */
   private transitionTo(service: string, newState: CircuitState): void {
     const state = this.getState(service);
     state.state = newState;
+    state.successCount = 0;
+    state.enPrueba = 0;
 
     if (newState === CircuitState.CLOSED) {
       state.failures = 0;
-      state.successCount = 0;
     }
   }
 
@@ -128,6 +162,7 @@ export class CircuitBreakerService {
         failures: 0,
         lastFailureTime: 0,
         successCount: 0,
+        enPrueba: 0,
       });
     }
     return this.states.get(service)!;
@@ -135,11 +170,12 @@ export class CircuitBreakerService {
 
   /** Estado actual de un servicio, o undefined si aún no ha tenido tráfico. */
   getStateInfo(service: string): CircuitBreakerState | undefined {
-    return this.states.get(service);
+    return this.states.get(nombreDeServicio(service));
   }
 
   /** Borra el estado de un servicio para forzar el cierre del circuito. */
-  reset(service: string): void {
+  reset(servicio: string): void {
+    const service = nombreDeServicio(servicio);
     this.states.delete(service);
     this.logger.log(`Circuit breaker reset para ${service}`);
   }

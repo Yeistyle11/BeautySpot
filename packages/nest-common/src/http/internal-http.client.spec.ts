@@ -1,6 +1,11 @@
 import { ConfigService } from "@nestjs/config";
-import { ServiceUnavailableException } from "@nestjs/common";
-import { InternalHttpClient } from "./internal-http.client";
+import { HttpException, ServiceUnavailableException } from "@nestjs/common";
+import {
+  ErrorDeServicioInterno,
+  InternalHttpClient,
+  esRechazoDeLaPeticion,
+} from "./internal-http.client";
+import { conContextoPeticion } from "../observability/request-context";
 
 /** Construye el cliente con la configuración indicada. */
 function clienteCon(config: Record<string, string> = {}): InternalHttpClient {
@@ -13,12 +18,14 @@ function clienteCon(config: Record<string, string> = {}): InternalHttpClient {
 }
 
 /** Respuesta simulada de fetch. */
-function respuesta(cuerpo: unknown, { status = 200 } = {}) {
-  return {
+function respuesta(cuerpo: unknown, { status = 200 } = {}): Response {
+  const simulada = {
     ok: status >= 200 && status < 300,
     status,
     json: async () => cuerpo,
-  } as unknown as Response;
+    clone: () => simulada,
+  };
+  return simulada as unknown as Response;
 }
 
 describe("InternalHttpClient", () => {
@@ -99,6 +106,74 @@ describe("InternalHttpClient", () => {
       );
     });
 
+    it("propaga el rechazo del otro servicio con su estado y su mensaje", async () => {
+      fetchMock.mockResolvedValue(
+        respuesta(
+          {
+            success: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Alguno de los servicios no está activo",
+            },
+          },
+          { status: 400 }
+        )
+      );
+
+      const error = await clienteCon()
+        .pedir("core", "/internal/x")
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorDeServicioInterno);
+      expect((error as HttpException).getStatus()).toBe(400);
+      expect((error as HttpException).getResponse()).toEqual({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Alguno de los servicios no está activo",
+        },
+      });
+      expect((error as ErrorDeServicioInterno).estado).toBe(400);
+      // El detalle técnico queda para los logs.
+      expect((error as Error).message).toBe(
+        "core-service respondió 400 en /internal/x"
+      );
+    });
+
+    it("da un mensaje genérico al rechazo que no trae sobre", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => {
+          throw new Error("sin cuerpo");
+        },
+      } as unknown as Response);
+
+      const error = (await clienteCon()
+        .enviar("core", "/internal/x", {})
+        .catch((e: unknown) => e)) as HttpException;
+
+      expect(error.getStatus()).toBe(409);
+      expect(error.getResponse()).toEqual({
+        error: { message: "La operación no se pudo completar" },
+      });
+    });
+
+    it.each([401, 403, 408, 429, 500, 502])(
+      "trata un %i del otro servicio como fallo entre servicios (503)",
+      async (estado) => {
+        fetchMock.mockResolvedValue(
+          respuesta({ error: { message: "No autorizado" } }, { status: estado })
+        );
+
+        const error = (await clienteCon()
+          .pedir("core", "/internal/x")
+          .catch((e: unknown) => e)) as ErrorDeServicioInterno;
+
+        expect(error.getStatus()).toBe(503);
+        expect(error.estado).toBe(estado);
+      }
+    );
+
     it("falla si no se puede conectar", async () => {
       fetchMock.mockRejectedValue(new Error("ECONNREFUSED"));
 
@@ -129,6 +204,142 @@ describe("InternalHttpClient", () => {
       });
 
       expect(datos).toBeNull();
+    });
+  });
+
+  describe("servicio caído", () => {
+    it("conserva la causa del fallo de red", async () => {
+      const causa = new TypeError("fetch failed");
+      fetchMock.mockRejectedValue(causa);
+
+      const error = await clienteCon()
+        .pedir("core", "/internal/x")
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ServiceUnavailableException);
+      expect((error as Error).cause).toBe(causa);
+    });
+  });
+
+  describe("rotación del secreto interno", () => {
+    const rechazoDelSecreto = () =>
+      respuesta(
+        {
+          success: false,
+          error: {
+            code: "INTERNAL_SECRET_REJECTED",
+            message: "Acceso denegado",
+          },
+        },
+        { status: 403 }
+      );
+    const conRotacion = () =>
+      clienteCon({
+        INTERNAL_API_SECRET: "nuevo",
+        INTERNAL_API_SECRET_ANTERIOR: "viejo",
+      });
+
+    it("si el otro aún no conoce el nuevo, repite con el anterior", async () => {
+      fetchMock
+        .mockResolvedValueOnce(rechazoDelSecreto())
+        .mockResolvedValueOnce(respuesta({ success: true, data: { id: 1 } }));
+
+      await expect(conRotacion().pedir("core", "/internal/x")).resolves.toEqual(
+        { id: 1 }
+      );
+      expect(
+        fetchMock.mock.calls.map(([, o]) => o.headers["x-internal-secret"])
+      ).toEqual(["nuevo", "viejo"]);
+    });
+
+    it("un 403 de la lógica de la ruta no se repite", async () => {
+      fetchMock.mockResolvedValue(
+        respuesta(
+          { success: false, error: { code: "AUTH_FORBIDDEN", message: "No" } },
+          { status: 403 }
+        )
+      );
+
+      await expect(
+        conRotacion().enviar("payment", "/internal/x", {})
+      ).rejects.toThrow(ErrorDeServicioInterno);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("sin rotación en curso no hay segundo intento", async () => {
+      fetchMock.mockResolvedValue(rechazoDelSecreto());
+
+      await expect(
+        clienteCon({ INTERNAL_API_SECRET: "nuevo" }).pedir(
+          "core",
+          "/internal/x"
+        )
+      ).rejects.toThrow(ErrorDeServicioInterno);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("contexto de la petición", () => {
+    it("manda el id de la petición en curso", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+
+      await conContextoPeticion({ requestId: "id-del-gateway" }, () =>
+        clienteCon().pedir("core", "/internal/x")
+      );
+
+      expect(fetchMock.mock.calls[0][1].headers["x-request-id"]).toBe(
+        "id-del-gateway"
+      );
+    });
+
+    it("fuera de una petición no inventa cabeceras", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+
+      await clienteCon().pedir("core", "/internal/x");
+
+      const { headers } = fetchMock.mock.calls[0][1];
+      expect(headers["x-request-id"]).toBeUndefined();
+      expect(headers["x-deadline"]).toBeUndefined();
+    });
+
+    it("reenvía el deadline y recorta la espera a lo que queda", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+      const timeout = jest.spyOn(AbortSignal, "timeout");
+      const deadline = Date.now() + 1500;
+
+      await conContextoPeticion({ requestId: "r", deadline }, () =>
+        clienteCon().pedir("core", "/internal/x")
+      );
+
+      expect(fetchMock.mock.calls[0][1].headers["x-deadline"]).toBe(
+        String(deadline)
+      );
+      const espera = timeout.mock.calls[0][0];
+      expect(espera).toBeLessThanOrEqual(1500);
+      expect(espera).toBeGreaterThan(1000);
+      timeout.mockRestore();
+    });
+
+    it("con tiempo de sobra respeta el límite propio de la llamada", async () => {
+      fetchMock.mockResolvedValue(respuesta({ success: true, data: null }));
+      const timeout = jest.spyOn(AbortSignal, "timeout");
+
+      await conContextoPeticion(
+        { requestId: "r", deadline: Date.now() + 9000 },
+        () => clienteCon().pedir("core", "/internal/x", { timeoutMs: 2000 })
+      );
+
+      expect(timeout.mock.calls[0][0]).toBe(2000);
+      timeout.mockRestore();
+    });
+
+    it("con el deadline vencido no llama y falla como no disponible", async () => {
+      await expect(
+        conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () =>
+          clienteCon().pedir("core", "/internal/x")
+        )
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 
@@ -193,5 +404,22 @@ describe("InternalHttpClient", () => {
         clienteCon().pedirONulo("core", "/internal/x")
       ).resolves.toBe(42);
     });
+  });
+});
+
+describe("esRechazoDeLaPeticion", () => {
+  it.each([
+    [400, true],
+    [404, true],
+    [409, true],
+    [422, true],
+    [401, false],
+    [403, false],
+    [408, false],
+    [429, false],
+    [500, false],
+    [503, false],
+  ])("%i → %s", (estado, esperado) => {
+    expect(esRechazoDeLaPeticion(estado)).toBe(esperado);
   });
 });

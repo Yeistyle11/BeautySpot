@@ -52,6 +52,7 @@ export const METHOD_FILTERS = ["all", "CASH", "CARD", "TRANSFER"];
 export const STATUS_LABELS: Record<string, string> = {
   PENDING: "Pendiente",
   COMPLETED: "Completado",
+  PARTIALLY_REFUNDED: "Devuelto en parte",
   REFUNDED: "Reembolsado",
   CANCELLED: "Cancelado",
 };
@@ -201,7 +202,10 @@ export function estadoDeDevolucion(
   if (payment.status === "REFUNDED") {
     return { puede: false, motivo: "Este cobro ya se devolvió." };
   }
-  if (payment.status !== "COMPLETED") {
+  if (
+    payment.status !== "COMPLETED" &&
+    payment.status !== "PARTIALLY_REFUNDED"
+  ) {
     return {
       puede: false,
       motivo: "Solo se devuelve un cobro completado.",
@@ -245,6 +249,11 @@ export function devolucionParaEnviar(form: DevolucionForm): {
         ? importe
         : undefined,
   };
+}
+
+/** Lo que aún se puede devolver de un cobro: lo cobrado menos lo ya devuelto. */
+export function pendienteDeDevolver(payment: Payment): number {
+  return Math.round((payment.amount - (payment.refundAmount ?? 0)) * 100) / 100;
 }
 
 /** Si el formulario de devolución está listo para enviarse. */

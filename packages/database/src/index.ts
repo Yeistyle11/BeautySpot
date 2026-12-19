@@ -14,5 +14,15 @@ export {
 export { contieneTexto } from "./helpers/busqueda.helper";
 export { distanciaEnKm } from "./helpers/geo.helper";
 export { enCatalogo } from "./helpers/catalogo.helper";
+export {
+  borrarEnLotes,
+  TAMANO_DEL_LOTE_DE_BORRADO,
+} from "./helpers/borrado.helper";
 export type { PaginateParams } from "./helpers/pagination.helper";
 export { numericTransformer } from "./transformers/numeric.transformer";
+export {
+  insertarFila,
+  valorDeRelleno,
+  VIOLA_UNICIDAD,
+  VIOLA_CHECK,
+} from "./pruebas/invariantes";

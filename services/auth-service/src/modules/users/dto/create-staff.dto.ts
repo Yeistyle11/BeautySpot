@@ -1,21 +1,15 @@
-import {
-  IsEmail,
-  IsString,
-  IsOptional,
-  IsIn,
-  MinLength,
-} from "class-validator";
+import { IsString, IsOptional, IsIn, MinLength } from "class-validator";
 import { Role } from "@beautyspot/shared-types";
 import { ASSIGNABLE_ROLES } from "../../memberships/dto/membership.dto";
-import { EsContrasenaValida } from "../../auth/dto/contrasena.decorator";
+import { EsEmailNormalizado } from "../../auth/dto/email.decorator";
 
-/** Datos para que un admin cree una cuenta de staff y su membresía en el negocio. */
+/**
+ * Datos para que un admin cree una cuenta de staff, sin contraseña, y su
+ * membresía en el negocio.
+ */
 export class CreateStaffDto {
-  @IsEmail({}, { message: "El email no es valido" })
+  @EsEmailNormalizado("El email no es valido")
   email!: string;
-
-  @EsContrasenaValida()
-  password!: string;
 
   @IsString()
   @MinLength(2, { message: "El nombre debe tener al menos 2 caracteres" })

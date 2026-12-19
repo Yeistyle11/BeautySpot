@@ -1,9 +1,22 @@
 import {
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import {
+  CODIGO_SECRETO_INTERNO_RECHAZADO,
+  secretoAnterior,
+} from "../security/secretos-vigentes";
+import {
+  DEADLINE_HEADER,
+  REQUEST_ID_HEADER,
+  deadlineActual,
+  requestIdActual,
+  tiempoRestanteMs,
+} from "../observability/request-context";
 
 /** Microservicios a los que se puede llamar por HTTP interno. */
 export type ServicioInterno =
@@ -26,16 +39,54 @@ const PUERTOS: Record<ServicioInterno, number> = {
   analytics: 3007,
 };
 
+/** El sobre de error con que responden los microservicios. */
+export interface SobreDeError {
+  code?: string;
+  message?: string;
+}
+
 /**
- * Fallo de una llamada entre servicios: un 503 que lleva el estado con el que
- * respondió el otro lado.
+ * Estados del otro servicio que no son un rechazo de la petición sino un fallo
+ * entre servicios: el secreto interno no cuadra, se agotó su espera o limita
+ * el ritmo. Se tratan como un 5xx.
  */
-export class ErrorDeServicioInterno extends ServiceUnavailableException {
-  constructor(
-    readonly estado: number,
-    mensaje: string
-  ) {
-    super(mensaje);
+const FALLOS_ENTRE_SERVICIOS = new Set<number>([
+  HttpStatus.UNAUTHORIZED,
+  HttpStatus.FORBIDDEN,
+  HttpStatus.REQUEST_TIMEOUT,
+  HttpStatus.TOO_MANY_REQUESTS,
+]);
+
+/** Si un estado del otro servicio rechaza la petición y debe llegar tal cual. */
+export function esRechazoDeLaPeticion(estado: number): boolean {
+  return estado >= 400 && estado < 500 && !FALLOS_ENTRE_SERVICIOS.has(estado);
+}
+
+/**
+ * Fallo de una llamada entre servicios, que lleva el estado con el que
+ * respondió el otro lado. Un rechazo de la petición (400, 404, 409, 422…) se
+ * propaga con ese mismo estado y el mensaje del otro servicio; lo demás es un
+ * 503.
+ */
+export class ErrorDeServicioInterno extends HttpException {
+  readonly estado: number;
+
+  constructor(estado: number, mensaje: string, sobre?: SobreDeError) {
+    const rechazo = esRechazoDeLaPeticion(estado);
+    super(
+      rechazo
+        ? {
+            error: {
+              ...(sobre?.code ? { code: sobre.code } : {}),
+              message: sobre?.message || "La operación no se pudo completar",
+            },
+          }
+        : mensaje,
+      rechazo ? estado : HttpStatus.SERVICE_UNAVAILABLE
+    );
+    this.estado = estado;
+    // El mensaje técnico (servicio, estado y ruta) queda para los logs.
+    this.message = mensaje;
   }
 }
 
@@ -90,7 +141,8 @@ export class InternalHttpClient {
     if (!respuesta.ok) {
       throw new ErrorDeServicioInterno(
         respuesta.status,
-        `${servicio}-service respondió ${respuesta.status} en ${ruta}`
+        `${servicio}-service respondió ${respuesta.status} en ${ruta}`,
+        await this.leerSobreDeError(respuesta)
       );
     }
 
@@ -114,7 +166,8 @@ export class InternalHttpClient {
     if (!respuesta.ok) {
       throw new ErrorDeServicioInterno(
         respuesta.status,
-        `${servicio}-service respondió ${respuesta.status} en ${ruta}`
+        `${servicio}-service respondió ${respuesta.status} en ${ruta}`,
+        await this.leerSobreDeError(respuesta)
       );
     }
     return Buffer.from(await respuesta.arrayBuffer());
@@ -139,32 +192,118 @@ export class InternalHttpClient {
     }
   }
 
-  /** Ejecuta la petición con secreto interno y tiempo límite. */
+  /**
+   * Ejecuta la petición con secreto interno y tiempo límite. Si el otro lado
+   * rechaza el secreto y hay una rotación en curso, repite con el anterior: el
+   * otro servicio puede no haberse reiniciado aún con el nuevo, y así los ocho
+   * se actualizan en cualquier orden.
+   */
   private async llamar(
     servicio: ServicioInterno,
     url: string,
     opciones: OpcionesLlamada,
     cuerpo?: unknown
   ): Promise<Response> {
+    const respuesta = await this.llamarCon(
+      this.secreto(),
+      servicio,
+      url,
+      opciones,
+      cuerpo
+    );
+    const anterior = secretoAnterior(this.configService, "INTERNAL_API_SECRET");
+    if (
+      respuesta.status !== 403 ||
+      !anterior ||
+      !(await this.rechazoElSecreto(respuesta))
+    ) {
+      return respuesta;
+    }
+    return this.llamarCon(anterior, servicio, url, opciones, cuerpo);
+  }
+
+  /** Si el 403 es del guard del secreto interno, no de la lógica de la ruta. */
+  private async rechazoElSecreto(respuesta: Response): Promise<boolean> {
+    const sobre = await this.leerSobreDeError(respuesta.clone());
+    return sobre?.code === CODIGO_SECRETO_INTERNO_RECHAZADO;
+  }
+
+  private async llamarCon(
+    secreto: string,
+    servicio: ServicioInterno,
+    url: string,
+    opciones: OpcionesLlamada,
+    cuerpo?: unknown
+  ): Promise<Response> {
+    const espera = this.esperaMaxima(servicio, opciones);
     try {
       return await fetch(url, {
         method: cuerpo === undefined ? "GET" : "POST",
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
         headers: {
-          "x-internal-secret": this.secreto(),
+          "x-internal-secret": secreto,
+          ...this.cabecerasDeContexto(),
           ...(cuerpo === undefined
             ? {}
             : { "Content-Type": "application/json" }),
         },
         // Corta la espera para que un servicio colgado no retenga el worker.
-        signal: AbortSignal.timeout(
-          opciones.timeoutMs ?? TIMEOUT_POR_DEFECTO_MS
-        ),
+        signal: AbortSignal.timeout(espera),
       });
     } catch (error: unknown) {
+      // La causa (timeout, conexión rechazada, DNS) viaja con el error para
+      // que el log diga por qué, no solo que falló.
       throw new ServiceUnavailableException(
-        `${servicio}-service no está disponible: ${this.mensaje(error)}`
+        `${servicio}-service no está disponible: ${this.mensaje(error)}`,
+        { cause: error }
       );
+    }
+  }
+
+  /**
+   * Tiempo límite de la llamada, recortado al deadline de la petición; lanza
+   * un 503 sin llamar si ha vencido.
+   */
+  private esperaMaxima(
+    servicio: ServicioInterno,
+    opciones: OpcionesLlamada
+  ): number {
+    const propia = opciones.timeoutMs ?? TIMEOUT_POR_DEFECTO_MS;
+    const restante = tiempoRestanteMs();
+    if (restante === undefined) return propia;
+    if (restante <= 0) {
+      throw new ServiceUnavailableException(
+        `No se llama a ${servicio}-service: se agotó el tiempo de la petición`
+      );
+    }
+    return Math.min(propia, restante);
+  }
+
+  /** El id y el deadline de la petición en curso, para que viajen al otro lado. */
+  private cabecerasDeContexto(): Record<string, string> {
+    const cabeceras: Record<string, string> = {};
+    const requestId = requestIdActual();
+    if (requestId) cabeceras[REQUEST_ID_HEADER] = requestId;
+    const deadline = deadlineActual();
+    if (deadline !== undefined) cabeceras[DEADLINE_HEADER] = String(deadline);
+    return cabeceras;
+  }
+
+  /** El `{ error }` del cuerpo de una respuesta fallida, si lo trae. */
+  private async leerSobreDeError(
+    respuesta: Response
+  ): Promise<SobreDeError | undefined> {
+    try {
+      const cuerpo = (await respuesta.json()) as { error?: unknown } | null;
+      const error = cuerpo?.error;
+      if (typeof error !== "object" || error === null) return undefined;
+      const { code, message } = error as Record<string, unknown>;
+      return {
+        ...(typeof code === "string" ? { code } : {}),
+        ...(typeof message === "string" ? { message } : {}),
+      };
+    } catch {
+      return undefined;
     }
   }
 

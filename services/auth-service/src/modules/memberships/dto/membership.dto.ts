@@ -10,6 +10,18 @@ export const ASSIGNABLE_ROLES: readonly Role[] = [
   Role.CLIENT,
 ];
 
+/**
+ * Quién puede conceder cada rol. El rol OWNER da el control del negocio (incluida
+ * la facturación), así que solo el propio dueño o un Super Admin lo asignan; un
+ * ADMIN no puede ascender a nadie —ni a sí mismo— a dueño.
+ */
+export function puedeAsignarRol(actorRole: Role, targetRole: Role): boolean {
+  if (targetRole === Role.OWNER) {
+    return actorRole === Role.OWNER || actorRole === Role.SUPER_ADMIN;
+  }
+  return true;
+}
+
 /** Datos para crear una membresía: usuario, negocio y rol a asignar. */
 export class CreateMembershipDto {
   @IsString()

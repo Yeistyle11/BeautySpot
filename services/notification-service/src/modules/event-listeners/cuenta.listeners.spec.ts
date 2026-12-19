@@ -6,7 +6,6 @@ import { crearEntornoDeListeners } from "./listeners.fixtures";
 describe("CuentaListeners", () => {
   let listeners: CuentaListeners;
   let mockEmailService: jest.Mocked<EmailService>;
-  let mockAmqpConnection: { publish: jest.Mock };
   let mockDataEnricher: jest.Mocked<DataEnricherService>;
 
   const mockUserRegisteredEvent = {
@@ -64,25 +63,34 @@ describe("CuentaListeners", () => {
     const entorno = await crearEntornoDeListeners();
     listeners = entorno.modulo.get(CuentaListeners);
     mockEmailService = entorno.emails;
-    mockAmqpConnection = entorno.amqp as unknown as { publish: jest.Mock };
     mockDataEnricher = entorno.enricher;
   });
 
   describe("bienvenidas", () => {
-    // Quien entra por un negocio no viene a reservar: su bienvenida es la del
-    // equipo, con el nombre del negocio que le dio acceso.
-    it("da la bienvenida de equipo a quien dio de alta un negocio", async () => {
-      await listeners.handleUserRegistered({
-        ...mockUserRegisteredEvent,
+    it("da la bienvenida de equipo con el enlace para elegir contraseña", async () => {
+      await listeners.handleAltaDeStaff({
+        eventType: "auth.staff.alta",
+        eventId: "evt-149",
+        correlationId: "corr-149",
+        timestamp: new Date(),
         payload: {
-          ...mockUserRegisteredEvent.payload,
+          userId: "user-149",
+          email: "nuevo@example.com",
+          name: "Nuevo Staff",
           businessId: "business-123",
+          token: "abc123",
+          expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(),
         },
       });
 
       expect(mockEmailService.queueBienvenidaEquipo).toHaveBeenCalledWith(
-        "newuser@example.com",
-        { clientName: "New User", businessName: "EliteBarbers" }
+        "nuevo@example.com",
+        {
+          clientName: "Nuevo Staff",
+          businessName: "EliteBarbers",
+          enlaceContrasena: "http://localhost:8080/reset-password?token=abc123",
+          expiryHours: 72,
+        }
       );
       expect(mockEmailService.queueWelcomeEmail).not.toHaveBeenCalled();
     });
@@ -140,18 +148,6 @@ describe("CuentaListeners", () => {
         "newuser@example.com",
         { clientName: "New User" }
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalledWith(
-        "beautyspot.events",
-        "notification.email.queued",
-        expect.objectContaining({
-          eventType: "notification.email.queued",
-          payload: expect.objectContaining({
-            jobId: "job-123",
-            to: "newuser@example.com",
-            template: "welcome-email",
-          }),
-        })
-      );
     });
 
     it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
@@ -162,8 +158,6 @@ describe("CuentaListeners", () => {
       await expect(
         listeners.handleUserRegistered(mockUserRegisteredEvent)
       ).rejects.toThrow();
-
-      expect(mockAmqpConnection.publish).not.toHaveBeenCalled();
     });
   });
 
@@ -179,7 +173,6 @@ describe("CuentaListeners", () => {
           expiryHours: expect.any(Number),
         })
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalled();
     });
 
     it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
@@ -206,7 +199,6 @@ describe("CuentaListeners", () => {
           expiryHours: expect.any(Number),
         })
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalled();
     });
 
     it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
@@ -231,7 +223,6 @@ describe("CuentaListeners", () => {
           recoveryLink: "http://localhost:8080/forgot-password",
         }
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalled();
     });
 
     it("no manda ningún enlace que abra la cuenta", async () => {
@@ -239,6 +230,38 @@ describe("CuentaListeners", () => {
 
       const [, datos] = mockEmailService.queueRegistroDuplicado.mock.calls[0];
       expect(JSON.stringify(datos)).not.toContain("token");
+    });
+  });
+
+  describe("handleCuentaBloqueada", () => {
+    const bloqueo = (motivo: "ip" | "cuenta") => ({
+      eventType: "auth.cuenta.bloqueada",
+      eventId: "evt-148",
+      correlationId: "corr-148",
+      timestamp: new Date(),
+      payload: {
+        userId: "user-1",
+        email: "duena@example.com",
+        name: "Dueña de la cuenta",
+        hasta: new Date(Date.now() + 15 * 60000).toISOString(),
+        motivo,
+      },
+    });
+
+    it("avisa al titular de cuánto dura el bloqueo de una IP", async () => {
+      await listeners.handleCuentaBloqueada(bloqueo("ip"));
+
+      expect(mockEmailService.queueCuentaBloqueada).toHaveBeenCalledWith(
+        "duena@example.com",
+        { clientName: "Dueña de la cuenta", minutos: 15, desdeTodas: false }
+      );
+    });
+
+    it("distingue el bloqueo de la cuenta entera", async () => {
+      await listeners.handleCuentaBloqueada(bloqueo("cuenta"));
+
+      const [, datos] = mockEmailService.queueCuentaBloqueada.mock.calls[0];
+      expect(datos.desdeTodas).toBe(true);
     });
   });
 });

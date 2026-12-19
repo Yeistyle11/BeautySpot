@@ -70,8 +70,8 @@ class NoPasaDelImporte implements ValidatorConstraintInterface {
 
 /** Datos para registrar un pago: cliente, monto, método y referencia/cita opcionales. */
 class CreatePaymentDto {
-  @IsOptional() @IsString() appointmentId?: string;
-  @IsString({ message: "Elige el cliente al que se le cobra" })
+  @IsOptional() @IsUUID() appointmentId?: string;
+  @IsUUID("all", { message: "Elige el cliente al que se le cobra" })
   clientId!: string;
   @IsNumber({}, { message: "El monto debe ser un número" })
   @Min(0, { message: "El monto no puede ser negativo" })

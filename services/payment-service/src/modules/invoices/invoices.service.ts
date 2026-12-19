@@ -6,13 +6,14 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import {
+  exigirClienteDelNegocio,
   FichasDelUsuarioService,
   InternalHttpClient,
   OutboxService,
   ZonaDelNegocioService,
   esViolacionDeUnicidad,
 } from "@beautyspot/nest-common";
-import { fechaDeHoyEn } from "@beautyspot/shared-utils";
+import { fechaDeHoyEn, redondearAPesos } from "@beautyspot/shared-utils";
 import { EventNames, ServicioDeLaCita } from "@beautyspot/event-types";
 import { Between, In, Repository, DataSource, EntityManager } from "typeorm";
 import {
@@ -28,17 +29,13 @@ import {
   PaymentStatus,
 } from "@beautyspot/shared-types";
 import { PaymentEntity } from "../payments/payment.entity";
+import { pendienteDeDevolver } from "../payments/payments.service";
 import { IVA } from "@beautyspot/shared-constants";
 import { CreateInvoiceDto } from "./dto/invoice.dto";
 import { PdfService } from "./pdf/pdf.service";
 
 /** Días que se dan para pagar una factura cuando no se indica vencimiento. */
 const DIAS_DE_VENCIMIENTO = 30;
-
-/** Redondea a céntimos, que es la escala con la que se guarda el dinero. */
-function redondear(importe: number): number {
-  return Math.round(importe * 100) / 100;
-}
 
 /** Serie de numeración de quien no la haya configurado. */
 const SERIE_POR_DEFECTO = "INV";
@@ -120,6 +117,11 @@ export class InvoicesService {
     // consulta y fuera de la transacción: hablar con otro servicio con la
     // transacción abierta alarga los bloqueos de la secuencia.
     const fiscales = await this.datosFiscalesDe(businessId);
+    // A mano, el cliente lo escribe quien factura: tiene que ser del negocio,
+    // o la factura mostraría los datos de una ficha ajena.
+    if (!dto.paymentId && dto.clientId) {
+      await exigirClienteDelNegocio(this.http, businessId, dto.clientId);
+    }
 
     const emision = dto.paymentId
       ? await this.desdeElCobro(businessId, dto.paymentId, fiscales.tasa)
@@ -196,10 +198,13 @@ export class InvoicesService {
       );
     }
 
+    // El subtotal suma las líneas ya redondeadas.
     let subtotal = 0;
     const items = dto.items.map((item) => {
-      const itemTotal = Number(item.quantity) * Number(item.unitPrice);
-      subtotal += itemTotal;
+      const itemTotal = redondearAPesos(
+        Number(item.quantity) * Number(item.unitPrice)
+      );
+      subtotal = redondearAPesos(subtotal + itemTotal);
       return this.itemRepo.create({
         description: item.description,
         quantity: item.quantity,
@@ -208,13 +213,13 @@ export class InvoicesService {
       });
     });
 
-    const tax = redondear(subtotal * tasa);
+    const tax = redondearAPesos(subtotal * tasa);
     return {
       clientId: dto.clientId,
       items,
       subtotal,
       tax,
-      total: subtotal + tax,
+      total: redondearAPesos(subtotal + tax),
     };
   }
 
@@ -232,7 +237,11 @@ export class InvoicesService {
       where: { id: paymentId, businessId },
     });
     if (!cobro) throw new NotFoundException("Cobro no encontrado");
-    if (cobro.status !== PaymentStatus.COMPLETED) {
+    // Del devuelto en parte se factura lo que se quedó el negocio.
+    if (
+      cobro.status !== PaymentStatus.COMPLETED &&
+      cobro.status !== PaymentStatus.PARTIALLY_REFUNDED
+    ) {
       throw new BadRequestException(
         "Solo se factura un cobro completado: este está " + cobro.status
       );
@@ -253,14 +262,14 @@ export class InvoicesService {
       throw new ConflictException("Ese cobro ya tiene una factura");
     }
 
-    const total = Number(cobro.amount);
+    const total = pendienteDeDevolver(cobro);
     const lineas = await this.lineasDelCobro(businessId, cobro, total);
 
     // La base de cada línea se redondea, y el impuesto se calcula por
     // diferencia: así los céntimos del redondeo no descuadran el total.
     let subtotal = 0;
     const items = lineas.map((linea) => {
-      const base = redondear(linea.importe / (1 + tasa));
+      const base = redondearAPesos(linea.importe / (1 + tasa));
       subtotal += base;
       return this.itemRepo.create({
         description: linea.descripcion,
@@ -269,13 +278,13 @@ export class InvoicesService {
         total: base,
       });
     });
-    subtotal = redondear(subtotal);
+    subtotal = redondearAPesos(subtotal);
 
     return {
       clientId: cobro.clientId,
       items,
       subtotal,
-      tax: redondear(total - subtotal),
+      tax: redondearAPesos(total - subtotal),
       total,
     };
   }
@@ -303,8 +312,10 @@ export class InvoicesService {
     // Los precios de la cita solo sirven si suman lo cobrado: un descuento o
     // un canje de puntos los deja por encima, y la factura tiene que cuadrar
     // con lo que se pagó.
-    const suma = redondear(servicios.reduce((t, s) => t + Number(s.price), 0));
-    if (servicios.length === 0 || suma !== redondear(total)) {
+    const suma = redondearAPesos(
+      servicios.reduce((t, s) => t + Number(s.price), 0)
+    );
+    if (servicios.length === 0 || suma !== redondearAPesos(total)) {
       return [{ descripcion: "Servicios prestados", importe: total }];
     }
 
@@ -482,8 +493,13 @@ export class InvoicesService {
    * Serie y tipo impositivo con los que factura el negocio. Sin datos fiscales
    * configurados, la serie por defecto y el IVA colombiano.
    */
+  /**
+   * Serie y tasa del negocio. Sin respuesta de core la factura no se emite
+   * (503): un documento fiscal numerado con datos equivocados no se reescribe.
+   * Los valores de serie son para el negocio que no los ha configurado.
+   */
   private async datosFiscalesDe(businessId: string): Promise<DatosFiscales> {
-    const perfil = await this.http.pedirONulo<ProfileResolution>(
+    const perfil = await this.http.pedir<ProfileResolution>(
       "core",
       `/internal/profiles/resolve?businessId=${businessId}`
     );

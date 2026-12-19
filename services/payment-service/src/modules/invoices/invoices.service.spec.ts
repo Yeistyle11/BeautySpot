@@ -11,6 +11,7 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { PdfService } from "./pdf/pdf.service";
 import {
@@ -34,6 +35,16 @@ const PERFILES = {
     },
   },
 };
+
+/** Respuesta de core a `/internal/clients/names`: las fichas pedidas son del negocio. */
+function fichasDelNegocio(ruta: string): { id: string }[] | undefined {
+  if (!ruta.startsWith("/internal/clients/names")) return undefined;
+  const ids = new URLSearchParams(ruta.split("?")[1]).get("ids") ?? "";
+  return ids
+    .split(",")
+    .filter(Boolean)
+    .map((id) => ({ id }));
+}
 
 describe("InvoicesService", () => {
   let service: InvoicesService;
@@ -100,7 +111,11 @@ describe("InvoicesService", () => {
     } as any;
 
     mockHttp = {
-      pedir: jest.fn().mockResolvedValue(PERFILES),
+      // Los perfiles que resuelve core, y la ficha de la factura es del negocio.
+      pedir: jest.fn(
+        async (_servicio: string, ruta: string) =>
+          fichasDelNegocio(ruta) ?? PERFILES
+      ),
       // La serie de numeración sale de los datos fiscales del negocio.
       pedirONulo: jest.fn().mockResolvedValue(PERFILES),
     };
@@ -184,6 +199,33 @@ describe("InvoicesService", () => {
       expect(mockInvoiceRepo.create).toHaveBeenCalled();
       expect(mockInvoiceRepo.save).toHaveBeenCalledWith(mockInvoice);
       expect(result).toEqual(mockInvoice);
+    });
+
+    it("redondea cada línea y suma lo redondeado", async () => {
+      mockItemRepo.create.mockImplementation(
+        (item) => item as InvoiceItemEntity
+      );
+      mockInvoiceRepo.create.mockReturnValue(mockInvoice);
+      mockInvoiceRepo.save.mockResolvedValue(mockInvoice);
+
+      await service.create("business-123", {
+        clientId: "client-123",
+        items: [
+          { description: "A", quantity: 1, unitPrice: 0.1 },
+          { description: "B", quantity: 1, unitPrice: 0.1 },
+          { description: "C", quantity: 3, unitPrice: 0.333 },
+        ],
+      });
+
+      const creada = mockInvoiceRepo.create.mock.calls[0][0] as {
+        items: { total: number }[];
+        subtotal: number;
+        tax: number;
+        total: number;
+      };
+      expect(creada.items.map((i) => i.total)).toEqual([0.1, 0.1, 1]);
+      expect(creada.subtotal).toBe(1.2);
+      expect(creada.total).toBe(Math.round((1.2 + creada.tax) * 100) / 100);
     });
 
     describe("la fecha sale del huso del negocio", () => {
@@ -604,7 +646,7 @@ describe("InvoicesService", () => {
     });
 
     it("no deja descargar la factura de otro", async () => {
-      mockHttp.pedirONulo.mockResolvedValue([{ id: "cli-1" }]);
+      mockHttp.pedir.mockResolvedValue([{ id: "cli-1" }]);
       mockInvoiceRepo.findOne.mockResolvedValue(null);
 
       await expect(
@@ -727,6 +769,22 @@ describe("InvoicesService", () => {
       );
     });
 
+    it("de un cobro devuelto en parte factura lo que se quedó el negocio", async () => {
+      mockPaymentRepo.findOne.mockResolvedValue({
+        ...cobro,
+        status: "PARTIALLY_REFUNDED",
+        refundAmount: 19000,
+      } as never);
+      mockHttp.pedirONulo.mockResolvedValue(null);
+
+      const factura = await service.create("business-123", {
+        paymentId: "pay-1",
+      });
+
+      expect(factura.total).toBe(100000);
+      expect(factura.subtotal + factura.tax).toBe(100000);
+    });
+
     it("no factura un cobro que no está completado", async () => {
       mockPaymentRepo.findOne.mockResolvedValue({
         ...cobro,
@@ -771,10 +829,16 @@ describe("InvoicesService", () => {
       mockItemRepo.create.mockImplementation((item) => item as never);
     });
 
+    /** Core resuelve el negocio con estos datos fiscales. */
+    function conFacturacion(facturacion: object | undefined) {
+      mockHttp.pedir.mockImplementation(
+        async (_servicio: string, ruta: string) =>
+          fichasDelNegocio(ruta) ?? { business: { facturacion } }
+      );
+    }
+
     it("aplica y congela la que el negocio tiene configurada", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
-        business: { facturacion: { tasaDeImpuesto: 5 } },
-      });
+      conFacturacion({ tasaDeImpuesto: 5 });
 
       const factura = await service.create("business-123", {
         clientId: "client-123",
@@ -788,9 +852,7 @@ describe("InvoicesService", () => {
 
     // Un negocio exento factura sin impuesto, que hoy era imposible.
     it("admite el cero, que es facturar sin impuesto", async () => {
-      mockHttp.pedirONulo.mockResolvedValue({
-        business: { facturacion: { tasaDeImpuesto: 0 } },
-      });
+      conFacturacion({ tasaDeImpuesto: 0 });
 
       const factura = await service.create("business-123", {
         clientId: "client-123",
@@ -801,8 +863,32 @@ describe("InvoicesService", () => {
       expect(factura.total).toBe(100000);
     });
 
+    // Un documento fiscal no se reescribe: numerarlo con la serie y el IVA de
+    // serie porque core no respondió sería emitirlo con datos equivocados.
+    it("si core no responde, no emite la factura", async () => {
+      mockHttp.pedir.mockImplementation(
+        async (_servicio: string, ruta: string) => {
+          if (ruta.startsWith("/internal/profiles/resolve")) {
+            throw new ServiceUnavailableException(
+              "core-service no está disponible"
+            );
+          }
+          return fichasDelNegocio(ruta) ?? null;
+        }
+      );
+
+      await expect(
+        service.create("business-123", {
+          clientId: "client-123",
+          items: [{ description: "Corte", quantity: 1, unitPrice: 100000 }],
+        })
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(mockReservarNumero).not.toHaveBeenCalled();
+      expect(mockInvoiceRepo.save).not.toHaveBeenCalled();
+    });
+
     it("sin configurar, el IVA colombiano", async () => {
-      mockHttp.pedirONulo.mockResolvedValue(null);
+      conFacturacion(undefined);
 
       const factura = await service.create("business-123", {
         clientId: "client-123",

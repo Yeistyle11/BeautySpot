@@ -28,6 +28,15 @@ const reservaDeInvitado = {
 };
 
 describe("PublicBookingDto", () => {
+  it.each([
+    ["el nombre", { guestName: "a".repeat(201) }],
+    ["las notas", { notes: "a".repeat(1001) }],
+  ])("rechaza %s demasiado largo", async (_campo, cambio) => {
+    await expect(
+      pipe.transform({ ...reservaDeInvitado, ...cambio }, metadata)
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it("acepta la reserva que envía el marketplace", async () => {
     await expect(
       pipe.transform(reservaDeInvitado, metadata)

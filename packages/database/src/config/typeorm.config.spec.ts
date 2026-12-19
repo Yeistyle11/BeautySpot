@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 import {
   createMigrationDataSourceOptions,
+  patronDeMigraciones,
   createTypeOrmConfig,
   createTypeOrmModuleOptions,
   getPoolConfig,
@@ -322,6 +326,18 @@ describe("TypeOrm Config", () => {
 
       process.env.NODE_ENV = originalEnv;
     });
+
+    it("limita en producción la espera de bloqueos y las transacciones abandonadas", () => {
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = "production";
+
+      const config = createTypeOrmConfig(mockDatabaseUrl, mockEntities) as any;
+
+      expect(config.extra?.lock_timeout).toBe(10000);
+      expect(config.extra?.idle_in_transaction_session_timeout).toBe(60000);
+
+      process.env.NODE_ENV = originalEnv;
+    });
   });
 
   describe("createTypeOrmModuleOptions", () => {
@@ -337,6 +353,28 @@ describe("TypeOrm Config", () => {
       } else {
         delete process.env.DATABASE_URL;
       }
+    });
+
+    // Un índice sobre una tabla grande pasa de los 30 s de la aplicación, y
+    // cortarlo revertiría la migración a medias del despliegue.
+    it("en producción, migrar no tiene tope de tiempo pero sí de espera de bloqueos", () => {
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = "production";
+
+      const config = createMigrationDataSourceOptions(
+        mockEntities,
+        "/app/src/migrations"
+      ) as any;
+
+      expect(config.extra).toMatchObject({
+        statement_timeout: 0,
+        query_timeout: 0,
+        lock_timeout: 10000,
+        idle_in_transaction_session_timeout: 0,
+      });
+      expect(config.extra.max).toBeGreaterThan(0);
+
+      process.env.NODE_ENV = originalEnv;
     });
 
     it("debería lanzar error cuando DATABASE_URL no está configurado", () => {
@@ -421,13 +459,41 @@ describe("TypeOrm Config", () => {
       }
     });
 
-    it("debería buscar migraciones .ts y .js bajo el directorio indicado", () => {
+    it("debería buscar las migraciones bajo el directorio indicado", () => {
       const config = createMigrationDataSourceOptions(
         mockEntities,
         "/app/src/migrations"
       ) as any;
 
-      expect(config.migrations).toEqual(["/app/src/migrations/*.{ts,js}"]);
+      expect(config.migrations).toEqual(["/app/src/migrations/*.ts"]);
+    });
+
+    describe("patronDeMigraciones", () => {
+      let dir: string;
+      beforeEach(() => {
+        dir = mkdtempSync(join(tmpdir(), "migraciones-"));
+      });
+      afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+      it("en src/ toma las fuentes", () => {
+        writeFileSync(join(dir, "1-Inicial.ts"), "");
+
+        expect(patronDeMigraciones(dir)).toBe(`${dir}/*.ts`);
+      });
+
+      // Junto a cada .js el build deja un .d.ts, que node no puede cargar.
+      it("en dist/ toma solo las compiladas, no las declaraciones", () => {
+        writeFileSync(join(dir, "1-Inicial.js"), "");
+        writeFileSync(join(dir, "1-Inicial.d.ts"), "");
+
+        expect(patronDeMigraciones(dir)).toBe(`${dir}/*.js`);
+      });
+
+      it("sin directorio busca fuentes, que no encontrará", () => {
+        expect(patronDeMigraciones(join(dir, "no-existe"))).toBe(
+          `${join(dir, "no-existe")}/*.ts`
+        );
+      });
     });
 
     // Sincronizar por reflexión mientras se migra crearía el esquema por su

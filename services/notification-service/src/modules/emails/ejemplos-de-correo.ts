@@ -54,6 +54,12 @@ export const EJEMPLOS_DE_CORREO: Record<string, Record<string, unknown>> = {
     recoveryLink: `${APP}/forgot-password`,
     loginLink: `${APP}/login`,
   },
+  "cuenta-bloqueada": {
+    clientName: "Yeison García",
+    minutos: 15,
+    desdeTodas: false,
+    recoveryLink: `${APP}/forgot-password`,
+  },
   "welcome-email": {
     clientName: "Camila Restrepo",
     enlaceExplorar: `${APP}/marketplace`,
@@ -66,7 +72,8 @@ export const EJEMPLOS_DE_CORREO: Record<string, Record<string, unknown>> = {
   "bienvenida-equipo": {
     clientName: "Julián Cardona",
     businessName: "Barbería La Noche",
-    enlacePanel: `${APP}/login`,
+    enlaceContrasena: `${APP}/reset-password?token=5b2e7a`,
+    expiryHours: 72,
   },
   "invoice-generated": {
     ...NEGOCIO,

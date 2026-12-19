@@ -17,6 +17,12 @@ export { Roles, ROLES_KEY } from "./decorators/roles.decorator";
 export { CurrentUser } from "./decorators/current-user.decorator";
 export { BusinessId } from "./decorators/business-id.decorator";
 export { BranchId, BRANCH_ID_HEADER } from "./decorators/branch-id.decorator";
+export {
+  IpDelCliente,
+  CLIENT_IP_HEADER,
+  IP_DESCONOCIDA,
+  ipDeLaCabecera,
+} from "./decorators/ip-del-cliente.decorator";
 export { TransformInterceptor } from "./interceptors/transform.interceptor";
 export type { ApiResponse } from "./interceptors/transform.interceptor";
 export { HttpExceptionFilter } from "./filters/http-exception.filter";
@@ -24,6 +30,15 @@ export { crearValidationPipe } from "./pipes/validacion.pipe";
 export { InternalSecretGuard } from "./guards/internal-secret.guard";
 export { EventBusService } from "./modules/event-bus/event-bus.service";
 export { EventBusModule } from "./modules/event-bus/event-bus.module";
+export type { OpcionesDeEmision } from "./modules/event-bus/event-bus.service";
+export {
+  opcionesDeRabbitMQ,
+  suscripcion,
+  reintentarMasTarde,
+  ESPERA_ENTRE_REINTENTOS_MS,
+  MAXIMO_DE_REINTENTOS,
+  CABECERA_DE_REINTENTOS,
+} from "./modules/event-bus/suscripciones";
 export { OutboxService } from "./modules/outbox/outbox.service";
 export type { OutboxMessageInput } from "./modules/outbox/outbox.service";
 export { OutboxRelayWorker } from "./modules/outbox/outbox-relay.worker";
@@ -46,11 +61,19 @@ export { ProcessedEventEntity } from "./modules/idempotency/processed-event.enti
 export {
   requestContextMiddleware,
   requestIdActual,
+  deadlineActual,
+  tiempoRestanteMs,
+  quedaTiempo,
+  exigirTiempoRestante,
+  esRequestIdValido,
   conContextoPeticion,
   REQUEST_ID_HEADER,
+  DEADLINE_HEADER,
+  DEADLINE_MAXIMO_MS,
 } from "./observability/request-context";
 export type { ContextoPeticion } from "./observability/request-context";
 export { StructuredLogger } from "./observability/structured.logger";
+export { ContextoDeEventoInterceptor } from "./observability/contexto-de-evento.interceptor";
 export {
   LatenciaInterceptor,
   UMBRAL_LENTO_MS,
@@ -59,12 +82,19 @@ export {
   SesionVerificable,
   SESION_VERIFICABLE_KEY,
 } from "./decorators/sesion-verificable.decorator";
-export { RedisCacheService } from "./cache/redis-cache.service";
+export {
+  RedisCacheService,
+  SinCachear,
+  sinCachear,
+} from "./cache/redis-cache.service";
 export { RedisCacheModule } from "./cache/redis-cache.module";
 export {
   InternalHttpClient,
   ErrorDeServicioInterno,
+  esRechazoDeLaPeticion,
+  type SobreDeError,
 } from "./http/internal-http.client";
+export { exigirClienteDelNegocio } from "./http/cliente-del-negocio";
 export type {
   ServicioInterno,
   OpcionesLlamada,
@@ -76,6 +106,12 @@ export {
 } from "./decorators/es-fecha-sola.decorator";
 export { CatalogoTenantService } from "./database/catalogo-tenant.service";
 export type { EntidadDeCatalogo } from "./database/catalogo-tenant.service";
+export {
+  MAXIMO_A_REORDENAR,
+  PosicionEnCatalogoDto,
+  ReordenarCatalogoDto,
+  paginacionDeCatalogo,
+} from "./database/catalogo.dto";
 export { TenantCrudService } from "./database/tenant-crud.service";
 export type { EntidadDeNegocio } from "./database/tenant-crud.service";
 export { rechazarSiOtroGuardoAntes } from "./database/edicion-simultanea";
@@ -93,9 +129,23 @@ export type { TokenVersionResolver } from "./security/token-version.resolver";
 export {
   createMicroserviceApp,
   bootstrapMicroservice,
+  configurarMicroservicio,
 } from "./factories/create-app.factory";
+export {
+  exigirMigracionesAlDia,
+  migracionesPendientes,
+} from "./factories/migraciones-al-dia";
 export { buildCorsOptions } from "./factories/cors.options";
 export { assertJwtSecret } from "./security/assert-jwt-secret";
+export {
+  CODIGO_SECRETO_INTERNO_RECHAZADO,
+  SUFIJO_SECRETO_ANTERIOR,
+  probarSecretos,
+  secretoAnterior,
+  secretosJwtVigentes,
+  secretosVigentes,
+  verificarConAlguno,
+} from "./security/secretos-vigentes";
 export { validarEntorno, problemasDelEntorno } from "./config/validar-entorno";
 export type { RequisitosDeEntorno, Entorno } from "./config/validar-entorno";
 export { withSerializableRetry } from "./database/serializable-retry";
@@ -114,8 +164,15 @@ export {
   esImagenPropia,
   imagenesQueSobran,
 } from "./imagenes/imagen-propia";
+export { EsImagenSubida } from "./imagenes/es-imagen-subida.decorator";
 export {
   EsFechaDeNacimiento,
   EsNacimientoPosible,
   EDAD_MAXIMA,
 } from "./decorators/es-fecha-de-nacimiento.decorator";
+export {
+  rutasConParametros,
+  tokenDePrueba,
+  pedirComo,
+} from "./pruebas/aislamiento-http";
+export type { RutaConParametros } from "./pruebas/aislamiento-http";

@@ -1,21 +1,55 @@
 # Orquestación de producción: los 8 servicios, el frontend y la infraestructura.
 #
 # Antes de levantarlo:
-#   1. Construir las 9 imágenes con la raíz del monorepo como contexto (DEPLOY.md §2).
+#   1. Tener las 9 imágenes: `docker compose pull` desde GHCR (con `IMAGENES`) o
+#      construidas con la raíz del monorepo como contexto (DEPLOY.md §2).
 #   2. Rellenar `.env` a partir de `.env.prod.example` y los `env/*.env`.
-#   3. Aplicar las migraciones: `npm run migration:run` de los 7 servicios con
-#      base de datos. NO se ejecutan al arrancar (ver DEPLOY.md, bloqueante 2).
+#   3. Aplicar las migraciones: `npm run migration:run:dist` de los 7 servicios con
+#      base de datos. NO se ejecutan al arrancar, pero un servicio con
+#      migraciones pendientes se niega a arrancar (DEPLOY.md).
 #
 #   docker compose -f docker-compose.prod.yml up -d
 #
 # Sólo el gateway y el frontend publican puertos, y sólo en 127.0.0.1: se espera
 # un reverse proxy con TLS por delante. Postgres, Redis, RabbitMQ y los siete
 # microservicios no son accesibles desde fuera del host.
+# Rotación de logs de todos los contenedores. Sin ella json-file crece sin
+# límite (una línea por petición) hasta llenar el disco, y con el disco lleno
+# Postgres no puede escribir su WAL y se cae todo. 5 × 20 MB por contenedor.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+# Contenedores de la aplicación: corren como `node` (Dockerfile), sin ninguna
+# capability de Linux (escuchan en puertos altos y no las necesitan) y sin poder
+# ganar privilegios con un binario setuid.
+x-app: &app
+  restart: unless-stopped
+  logging: *logging
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # Al desplegar, Nest cierra conexiones y termina lo que tiene entre manos
+  # (enableShutdownHooks); los 10 s por defecto pueden cortarlo a medias.
+  stop_grace_period: 30s
+
+# Topes de memoria para un VPS de 8 GB. Son límites, no reservas: sirven para
+# que un proceso que se dispara muera él solo en vez de que el OOM-killer del
+# host elija a Postgres. El consumo real se ve con `docker stats`.
+#
+# La infraestructura va fijada a una versión concreta, la misma en desarrollo,
+# pruebas y CI: un `up` no puede traer otra distinta por sorpresa. Subirla es
+# cambiar el número en los cuatro sitios (los tres compose y tests.yml) y
+# recrear el contenedor; un salto mayor de Postgres o RabbitMQ pide además el
+# procedimiento de DEPLOY.md §8.
 services:
   # ─── Infraestructura ──────────────────────────────────────────────────────
   postgres:
-    image: postgres:16-alpine
+    mem_limit: 2g
+    image: postgres:16.16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -39,34 +73,45 @@ services:
       retries: 5
 
   redis:
-    image: redis:7-alpine
+    mem_limit: 384m
+    image: redis:7.4.12-alpine
     restart: unless-stopped
-    command: redis-server --requirepass ${REDIS_PASSWORD}
+    logging: *logging
+    # Redis guarda las sesiones (los refresh tokens) y la cola de correos: si se
+    # reinicia vacío, cada refresh vivo parece reutilizado y se revocan todas las
+    # sesiones. AOF con fsync por segundo pierde a lo sumo un segundo.
+    # `noeviction` es lo que exige BullMQ: al llenarse, Redis rechaza escrituras
+    # en vez de tirar trabajos de la cola o sesiones en silencio.
+    command: >-
+      redis-server --requirepass ${REDIS_PASSWORD:?falta REDIS_PASSWORD en .env}
+      --appendonly yes --appendfsync everysec
+      --maxmemory 256mb --maxmemory-policy noeviction
+    environment:
+      # redis-cli se autentica con ella sola: el healthcheck y los comandos de
+      # mantenimiento (`exec redis redis-cli …`) no llevan la contraseña escrita.
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
     volumes:
       - redis_data:/data
     healthcheck:
-      # Sin -a devuelve NOAUTH y el contenedor nunca llega a healthy.
-      test:
-        [
-          "CMD",
-          "redis-cli",
-          "-a",
-          "${REDIS_PASSWORD}",
-          "--no-auth-warning",
-          "ping",
-        ]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    mem_limit: 512m
+    image: rabbitmq:4.4.2-management-alpine
+    # Nombre de nodo fijo: RabbitMQ guarda sus datos en rabbit@<hostname>, y
+    # sin esto cada vez que se recrea el contenedor arranca vacío.
+    hostname: rabbitmq
     restart: unless-stopped
+    logging: *logging
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+      - ./infra/docker/rabbitmq/memoria.conf:/etc/rabbitmq/conf.d/90-memoria.conf:ro
     # El panel de gestión (15672) NO se publica.
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -76,8 +121,9 @@ services:
 
   # ─── Microservicios ───────────────────────────────────────────────────────
   auth-service:
-    image: beautyspot-auth-service:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-auth-service:${VERSION}
+    mem_limit: 512m
     env_file: ./env/auth-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -85,8 +131,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   core-service:
-    image: beautyspot-core-service:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-core-service:${VERSION}
+    mem_limit: 512m
     env_file: ./env/core-service.env
     # Las imágenes que suben los negocios. Sin volumen se perderían con cada
     # despliegue, y van en las copias de seguridad junto a la base (DEPLOY.md).
@@ -98,8 +145,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   booking-service:
-    image: beautyspot-booking-service:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-booking-service:${VERSION}
+    mem_limit: 512m
     env_file: ./env/booking-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -107,8 +155,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   payment-service:
-    image: beautyspot-payment-service:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-payment-service:${VERSION}
+    mem_limit: 512m
     env_file: ./env/payment-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -116,8 +165,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   notification-service:
-    image: beautyspot-notification-service:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-notification-service:${VERSION}
+    mem_limit: 512m
     env_file: ./env/notification-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -125,8 +175,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   marketplace-service:
-    image: beautyspot-marketplace-service:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-marketplace-service:${VERSION}
+    mem_limit: 512m
     env_file: ./env/marketplace-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -134,8 +185,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   analytics-service:
-    image: beautyspot-analytics-service:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-analytics-service:${VERSION}
+    mem_limit: 512m
     env_file: ./env/analytics-service.env
     depends_on:
       postgres: { condition: service_healthy }
@@ -144,8 +196,9 @@ services:
 
   # ─── Borde: lo único accesible desde el host ──────────────────────────────
   api-gateway:
-    image: beautyspot-api-gateway:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-api-gateway:${VERSION}
+    mem_limit: 384m
     env_file: ./env/api-gateway.env
     ports:
       # Sólo el loopback: el TLS y la exposición pública los pone el reverse proxy.
@@ -163,8 +216,9 @@ services:
       analytics-service: { condition: service_healthy }
 
   frontend:
-    image: beautyspot-frontend:${VERSION}
-    restart: unless-stopped
+    <<: *app
+    image: ${IMAGENES:-beautyspot}-frontend:${VERSION}
+    mem_limit: 768m
     env_file: ./env/frontend.env
     ports:
       - "127.0.0.1:8080:8080"

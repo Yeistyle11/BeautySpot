@@ -8,7 +8,6 @@ import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { SelectorDeEntidad } from "@/components/ui/selector-de-entidad";
 import { BotonDeCancelar, Dialog } from "@/components/ui/dialog";
-import { LONGITUD_MINIMA_CONTRASENA } from "@beautyspot/shared-constants";
 import { emptyCreateForm, type Professional } from "./schemas";
 
 type CreateForm = typeof emptyCreateForm;
@@ -46,7 +45,7 @@ export function CreateMemberDialog({
       open={open}
       onClose={onClose}
       title="Crear cuenta de usuario"
-      descripcion="Da acceso al panel con el rol que le corresponda."
+      descripcion="Da acceso al panel con el rol que le corresponda. Le llegará un correo para elegir su contraseña."
       icono={UserPlus}
       wide
       pie={
@@ -86,16 +85,6 @@ export function CreateMemberDialog({
               value={form.email}
               onChange={(e) => set({ email: e.target.value })}
               required
-            />
-          </Field>
-          <Field label="Contraseña *">
-            <Input
-              type="password"
-              placeholder={`Mínimo ${LONGITUD_MINIMA_CONTRASENA} caracteres`}
-              value={form.password}
-              onChange={(e) => set({ password: e.target.value })}
-              required
-              minLength={LONGITUD_MINIMA_CONTRASENA}
             />
           </Field>
           <Field label="Teléfono">

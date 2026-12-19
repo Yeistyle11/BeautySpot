@@ -17,26 +17,34 @@ describe("ProcessedEventsPurgeWorker", () => {
   };
 
   beforeEach(() => {
-    borrar = jest.fn().mockResolvedValue({ affected: 0 });
-    dataSource = {
-      getRepository: jest.fn().mockReturnValue({ delete: borrar }),
-    } as unknown as DataSource;
+    // query() de un DELETE en Postgres devuelve [filas, afectadas].
+    borrar = jest.fn().mockResolvedValue([[], 0]);
+    dataSource = { query: borrar } as unknown as DataSource;
   });
 
   afterEach(() => jest.useRealTimers());
 
   it("borra las marcas anteriores al límite de retención", async () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-08-01T00:00:00Z"));
-    borrar.mockResolvedValue({ affected: 12 });
+    borrar.mockResolvedValue([[], 12]);
 
     await expect(build().purgar()).resolves.toBe(12);
 
-    const [criterio] = borrar.mock.calls[0];
+    const [sql, [limite]] = borrar.mock.calls[0];
+    expect(sql).toContain("processed_at < $1");
     // Por defecto se conservan 30 días: el margen para que RabbitMQ reentregue
     // un mensaje que estuvo esperando a un consumidor caído.
-    expect(criterio.processedAt.value).toEqual(
-      new Date("2026-07-02T00:00:00Z")
-    );
+    expect(limite).toEqual(new Date("2026-07-02T00:00:00Z"));
+  });
+
+  it("borra en lotes hasta que no queda nada", async () => {
+    borrar
+      .mockResolvedValueOnce([[], 5000])
+      .mockResolvedValueOnce([[], 5000])
+      .mockResolvedValueOnce([[], 3]);
+
+    await expect(build().purgar()).resolves.toBe(10_003);
+    expect(borrar).toHaveBeenCalledTimes(3);
   });
 
   it("respeta la retención configurada", async () => {
@@ -44,10 +52,8 @@ describe("ProcessedEventsPurgeWorker", () => {
 
     await build({ PROCESSED_EVENTS_RETENTION_DAYS: "7" }).purgar();
 
-    const [criterio] = borrar.mock.calls[0];
-    expect(criterio.processedAt.value).toEqual(
-      new Date("2026-07-25T00:00:00Z")
-    );
+    const [, [limite]] = borrar.mock.calls[0];
+    expect(limite).toEqual(new Date("2026-07-25T00:00:00Z"));
   });
 
   it("no propaga el error si la purga falla", async () => {

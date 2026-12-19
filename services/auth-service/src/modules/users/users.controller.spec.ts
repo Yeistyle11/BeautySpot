@@ -85,9 +85,9 @@ describe("UsersController", () => {
         role: "RECEPTIONIST",
       } as never;
 
-      await controller.createStaff(dto, NEGOCIO);
+      await controller.createStaff(dto, NEGOCIO, "OWNER" as never);
 
-      expect(service.createStaff).toHaveBeenCalledWith(NEGOCIO, dto);
+      expect(service.createStaff).toHaveBeenCalledWith(NEGOCIO, dto, "OWNER");
     });
 
     it("actualiza a un miembro acotado a su negocio", async () => {
@@ -98,18 +98,10 @@ describe("UsersController", () => {
       });
     });
 
-    it("restablece la contraseña dentro del negocio", async () => {
-      await controller.adminResetPassword(
-        OTRO,
-        { newPassword: "OtraSecreta123" },
-        NEGOCIO
-      );
+    it("pide el restablecimiento de contraseña dentro del negocio", async () => {
+      await controller.adminResetPassword(OTRO, NEGOCIO);
 
-      expect(service.adminResetPassword).toHaveBeenCalledWith(
-        OTRO,
-        NEGOCIO,
-        "OtraSecreta123"
-      );
+      expect(service.adminResetPassword).toHaveBeenCalledWith(OTRO, NEGOCIO);
     });
 
     it("activa y desactiva una cuenta del negocio", async () => {

@@ -68,7 +68,13 @@ export class ProfessionalsController {
     @BusinessId() businessId: string,
     @Body() dto: UpdateProfessionalDto
   ) {
-    return this.service.update(id, businessId, dto);
+    const { updatedAt, ...cambios } = dto;
+    return this.service.update(
+      id,
+      businessId,
+      cambios,
+      updatedAt ? new Date(updatedAt) : undefined
+    );
   }
 
   /** Asigna un servicio al profesional (con precio/duración propios opcionales). */

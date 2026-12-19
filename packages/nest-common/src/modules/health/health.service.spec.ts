@@ -21,7 +21,7 @@ const redis = (responde: boolean) =>
 
 const eventBus = (conectado: boolean) =>
   ({
-    isConnected: jest.fn().mockReturnValue(conectado),
+    comprobarConexion: jest.fn().mockResolvedValue(conectado),
   }) as unknown as EventBusService;
 
 describe("HealthService", () => {

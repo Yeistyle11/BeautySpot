@@ -63,6 +63,7 @@ import {
   MOTIVOS_DE_CANCELACION,
   professionalSchema,
   PROFESSIONALS_KEY,
+  citasQuePuedeOperar,
   serviceSchema,
   SERVICES_KEY,
   type Appointment,
@@ -119,6 +120,7 @@ const VISTAS = [
 /** Agenda del negocio en lista, dia o semana, con las acciones sobre cada cita. */
 export default function AppointmentsPage() {
   const role = useAuthStore((s) => s.role);
+  const userId = useAuthStore((s) => s.user?.id);
 
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -229,6 +231,11 @@ export default function AppointmentsPage() {
   const { data: professionals, mutate: recargarProfesionales } = useApi<
     Professional[]
   >(PROFESSIONALS_KEY, undefined, z.array(professionalSchema));
+
+  const puedeOperar = useMemo(
+    () => citasQuePuedeOperar(role, userId, professionals ?? []),
+    [role, userId, professionals]
+  );
 
   const [form, setForm] = useState<FormValues>(emptyForm);
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
@@ -447,6 +454,7 @@ export default function AppointmentsPage() {
                 onCancel={acciones.pedirCancelacion}
                 onNoShow={acciones.marcarAusencia}
                 canConfirm={canDo(role, "appointments_confirm")}
+                puedeOperar={puedeOperar}
                 canCancel={canDo(role, "appointments_cancel")}
                 clientNames={clientMap}
                 bloqueos={bloqueos ?? []}
@@ -476,6 +484,7 @@ export default function AppointmentsPage() {
                 onCancel={acciones.pedirCancelacion}
                 onNoShow={acciones.marcarAusencia}
                 canConfirm={canDo(role, "appointments_confirm")}
+                puedeOperar={puedeOperar}
                 canCancel={canDo(role, "appointments_cancel")}
                 clientNames={clientMap}
                 bloqueos={bloqueos ?? []}
@@ -533,7 +542,10 @@ export default function AppointmentsPage() {
                     appt.professionalId.slice(0, 8)
                   }
                   clientName={clientMap[appt.clientId]}
-                  canConfirm={canDo(role, "appointments_confirm")}
+                  canConfirm={
+                    canDo(role, "appointments_confirm") &&
+                    (puedeOperar?.(appt) ?? true)
+                  }
                   canCancel={canDo(role, "appointments_cancel")}
                   canReschedule={canDo(role, "appointments_reschedule")}
                   onConfirm={acciones.confirmar}

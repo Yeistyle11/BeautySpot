@@ -1,354 +1,319 @@
-import { EventBusService } from "./event-bus.service";
+import { EventEmitter } from "node:events";
 import { ConfigService } from "@nestjs/config";
+import {
+  DEAD_LETTER_EXCHANGE,
+  DEAD_LETTER_QUEUE,
+  EVENTS_EXCHANGE,
+} from "@beautyspot/event-types";
+import { EventBusService } from "./event-bus.service";
 
-let mockChannel: any;
-let mockConnection: any;
+type Confirmacion = (error: unknown) => void;
 
-jest.mock("amqplib", () => {
-  const mockModule = {
-    connect: jest
-      .fn()
-      .mockImplementation(() => Promise.resolve(mockConnection)),
-  };
-  return {
-    default: mockModule,
-    ...mockModule,
-  };
-});
+/** Canal de confirmación falso: `confirmar` decide qué contesta el broker. */
+class CanalFalso extends EventEmitter {
+  confirmar: (cb: Confirmacion) => void = (cb) => setImmediate(() => cb(null));
+  publish = jest.fn(
+    (
+      _exchange: string,
+      _clave: string,
+      _contenido: Buffer,
+      _opciones: unknown,
+      cb: Confirmacion
+    ) => {
+      this.confirmar(cb);
+      return true;
+    }
+  );
+  assertExchange = jest.fn().mockResolvedValue(undefined);
+  assertQueue = jest.fn().mockResolvedValue(undefined);
+  bindQueue = jest.fn().mockResolvedValue(undefined);
+  close = jest.fn().mockResolvedValue(undefined);
+}
+
+class ConexionFalsa extends EventEmitter {
+  constructor(public canal: CanalFalso) {
+    super();
+  }
+  createConfirmChannel = jest.fn(() => Promise.resolve(this.canal));
+  close = jest.fn().mockResolvedValue(undefined);
+}
+
+let conexiones: ConexionFalsa[];
+const connect = jest.fn();
+
+// Como el paquete real: CommonJS con connect en la raíz.
+jest.mock("amqplib", () => ({
+  connect: (url: string) => connect(url),
+}));
+
+const config = (url: string | null = "amqp://localhost:5672") =>
+  ({ get: jest.fn(() => url ?? undefined) }) as unknown as ConfigService;
+
+/** Prepara las conexiones que irá devolviendo connect, una por llamada. */
+function brokerCon(...canales: CanalFalso[]): void {
+  conexiones = canales.map((c) => new ConexionFalsa(c));
+  connect.mockReset();
+  for (const c of conexiones) connect.mockResolvedValueOnce(c);
+}
 
 describe("EventBusService", () => {
   let service: EventBusService;
-  let mockConfigService: jest.Mocked<ConfigService>;
-  let amqplibConnectMock: any;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-
-    mockChannel = {
-      publish: jest.fn().mockResolvedValue(undefined),
-      assertExchange: jest.fn().mockResolvedValue(undefined),
-      assertQueue: jest.fn().mockResolvedValue(undefined),
-      bindQueue: jest.fn().mockResolvedValue(undefined),
-      close: jest.fn().mockResolvedValue(undefined),
-    };
-
-    mockConnection = {
-      createChannel: jest.fn().mockResolvedValue(mockChannel),
-      close: jest.fn().mockResolvedValue(undefined),
-    };
-
-    amqplibConnectMock = require("amqplib").connect;
-
-    mockConfigService = {
-      get: jest.fn((key: string) => {
-        if (key === "RABBITMQ_URL") return "amqp://localhost:5672";
-        return undefined;
-      }),
-    } as any;
-  });
 
   afterEach(async () => {
-    if (service && typeof (service as any).onModuleDestroy === "function") {
-      try {
-        await (service as any).onModuleDestroy();
-      } catch {}
-    }
+    await service?.onModuleDestroy();
+    jest.useRealTimers();
   });
 
-  describe("constructor", () => {
-    it("debería crear el servicio correctamente", () => {
-      service = new EventBusService(mockConfigService);
-      expect(service).toBeInstanceOf(EventBusService);
+  describe("conexión", () => {
+    it("abre un canal de confirmación y declara la topología", async () => {
+      const canal = new CanalFalso();
+      brokerCon(canal);
+
+      service = new EventBusService(config());
+
+      expect(await service.comprobarConexion()).toBe(true);
+      expect(connect).toHaveBeenCalledTimes(1);
+      expect(conexiones[0].createConfirmChannel).toHaveBeenCalled();
+      expect(canal.assertExchange).toHaveBeenCalledWith(
+        EVENTS_EXCHANGE,
+        "topic",
+        { durable: true }
+      );
+      expect(canal.assertExchange).toHaveBeenCalledWith(
+        DEAD_LETTER_EXCHANGE,
+        "topic",
+        { durable: true }
+      );
+      expect(canal.bindQueue).toHaveBeenCalledWith(
+        DEAD_LETTER_QUEUE,
+        DEAD_LETTER_EXCHANGE,
+        "#"
+      );
     });
 
-    it("debería obtener RABBITMQ_URL de ConfigService", () => {
-      service = new EventBusService(mockConfigService);
-      expect(mockConfigService.get).toHaveBeenCalledWith("RABBITMQ_URL");
+    it("sin RABBITMQ_URL no conecta y lo dice", async () => {
+      brokerCon();
+      service = new EventBusService(config(null));
+
+      expect(await service.comprobarConexion()).toBe(false);
+      expect(connect).not.toHaveBeenCalled();
     });
 
-    it("debería iniciar conexión RabbitMQ automáticamente", async () => {
-      service = new EventBusService(mockConfigService);
+    it("si el broker no está, queda desconectado sin lanzar", async () => {
+      connect.mockReset().mockRejectedValue(new Error("ECONNREFUSED"));
+      service = new EventBusService(config());
 
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
-      expect(amqplibConnectMock).toHaveBeenCalledWith("amqp://localhost:5672");
+      expect(await service.comprobarConexion()).toBe(false);
+      expect(service.isConnected()).toBe(false);
     });
 
-    it("debería no fallar cuando RABBITMQ_URL no está configurado", () => {
-      mockConfigService.get.mockReturnValue(undefined);
+    it("comparte un mismo intento entre llamadas simultáneas", async () => {
+      brokerCon(new CanalFalso());
+      service = new EventBusService(config());
 
-      expect(() => new EventBusService(mockConfigService)).not.toThrow();
+      await Promise.all([
+        service.comprobarConexion(),
+        service.comprobarConexion(),
+      ]);
+
+      expect(connect).toHaveBeenCalledTimes(1);
+    });
+
+    it("al cerrarse la conexión la olvida y reconecta en el siguiente uso", async () => {
+      brokerCon(new CanalFalso(), new CanalFalso());
+      service = new EventBusService(config());
+      await service.comprobarConexion();
+
+      conexiones[0].emit("close");
+
+      expect(service.isConnected()).toBe(false);
+      expect(await service.comprobarConexion()).toBe(true);
+      expect(connect).toHaveBeenCalledTimes(2);
+    });
+
+    it("al cerrarse solo el canal, cierra también su conexión", async () => {
+      const canal = new CanalFalso();
+      brokerCon(canal, new CanalFalso());
+      service = new EventBusService(config());
+      await service.comprobarConexion();
+
+      canal.emit("close");
+
+      expect(service.isConnected()).toBe(false);
+      expect(conexiones[0].close).toHaveBeenCalled();
+    });
+
+    it("un error de la conexión o del canal no tumba el proceso", async () => {
+      const canal = new CanalFalso();
+      brokerCon(canal);
+      service = new EventBusService(config());
+      await service.comprobarConexion();
+
+      expect(() =>
+        conexiones[0].emit("error", new Error("heartbeat"))
+      ).not.toThrow();
+      expect(() =>
+        canal.emit("error", new Error("PRECONDITION"))
+      ).not.toThrow();
     });
   });
 
   describe("emit", () => {
-    const mockEventType = "test.event";
-    const mockPayload = { test: "data" };
+    it("publica el sobre persistente, sin caducidad, y espera la confirmación", async () => {
+      const canal = new CanalFalso();
+      brokerCon(canal);
+      service = new EventBusService(config());
+      const ocurrido = new Date("2026-12-01T10:00:00Z");
 
-    beforeEach(async () => {
-      jest.clearAllMocks();
+      await service.emit(
+        "booking.appointment.created",
+        { appointmentId: "a-1" },
+        { eventId: "e-1", correlationId: "c-1", timestamp: ocurrido }
+      );
 
-      mockChannel = {
-        publish: jest.fn().mockResolvedValue(undefined),
-        assertExchange: jest.fn().mockResolvedValue(undefined),
-        assertQueue: jest.fn().mockResolvedValue(undefined),
-        bindQueue: jest.fn().mockResolvedValue(undefined),
-        close: jest.fn().mockResolvedValue(undefined),
-      };
-
-      mockConnection = {
-        createChannel: jest.fn().mockResolvedValue(mockChannel),
-        close: jest.fn().mockResolvedValue(undefined),
-      };
-
-      amqplibConnectMock.mockResolvedValue(mockConnection);
-
-      service = new EventBusService(mockConfigService);
-
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-
-    it("debería emitir evento exitosamente", async () => {
-      await service.emit(mockEventType, mockPayload);
-
-      expect(mockChannel.publish).toHaveBeenCalled();
-    });
-
-    it("debería generar correlationId si no se proporciona", async () => {
-      const result = await service.emit(mockEventType, mockPayload);
-      expect(result).toBeUndefined();
-    });
-
-    it("debería usar correlationId proporcionado", async () => {
-      const correlationId = "test-correlation-id";
-      await service.emit(mockEventType, mockPayload, { correlationId });
-
-      const [, , cuerpo] = mockChannel.publish.mock.calls[0];
-      expect(JSON.parse(cuerpo.toString()).correlationId).toBe(correlationId);
-    });
-
-    it("debería usar el eventId proporcionado y publicarlo como messageId", async () => {
-      const eventId = "11111111-1111-4111-8111-111111111111";
-      await service.emit(mockEventType, mockPayload, { eventId });
-
-      const [, , cuerpo, opciones] = mockChannel.publish.mock.calls[0];
-      expect(JSON.parse(cuerpo.toString()).eventId).toBe(eventId);
-      expect(opciones.messageId).toBe(eventId);
-    });
-
-    // Sin eventId el consumidor no puede deduplicar, así que se genera uno en
-    // vez de publicar el evento sin identidad.
-    it("debería generar un eventId cuando no se proporciona", async () => {
-      await service.emit(mockEventType, mockPayload);
-
-      const [, , cuerpo] = mockChannel.publish.mock.calls[0];
-      expect(JSON.parse(cuerpo.toString()).eventId).toEqual(expect.any(String));
-    });
-
-    it("debería incluir timestamp en evento emitido", async () => {
-      await service.emit(mockEventType, mockPayload);
-
-      expect(mockChannel.publish).toHaveBeenCalled();
-    });
-
-    it("debería incluir eventType en evento emitido", async () => {
-      await service.emit(mockEventType, mockPayload);
-
-      expect(mockChannel.publish).toHaveBeenCalled();
-    });
-
-    it("debería incluir payload en evento emitido", async () => {
-      await service.emit(mockEventType, mockPayload);
-
-      expect(mockChannel.publish).toHaveBeenCalled();
-    });
-
-    it("debería reintentar en caso de error (MAX_RETRIES)", async () => {
-      let attempts = 0;
-      mockChannel.publish.mockImplementation(() => {
-        attempts++;
-        if (attempts < 3) {
-          return Promise.reject(new Error("Publish failed"));
-        }
-        return Promise.resolve(undefined);
+      const [exchange, clave, contenido, opciones] =
+        canal.publish.mock.calls[0];
+      expect(exchange).toBe(EVENTS_EXCHANGE);
+      expect(clave).toBe("booking.appointment.created");
+      expect(JSON.parse(contenido.toString())).toEqual({
+        eventId: "e-1",
+        eventType: "booking.appointment.created",
+        timestamp: ocurrido.toISOString(),
+        correlationId: "c-1",
+        payload: { appointmentId: "a-1" },
       });
-
-      await service.emit(mockEventType, mockPayload);
-
-      expect(attempts).toBe(3);
+      expect(opciones).toMatchObject({ persistent: true, messageId: "e-1" });
+      expect(opciones).not.toHaveProperty("expiration");
     });
 
-    it("debería enviar a DLQ a través del canal dedicado tras MAX_RETRIES fallidos", async () => {
-      const dlqChannel = {
-        publish: jest.fn().mockResolvedValue(undefined),
-        close: jest.fn().mockResolvedValue(undefined),
-      };
-      const mainChannel = {
-        publish: jest.fn().mockRejectedValue(new Error("Always fails")),
-      };
-      // Canal DLQ dedicado e independiente del canal principal
-      (service as any).deadLetterChannel = dlqChannel;
-      (service as any).channel = mainChannel;
+    it("genera eventId y correlationId si no se dan", async () => {
+      const canal = new CanalFalso();
+      brokerCon(canal);
+      service = new EventBusService(config());
 
-      await service.emit(mockEventType, mockPayload);
+      await service.emit("x.y", {});
 
-      // El canal principal se intento exactamente MAX_RETRIES (3) veces
-      expect(mainChannel.publish).toHaveBeenCalledTimes(3);
-      // El canal principal se invalido tras el fallo
-      expect((service as any).channel).toBeNull();
-      // El evento se enruto al exchange DLX (terminal) via canal dedicado
-      expect(dlqChannel.publish).toHaveBeenCalledWith(
-        "beautyspot.dlx",
-        mockEventType,
-        expect.any(Buffer),
-        expect.objectContaining({ persistent: true, deliveryMode: 2 })
+      const cuerpo = JSON.parse(
+        (canal.publish.mock.calls[0][2] as Buffer).toString()
       );
-      // El payload del DLQ incluye el error
-      const dlqBuffer = dlqChannel.publish.mock.calls[0][2];
-      const dlqPayload = JSON.parse(dlqBuffer.toString());
-      expect(dlqPayload.error).toBe("Always fails");
-      expect(dlqPayload.failedAt).toBeDefined();
-      expect(dlqPayload.eventType).toBe(mockEventType);
-    }, 15000);
+      expect(cuerpo.eventId).toEqual(expect.any(String));
+      expect(cuerpo.correlationId).toEqual(expect.any(String));
+    });
 
-    it("debería intentar conexion de emergencia si el canal DLQ dedicado tambien falla", async () => {
-      const mainChannel = {
-        publish: jest.fn().mockRejectedValue(new Error("Always fails")),
-      };
-      // Canal DLQ dedicado roto
-      const dlqChannel = {
-        publish: jest.fn().mockRejectedValue(new Error("DLQ channel dead")),
-        close: jest.fn().mockResolvedValue(undefined),
-      };
-      (service as any).channel = mainChannel;
-      (service as any).deadLetterChannel = dlqChannel;
+    // Sin cola enlazada, el exchange descartaría el evento y el outbox lo daría
+    // por publicado.
+    it("lanza si ninguna cola recibe el evento", async () => {
+      const canal = new CanalFalso();
+      // Como RabbitMQ: la devolución llega antes que la confirmación.
+      canal.confirmar = (cb) =>
+        setImmediate(() => {
+          const [, , , opciones] = canal.publish.mock.calls.at(-1)!;
+          canal.emit("return", {
+            properties: {
+              messageId: (opciones as { messageId: string }).messageId,
+            },
+          });
+          cb(null);
+        });
+      brokerCon(canal);
+      service = new EventBusService(config());
 
-      // La conexion de emergencia abre un canal fresco que SI publica
-      const freshChannel = {
-        publish: jest.fn().mockResolvedValue(undefined),
-        assertExchange: jest.fn().mockResolvedValue(undefined),
-        close: jest.fn().mockResolvedValue(undefined),
-      };
-      const freshConnection = {
-        createChannel: jest.fn().mockResolvedValue(freshChannel),
-        close: jest.fn().mockResolvedValue(undefined),
-      };
-      amqplibConnectMock.mockResolvedValue(freshConnection);
+      await expect(
+        service.emit("x.y", {}, { eventId: "evt-1" })
+      ).rejects.toThrow("Ninguna cola recibe x.y");
+      expect(canal.publish.mock.calls[0][3]).toMatchObject({ mandatory: true });
 
-      await service.emit(mockEventType, mockPayload);
+      // La devolución se consume: el reintento con cola ya enlazada entra.
+      canal.confirmar = (cb) => setImmediate(() => cb(null));
+      await expect(
+        service.emit("x.y", {}, { eventId: "evt-1" })
+      ).resolves.toBeUndefined();
+    });
 
-      // El canal DLQ dedicado fallo, asi que se abrio una conexion de emergencia
-      expect(amqplibConnectMock).toHaveBeenCalled();
-      expect(freshChannel.assertExchange).toHaveBeenCalledWith(
-        "beautyspot.dlx",
-        "topic",
-        { durable: true }
+    it("lanza si el broker rechaza el mensaje", async () => {
+      const canal = new CanalFalso();
+      canal.confirmar = (cb) => setImmediate(() => cb(new Error("nack")));
+      brokerCon(canal);
+      service = new EventBusService(config());
+
+      await expect(service.emit("x.y", {})).rejects.toThrow(
+        "RabbitMQ rechazó x.y: nack"
       );
-      expect(freshChannel.publish).toHaveBeenCalledWith(
-        "beautyspot.dlx",
-        mockEventType,
-        expect.any(Buffer),
-        expect.objectContaining({ persistent: true, deliveryMode: 2 })
-      );
-    }, 15000);
+    });
 
-    it("debería respetar exactamente MAX_RETRIES intentos antes de DLQ (sin off-by-one)", async () => {
-      const dlqChannel = {
-        publish: jest.fn().mockResolvedValue(undefined),
-        close: jest.fn().mockResolvedValue(undefined),
-      };
-      const mainChannel = {
-        publish: jest.fn().mockRejectedValue(new Error("fail")),
-      };
-      (service as any).deadLetterChannel = dlqChannel;
-      (service as any).channel = mainChannel;
+    it("lanza si el broker no confirma a tiempo", async () => {
+      const canal = new CanalFalso();
+      canal.confirmar = () => undefined;
+      brokerCon(canal);
+      service = new EventBusService(config());
+      await service.comprobarConexion();
+      jest.useFakeTimers();
 
-      await service.emit(mockEventType, mockPayload);
+      const emision = service.emit("x.y", {});
+      const comprobacion = expect(emision).rejects.toThrow("no confirmó x.y");
+      await jest.advanceTimersByTimeAsync(10_000);
 
-      // Exactamente MAX_RETRIES (3) intentos, no 4
-      expect(mainChannel.publish).toHaveBeenCalledTimes(3);
-    }, 15000);
+      await comprobacion;
+    });
 
-    it("debería lanzar cuando el canal no está disponible (fail-loud)", async () => {
-      (service as any).channel = null;
-      (service as any).connecting = true;
+    it("lanza y olvida el canal si publish falla en el acto", async () => {
+      const canal = new CanalFalso();
+      canal.publish.mockImplementationOnce(() => {
+        throw new Error("Channel closed");
+      });
+      brokerCon(canal);
+      service = new EventBusService(config());
 
-      await expect(service.emit(mockEventType, mockPayload)).rejects.toThrow(
+      await expect(service.emit("x.y", {})).rejects.toThrow("Channel closed");
+      expect(service.isConnected()).toBe(false);
+    });
+
+    it("lanza si no hay forma de conectar", async () => {
+      connect.mockReset().mockRejectedValue(new Error("ECONNREFUSED"));
+      service = new EventBusService(config());
+
+      await expect(service.emit("x.y", {})).rejects.toThrow(
         "Canal RabbitMQ no disponible"
       );
+    });
+
+    it("reconecta antes de publicar si se había perdido la conexión", async () => {
+      const segundo = new CanalFalso();
+      brokerCon(new CanalFalso(), segundo);
+      service = new EventBusService(config());
+      await service.comprobarConexion();
+      conexiones[0].emit("close");
+
+      await service.emit("x.y", {});
+
+      expect(segundo.publish).toHaveBeenCalled();
     });
   });
 
   describe("onModuleDestroy", () => {
-    it("debería cerrar connection", async () => {
-      const testService = new EventBusService(mockConfigService);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+    it("cierra canal y conexión sin avisar de un cierre inesperado", async () => {
+      const canal = new CanalFalso();
+      brokerCon(canal);
+      service = new EventBusService(config());
+      await service.comprobarConexion();
 
-      const serviceConnection = (testService as any).connection;
+      await service.onModuleDestroy();
 
-      await testService.onModuleDestroy();
-
-      expect(serviceConnection.close).toHaveBeenCalled();
+      expect(canal.close).toHaveBeenCalled();
+      expect(conexiones[0].close).toHaveBeenCalled();
+      expect(service.isConnected()).toBe(false);
+      // Cerrando, no vuelve a conectar.
+      expect(await service.comprobarConexion()).toBe(false);
     });
 
-    it("debería manejar error al cerrar", async () => {
-      const testService = new EventBusService(mockConfigService);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+    it("no lanza si el cierre falla", async () => {
+      const canal = new CanalFalso();
+      canal.close.mockRejectedValue(new Error("ya cerrado"));
+      brokerCon(canal);
+      service = new EventBusService(config());
+      await service.comprobarConexion();
 
-      const serviceConnection = (testService as any).connection;
-      serviceConnection.close.mockRejectedValue(new Error("Close failed"));
-
-      await expect(testService.onModuleDestroy()).resolves.not.toThrow();
-    });
-
-    it("debería manejar cuando connection es null", async () => {
-      const testService = new EventBusService(mockConfigService);
-      (testService as any).connection = null;
-
-      await expect(testService.onModuleDestroy()).resolves.not.toThrow();
-    });
-  });
-
-  describe("constantes", () => {
-    it("debería tener constante DLX_EXCHANGE", () => {
-      service = new EventBusService(mockConfigService);
-      expect((service as any).DLX_EXCHANGE).toBe("beautyspot.dlx");
-    });
-
-    it("debería tener constante RETRY_EXCHANGE", () => {
-      service = new EventBusService(mockConfigService);
-      expect((service as any).RETRY_EXCHANGE).toBe("beautyspot.events");
-    });
-
-    it("debería tener constante MAX_RETRIES", () => {
-      service = new EventBusService(mockConfigService);
-      expect((service as any).MAX_RETRIES).toBe(3);
-    });
-
-    it("debería tener constante RETRY_DELAY_MS", () => {
-      service = new EventBusService(mockConfigService);
-      expect((service as any).RETRY_DELAY_MS).toBe(1000);
-    });
-  });
-
-  describe("configuración", () => {
-    beforeEach(async () => {
-      jest.clearAllMocks();
-      amqplibConnectMock.mockResolvedValue(mockConnection);
-
-      service = new EventBusService(mockConfigService);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-
-    it("debería usar opciones de conexión correctas", () => {
-      expect(amqplibConnectMock).toHaveBeenCalledWith("amqp://localhost:5672");
-    });
-
-    it("debería configurar exchanges y queues", () => {
-      const connectionCalls = amqplibConnectMock.mock.calls;
-      if (connectionCalls.length > 0) {
-        expect(mockConnection.createChannel).toHaveBeenCalled();
-      }
+      await expect(service.onModuleDestroy()).resolves.toBeUndefined();
     });
   });
 });

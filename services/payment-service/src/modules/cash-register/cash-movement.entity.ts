@@ -9,6 +9,9 @@ import { CashSessionEntity } from "./cash-session.entity";
 
 /** Movimiento de caja (ingreso o egreso) registrado dentro de una sesión de caja. */
 @Entity("cash_movements")
+@Index("idx_cash_movements_cobro", ["paymentId"], {
+  where: `"payment_id" IS NOT NULL`,
+})
 // El arqueo lee los movimientos de una sesion; la clave ajena no basta, que
 // Postgres no la indexa sola.
 @Index("idx_cash_movements_sesion", ["cashSessionId"])

@@ -1,9 +1,15 @@
 import type { NextFunction, Request, Response } from "express";
 import {
+  DEADLINE_HEADER,
+  DEADLINE_MAXIMO_MS,
   REQUEST_ID_HEADER,
   conContextoPeticion,
+  deadlineActual,
+  exigirTiempoRestante,
+  quedaTiempo,
   requestContextMiddleware,
   requestIdActual,
+  tiempoRestanteMs,
 } from "./request-context";
 
 const peticion = (headers: Record<string, string> = {}) =>
@@ -93,5 +99,89 @@ describe("requestContextMiddleware", () => {
 
     expect(a).toBe("peticion-a");
     expect(b).toBe("peticion-b");
+  });
+
+  it.each([["x".repeat(65)], ["con espacio"], ["linea\nfalsa"], ["<script>"]])(
+    "sustituye un identificador entrante con forma no válida (%j)",
+    (entrante) => {
+      const req = peticion({ [REQUEST_ID_HEADER]: entrante });
+      let visto: string | undefined;
+
+      requestContextMiddleware(req, respuesta(), (() => {
+        visto = requestIdActual();
+      }) as NextFunction);
+
+      expect(visto).not.toBe(entrante);
+      expect(visto).toMatch(/^[0-9a-f-]{36}$/);
+    }
+  );
+
+  it("guarda el deadline que trae la petición", () => {
+    const deadline = Date.now() + 5000;
+    let visto: number | undefined;
+
+    requestContextMiddleware(
+      peticion({ [DEADLINE_HEADER]: String(deadline) }),
+      respuesta(),
+      (() => {
+        visto = deadlineActual();
+      }) as NextFunction
+    );
+
+    expect(visto).toBe(deadline);
+  });
+
+  it.each([
+    ["no numérico", "mañana"],
+    ["más allá del máximo", String(Date.now() + DEADLINE_MAXIMO_MS + 60_000)],
+  ])("ignora un deadline %s", (_caso, valor) => {
+    let visto: number | undefined = 1;
+
+    requestContextMiddleware(
+      peticion({ [DEADLINE_HEADER]: valor }),
+      respuesta(),
+      (() => {
+        visto = deadlineActual();
+      }) as NextFunction
+    );
+
+    expect(visto).toBeUndefined();
+  });
+});
+
+describe("quedaTiempo", () => {
+  it("sin deadline siempre queda tiempo", () => {
+    expect(quedaTiempo()).toBe(true);
+    expect(tiempoRestanteMs()).toBeUndefined();
+  });
+
+  it("con el deadline vencido ya no queda", () => {
+    conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () => {
+      expect(quedaTiempo()).toBe(false);
+    });
+  });
+
+  it("antes del deadline queda tiempo", () => {
+    conContextoPeticion({ requestId: "r", deadline: Date.now() + 1000 }, () => {
+      expect(quedaTiempo()).toBe(true);
+      expect(tiempoRestanteMs()).toBeGreaterThan(0);
+    });
+  });
+});
+
+describe("exigirTiempoRestante", () => {
+  it("no lanza sin deadline ni antes de él", () => {
+    expect(() => exigirTiempoRestante()).not.toThrow();
+    conContextoPeticion({ requestId: "r", deadline: Date.now() + 1000 }, () =>
+      expect(() => exigirTiempoRestante()).not.toThrow()
+    );
+  });
+
+  it("lanza un 503 con el deadline vencido", () => {
+    conContextoPeticion({ requestId: "r", deadline: Date.now() - 1 }, () =>
+      expect(() => exigirTiempoRestante()).toThrow(
+        expect.objectContaining({ status: 503 })
+      )
+    );
   });
 });

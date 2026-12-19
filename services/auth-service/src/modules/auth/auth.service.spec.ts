@@ -7,6 +7,7 @@ import * as bcrypt from "bcryptjs";
 import * as crypto from "crypto";
 import { AuthService } from "./auth.service";
 import { RefreshTokenStore } from "./refresh-token.store";
+import { BloqueosDeAccesoService } from "./bloqueos-de-acceso.service";
 import { User } from "../../entities/user.entity";
 import { PasswordReset } from "../../entities/password-reset.entity";
 import { EmailVerification } from "../../entities/email-verification.entity";
@@ -19,11 +20,6 @@ import {
 import { Role } from "@beautyspot/shared-types";
 import { EventNames } from "@beautyspot/event-types";
 import {
-  BLOQUEO_BASE_MINUTOS,
-  BLOQUEO_MAXIMO_MINUTOS,
-  MAX_INTENTOS_FALLIDOS,
-} from "@beautyspot/shared-constants";
-import {
   EventBusService,
   TokenVersionStore,
   OutboxService,
@@ -34,6 +30,13 @@ function hashResetToken(token: string): string {
 }
 
 describe("AuthService", () => {
+  /** Los fallos y bloqueos de acceso, que tienen su propio servicio. */
+  let mockBloqueos: {
+    bloqueoVigente: jest.Mock;
+    anotarFallo: jest.Mock;
+    limpiarTrasAcceso: jest.Mock;
+    levantarTodos: jest.Mock;
+  };
   let mockTokenVersionStore: any;
   let mockRefreshTokens: any;
   let service: AuthService;
@@ -60,6 +63,7 @@ describe("AuthService", () => {
     failedLoginAttempts: 0,
     lockedUntil: null,
     lockoutCount: 0,
+    ultimoAvisoDeBloqueo: null,
     currentBusinessId: "",
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -94,6 +98,12 @@ describe("AuthService", () => {
   };
 
   beforeEach(async () => {
+    mockBloqueos = {
+      bloqueoVigente: jest.fn().mockResolvedValue(null),
+      anotarFallo: jest.fn().mockResolvedValue([]),
+      limpiarTrasAcceso: jest.fn().mockResolvedValue(undefined),
+      levantarTodos: jest.fn().mockResolvedValue(undefined),
+    };
     mockUserRepository = {
       findOne: jest.fn(),
       create: jest.fn(),
@@ -134,6 +144,8 @@ describe("AuthService", () => {
           JWT_EXPIRES_IN: "15m",
           JWT_REFRESH_EXPIRES_IN: "7d",
         };
+        // Sin rotación de secretos en curso salvo que la prueba la abra.
+        if (key.endsWith("_ANTERIOR")) return undefined;
         return config[key] || key;
       }),
     } as any;
@@ -206,6 +218,7 @@ describe("AuthService", () => {
         { provide: OutboxService, useValue: mockOutboxService },
         { provide: TokenVersionStore, useValue: mockTokenVersionStore },
         { provide: RefreshTokenStore, useValue: mockRefreshTokens },
+        { provide: BloqueosDeAccesoService, useValue: mockBloqueos },
       ],
     }).compile();
 
@@ -259,9 +272,19 @@ describe("AuthService", () => {
         where: { email: registerDto.email },
       });
       expect(bcrypt.hash).toHaveBeenCalledWith(registerDto.password, 12);
-      expect(mockUserRepository.create).toHaveBeenCalled();
-      expect(mockUserRepository.save).toHaveBeenCalled();
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockUserRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: registerDto.email,
+          password: "hashed-password",
+        })
+      );
+      expect(mockUserRepository.save).toHaveBeenCalledWith(mockUser);
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "USER_REGISTERED",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       // El evento se encola en la misma transacción que el alta del usuario.
       expect(mockOutboxService.enqueue).toHaveBeenCalledWith(
         expect.anything(),
@@ -376,19 +399,12 @@ describe("AuthService", () => {
         loginDto.password,
         mockUser.password
       );
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
-      // Por el outbox y no por el bus: asi el aviso no se pierde cuando
-      // RabbitMQ no responde, y el login no depende de que responda.
-      expect(mockOutboxService.enqueue).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          eventType: EventNames.AUTH_USER_LOGGED_IN,
-          payload: expect.objectContaining({
-            userId: mockUser.id,
-            email: mockUser.email,
-          }),
-        })
-      );
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "USER_LOGGED_IN",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       expect(mockJwtService.sign).toHaveBeenCalledTimes(2);
       expect(result.user).not.toHaveProperty("password");
     });
@@ -467,6 +483,38 @@ describe("AuthService", () => {
 
       await expect(service.refreshToken("token-valido")).rejects.toThrow(
         "Tu cuenta ha sido desactivada"
+      );
+    });
+
+    it("durante una rotación renueva un refresh firmado con el secreto anterior", async () => {
+      const ANTERIOR = "refresh-anterior-con-longitud-suficiente-32";
+      mockConfigService.get.mockImplementation(((key: string) =>
+        key === "JWT_REFRESH_SECRET_ANTERIOR"
+          ? ANTERIOR
+          : key === "JWT_REFRESH_SECRET"
+            ? "test-refresh-secret-with-sufficient-length-32!"
+            : key === "JWT_SECRET"
+              ? "test-secret-with-sufficient-length-32chars!!"
+              : undefined) as never);
+      mockJwtService.verify.mockImplementation(((
+        _token: string,
+        { secret }: { secret: string }
+      ) => {
+        if (secret !== ANTERIOR) throw new Error("invalid signature");
+        return { sub: mockUser.id, email: mockUser.email };
+      }) as never);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      mockJwtService.sign.mockReturnValue("new-mock-token");
+
+      await expect(
+        service.refreshToken("refresh-viejo")
+      ).resolves.toMatchObject({ accessToken: "new-mock-token" });
+      // El nuevo par sale firmado con el actual, no con el anterior.
+      expect(mockJwtService.sign).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          secret: "test-refresh-secret-with-sufficient-length-32!",
+        })
       );
     });
 
@@ -660,8 +708,15 @@ describe("AuthService", () => {
           expiresAt: expect.any(Date),
         })
       );
-      expect(mockPasswordResetRepository.save).toHaveBeenCalled();
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockPasswordResetRepository.save).toHaveBeenCalledWith(
+        mockPasswordReset
+      );
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "PASSWORD_RESET_REQUESTED",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       expect(mockOutboxService.enqueue).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
@@ -723,6 +778,49 @@ describe("AuthService", () => {
       await service.forgotPassword("nonexistent@example.com");
 
       expect(mockOutboxService.enqueue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("emitirAltaDeStaff", () => {
+    const manager: any = {
+      getRepository: () => mockPasswordResetRepository,
+    };
+
+    beforeEach(() => {
+      mockPasswordResetRepository.create.mockImplementation(
+        (datos: any) => datos
+      );
+    });
+
+    it("guarda solo el hash del enlace, con tres días de plazo", async () => {
+      const antes = Date.now();
+
+      await service.emitirAltaDeStaff(manager, mockUser, "business-123");
+
+      const [guardado] = mockPasswordResetRepository.save.mock.calls[0] as any;
+      const [{ payload }] = mockOutboxService.enqueue.mock.calls[0].slice(
+        1
+      ) as any;
+      expect(guardado.tokenHash).toBe(hashResetToken(payload.token));
+      expect(guardado.expiresAt.getTime() - antes).toBeGreaterThanOrEqual(
+        72 * 3600000 - 1000
+      );
+    });
+
+    it("encola el correo del alta con el negocio y el enlace", async () => {
+      await service.emitirAltaDeStaff(manager, mockUser, "business-123");
+
+      expect(mockOutboxService.enqueue).toHaveBeenCalledWith(manager, {
+        eventType: EventNames.AUTH_STAFF_ALTA,
+        aggregateType: "users",
+        aggregateId: mockUser.id,
+        payload: expect.objectContaining({
+          userId: mockUser.id,
+          email: mockUser.email,
+          businessId: "business-123",
+          token: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
+      });
     });
   });
 
@@ -801,15 +899,45 @@ describe("AuthService", () => {
       expect(bcrypt.hash).toHaveBeenCalledWith(resetDto.newPassword, 12);
       expect(mockUserRepository.update).toHaveBeenCalledWith(
         mockPasswordReset.userId,
-        { password: "new-hashed-password" }
+        { password: "new-hashed-password", emailVerified: true }
+      );
+      // Levanta los bloqueos de todas las IP.
+      expect(mockBloqueos.levantarTodos).toHaveBeenCalledWith(
+        expect.anything(),
+        mockPasswordReset.userId
+      );
+      // El token se consume condicionado a que siga sin usar.
+      expect(mockPasswordResetRepository.update).toHaveBeenCalledWith(
+        { id: mockPasswordReset.id, usedAt: IsNull() },
+        { usedAt: expect.any(Date) }
       );
       // Anula todos los tokens pendientes del usuario, no solo el consumido
       expect(mockPasswordResetRepository.update).toHaveBeenCalledWith(
         { userId: mockPasswordReset.userId, usedAt: IsNull() },
         { usedAt: expect.any(Date) }
       );
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockPasswordReset.userId,
+        action: "PASSWORD_RESET_COMPLETED",
+        entity: "users",
+        entityId: mockPasswordReset.userId,
+      });
       expect(result.message).toBe("Contraseña actualizada correctamente");
+    });
+
+    it("de dos usos a la vez del mismo enlace, solo uno cambia la contraseña", async () => {
+      mockPasswordResetRepository.findOne.mockResolvedValue(mockPasswordReset);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      (bcrypt.hash as jest.Mock).mockResolvedValue("new-hashed-password");
+      // Otro ya lo consumió entre la lectura y la escritura.
+      mockPasswordResetRepository.update.mockResolvedValue({
+        affected: 0,
+      } as any);
+
+      await expect(service.resetPassword(resetDto)).rejects.toThrow(
+        "Token inválido o expirado"
+      );
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
     });
 
     it("debería lanzar BadRequestException con token inválido", async () => {
@@ -878,7 +1006,12 @@ describe("AuthService", () => {
       expect(mockUserRepository.update).toHaveBeenCalledWith(mockUser.id, {
         password: "new-hashed-password",
       });
-      expect(mockAuditLogRepository.create).toHaveBeenCalled();
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: "PASSWORD_CHANGED",
+        entity: "users",
+        entityId: mockUser.id,
+      });
       expect(result.message).toBe("Contraseña actualizada correctamente");
     });
 
@@ -1011,6 +1144,7 @@ describe("AuthService", () => {
             role: Role.OWNER,
             businessId: "business-123",
             active: true,
+            acceptedAt: new Date(),
           } as any,
         ],
       };
@@ -1031,6 +1165,7 @@ describe("AuthService", () => {
             role: null as any,
             businessId: null as any,
             active: true,
+            acceptedAt: new Date(),
           } as any,
         ],
       };
@@ -1041,6 +1176,29 @@ describe("AuthService", () => {
       const payload = mockJwtService.sign.mock.calls[0][0] as any;
       expect(payload.role).toBe(Role.CLIENT);
       expect(payload.businessId).toBeUndefined();
+    });
+
+    // Una invitación sin aceptar no debe conceder acceso al negocio.
+    it("ignora la membresía pendiente (acceptedAt null) en el token", async () => {
+      const userWithPending = {
+        ...mockUser,
+        memberships: [
+          {
+            role: Role.ADMIN,
+            businessId: "business-123",
+            active: true,
+            acceptedAt: null,
+          } as any,
+        ],
+      };
+      mockJwtService.sign.mockReturnValue("mock-token");
+
+      await (service as any).generateTokens(userWithPending);
+
+      const payload = mockJwtService.sign.mock.calls[0][0] as any;
+      expect(payload.role).toBe(Role.CLIENT);
+      expect(payload.businessId).toBeUndefined();
+      expect(payload.businessIds).toEqual([]);
     });
   });
 
@@ -1062,7 +1220,7 @@ describe("AuthService", () => {
         entity: "users",
         entityId: mockUser.id,
       });
-      expect(mockAuditLogRepository.save).toHaveBeenCalled();
+      expect(mockAuditLogRepository.save).toHaveBeenCalledWith(mockAuditLog);
     });
   });
 
@@ -1075,31 +1233,97 @@ describe("AuthService", () => {
       usedAt: null,
     };
 
-    it("marca el correo como verificado y gasta el token", async () => {
+    const CONTRASENA = "Elegida2026!";
+
+    beforeEach(() => {
+      mockEmailVerificationRepository.update.mockResolvedValue({
+        affected: 1,
+      } as any);
+      (bcrypt.hash as jest.Mock).mockResolvedValue("hash-elegido");
+      mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
+      mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
+    });
+
+    it("confirma el correo con la contraseña que elige quien lo confirma", async () => {
       mockEmailVerificationRepository.findOne.mockResolvedValue(
         verificacion as any
       );
-      mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
-      mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
 
-      const result = await service.verifyEmail("token-bueno");
+      const result = await service.verifyEmail("token-bueno", CONTRASENA);
 
+      expect(bcrypt.hash).toHaveBeenCalledWith(CONTRASENA, 12);
       expect(mockUserRepository.update).toHaveBeenCalledWith(mockUser.id, {
         emailVerified: true,
+        password: "hash-elegido",
       });
-      expect(mockEmailVerificationRepository.update).toHaveBeenCalledWith(
-        verificacion.id,
-        expect.objectContaining({ usedAt: expect.any(Date) })
-      );
       expect(result.message).toContain("Correo confirmado");
+    });
+
+    it("gasta el token solo si sigue sin usar, y anula los demás", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+
+      await service.verifyEmail("token-bueno", CONTRASENA);
+
+      expect(mockEmailVerificationRepository.update).toHaveBeenCalledWith(
+        { id: verificacion.id, usedAt: IsNull() },
+        { usedAt: expect.any(Date) }
+      );
+      expect(mockEmailVerificationRepository.update).toHaveBeenCalledWith(
+        { userId: mockUser.id, usedAt: IsNull() },
+        { usedAt: expect.any(Date) }
+      );
+    });
+
+    it("de dos envíos simultáneos del mismo enlace, solo uno fija la contraseña", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+      mockEmailVerificationRepository.update.mockResolvedValue({
+        affected: 0,
+      } as any);
+
+      await expect(
+        service.verifyEmail("token-bueno", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("invalida cualquier sesión abierta con la contraseña anterior", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+
+      await service.verifyEmail("token-bueno", CONTRASENA);
+
+      expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
+        mockUser.id
+      );
+    });
+
+    it("dice si el enlace sirve sin gastarlo", async () => {
+      mockEmailVerificationRepository.findOne.mockResolvedValue(
+        verificacion as any
+      );
+
+      await expect(
+        service.tokenDeVerificacionValido("token-bueno")
+      ).resolves.toEqual({ valido: true });
+      expect(mockEmailVerificationRepository.update).not.toHaveBeenCalled();
+
+      mockEmailVerificationRepository.findOne.mockResolvedValue(null);
+      await expect(
+        service.tokenDeVerificacionValido("token-malo")
+      ).resolves.toEqual({ valido: false });
     });
 
     it("rechaza un token desconocido", async () => {
       mockEmailVerificationRepository.findOne.mockResolvedValue(null);
 
-      await expect(service.verifyEmail("token-malo")).rejects.toThrow(
-        BadRequestException
-      );
+      await expect(
+        service.verifyEmail("token-malo", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
     });
 
     it("rechaza un token ya gastado", async () => {
@@ -1108,9 +1332,9 @@ describe("AuthService", () => {
         usedAt: new Date(),
       } as any);
 
-      await expect(service.verifyEmail("token-bueno")).rejects.toThrow(
-        BadRequestException
-      );
+      await expect(
+        service.verifyEmail("token-bueno", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
     });
 
     it("rechaza un token vencido", async () => {
@@ -1119,9 +1343,9 @@ describe("AuthService", () => {
         expiresAt: new Date(Date.now() - 1000),
       } as any);
 
-      await expect(service.verifyEmail("token-bueno")).rejects.toThrow(
-        BadRequestException
-      );
+      await expect(
+        service.verifyEmail("token-bueno", CONTRASENA)
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -1162,110 +1386,82 @@ describe("AuthService", () => {
   });
 
   describe("bloqueo por intentos fallidos", () => {
+    const IP = "203.0.113.7";
     const validar = (usuario: any) =>
-      (service as any).validateUser(usuario.email, "Password123");
+      (service as any).validateUser(usuario.email, "Password123", IP);
 
-    it("suma el fallo sin bloquear mientras no llegue al máximo", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        failedLoginAttempts: 1,
-      });
+    it("anota el fallo de la cuenta desde esa IP", async () => {
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
       await expect(validar(mockUser)).rejects.toThrow(UnauthorizedException);
 
-      expect(mockUserRepository.update).toHaveBeenCalledWith(mockUser.id, {
-        failedLoginAttempts: 2,
-      });
+      expect(mockBloqueos.anotarFallo).toHaveBeenCalledWith(mockUser, IP);
     });
 
-    it("bloquea al llegar al máximo, con la espera base el primer bloqueo", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        failedLoginAttempts: MAX_INTENTOS_FALLIDOS - 1,
-      });
+    it.each([
+      ["ip", "USER_LOCKED_OUT_IP"],
+      ["cuenta", "USER_LOCKED_OUT"],
+    ])("deja en la auditoría el bloqueo de %s", async (motivo, accion) => {
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      mockBloqueos.anotarFallo.mockResolvedValue([motivo]);
       mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
       mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
 
-      const antes = Date.now();
       await expect(validar(mockUser)).rejects.toThrow(UnauthorizedException);
 
-      const cambios = mockUserRepository.update.mock.calls[0][1] as any;
-      expect(cambios.lockoutCount).toBe(1);
-      expect(cambios.lockedUntil.getTime() - antes).toBeGreaterThanOrEqual(
-        BLOQUEO_BASE_MINUTOS * 60000 - 1000
-      );
-    });
-
-    it("dobla la espera en cada bloqueo encadenado, hasta el tope", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        failedLoginAttempts: MAX_INTENTOS_FALLIDOS - 1,
-        lockoutCount: 99,
+      expect(mockAuditLogRepository.create).toHaveBeenCalledWith({
+        userId: mockUser.id,
+        action: accion,
+        entity: "users",
+        entityId: mockUser.id,
       });
-      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
-      mockAuditLogRepository.create.mockReturnValue(mockAuditLog);
-      mockAuditLogRepository.save.mockResolvedValue(mockAuditLog);
-
-      const antes = Date.now();
-      await expect(validar(mockUser)).rejects.toThrow(UnauthorizedException);
-
-      const cambios = mockUserRepository.update.mock.calls[0][1] as any;
-      expect(cambios.lockedUntil.getTime() - antes).toBeLessThanOrEqual(
-        BLOQUEO_MAXIMO_MINUTOS * 60000 + 1000
-      );
     });
 
     it("rechaza el intento mientras el bloqueo sigue vigente", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        lockedUntil: new Date(Date.now() + 5 * 60000),
-      });
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      mockBloqueos.bloqueoVigente.mockResolvedValue(
+        new Date(Date.now() + 5 * 60000)
+      );
 
-      await expect(validar(mockUser)).rejects.toThrow("Cuenta bloqueada");
+      await expect(validar(mockUser)).rejects.toThrow("Acceso bloqueado");
+      expect(mockBloqueos.bloqueoVigente).toHaveBeenCalledWith(mockUser, IP);
+      expect(mockBloqueos.limpiarTrasAcceso).not.toHaveBeenCalled();
     });
 
-    it("no le dice a quien falla la contraseña que la cuenta está bloqueada", async () => {
+    it("no le dice a quien falla la contraseña que el acceso está bloqueado", async () => {
       // El mensaje de bloqueo revela que ese correo tiene cuenta, así que solo
       // lo ve quien ya ha demostrado conocer la contraseña.
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        lockedUntil: new Date(Date.now() + 5 * 60000),
-      });
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      mockBloqueos.bloqueoVigente.mockResolvedValue(
+        new Date(Date.now() + 5 * 60000)
+      );
 
       await expect(validar(mockUser)).rejects.toThrow(/no son correctos/);
     });
 
     it("no alarga el bloqueo con los intentos de quien prueba a ciegas", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        failedLoginAttempts: MAX_INTENTOS_FALLIDOS - 1,
-        lockedUntil: new Date(Date.now() + 5 * 60000),
-      });
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      mockBloqueos.bloqueoVigente.mockResolvedValue(
+        new Date(Date.now() + 5 * 60000)
+      );
 
       await expect(validar(mockUser)).rejects.toThrow(/no son correctos/);
 
-      expect(mockUserRepository.update).not.toHaveBeenCalled();
+      expect(mockBloqueos.anotarFallo).not.toHaveBeenCalled();
     });
 
-    it("limpia los fallos tras un acceso correcto", async () => {
-      mockUserRepository.findOne.mockResolvedValue({
-        ...mockUser,
-        failedLoginAttempts: 3,
-      });
+    it("limpia los fallos de esa IP tras un acceso correcto", async () => {
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
       await validar(mockUser);
 
-      expect(mockUserRepository.update).toHaveBeenCalledWith(mockUser.id, {
-        failedLoginAttempts: 0,
-        lockoutCount: 0,
-        lockedUntil: null,
-      });
+      expect(mockBloqueos.limpiarTrasAcceso).toHaveBeenCalledWith(mockUser, IP);
     });
 
     it("no deja entrar a una cuenta sin confirmar", async () => {

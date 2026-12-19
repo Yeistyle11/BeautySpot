@@ -23,10 +23,8 @@ import { ChangePasswordDto } from "./dto/change-password.dto";
 import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { Role, IJwtPayload, Membresia } from "@beautyspot/shared-types";
 import {
-  BLOQUEO_BASE_MINUTOS,
-  BLOQUEO_MAXIMO_MINUTOS,
+  HORAS_ALTA_DE_STAFF,
   HORAS_VERIFICACION_CORREO,
-  MAX_INTENTOS_FALLIDOS,
 } from "@beautyspot/shared-constants";
 import { EmailVerification } from "../../entities/email-verification.entity";
 import { EventNames } from "@beautyspot/event-types";
@@ -35,8 +33,12 @@ import {
   assertJwtSecret,
   TokenVersionStore,
   TOKEN_VERSION_DEFAULT,
+  IP_DESCONOCIDA,
+  secretosJwtVigentes,
+  probarSecretos,
 } from "@beautyspot/nest-common";
 import { toSafeUser, SafeUser } from "../users/dto/user-response.dto";
+import { BloqueosDeAccesoService } from "./bloqueos-de-acceso.service";
 
 /**
  * Lo que responde el alta, exista ya la cuenta o no. Es el mismo mensaje a
@@ -79,7 +81,8 @@ export class AuthService {
     private readonly dataSource: DataSource,
     private readonly outboxService: OutboxService,
     private readonly refreshTokens: RefreshTokenStore,
-    private readonly tokenVersionStore: TokenVersionStore
+    private readonly tokenVersionStore: TokenVersionStore,
+    private readonly bloqueos: BloqueosDeAccesoService
   ) {}
 
   /**
@@ -184,35 +187,70 @@ export class AuthService {
     });
   }
 
-  /** Marca el correo como verificado y gasta el token. */
-  async verifyEmail(token: string): Promise<{ message: string }> {
+  /** Busca el enlace de confirmación si sigue sin usar y sin vencer. */
+  private async verificacionVigente(
+    token: string
+  ): Promise<EmailVerification | null> {
     const verificacion = await this.emailVerificationRepository.findOne({
       where: { tokenHash: hashResetToken(token) },
     });
-
     if (
       !verificacion ||
       verificacion.usedAt ||
       verificacion.expiresAt.getTime() <= Date.now()
     ) {
+      return null;
+    }
+    return verificacion;
+  }
+
+  /** Indica si el enlace de confirmación sirve todavía, sin consumirlo. */
+  async tokenDeVerificacionValido(token: string): Promise<{ valido: boolean }> {
+    return { valido: Boolean(await this.verificacionVigente(token)) };
+  }
+
+  /** Confirma el correo y fija la contraseña elegida al confirmar. */
+  async verifyEmail(
+    token: string,
+    password: string
+  ): Promise<{ message: string }> {
+    const verificacion = await this.verificacionVigente(token);
+    if (!verificacion) {
       throw new BadRequestException("El enlace no es válido o ya venció");
     }
 
+    const hashedPassword = await bcrypt.hash(password, this.getSaltRounds());
+
     await this.dataSource.transaction(async (manager) => {
-      await manager
-        .getRepository(User)
-        .update(verificacion.userId, { emailVerified: true });
-      await manager
-        .getRepository(EmailVerification)
-        .update(verificacion.id, { usedAt: new Date() });
+      const repo = manager.getRepository(EmailVerification);
+      const usadoEn = new Date();
+      // Solo consume el enlace si sigue sin usar.
+      const { affected } = await repo.update(
+        { id: verificacion.id, usedAt: IsNull() },
+        { usedAt: usadoEn }
+      );
+      if (!affected) {
+        throw new BadRequestException("El enlace no es válido o ya venció");
+      }
+      await manager.getRepository(User).update(verificacion.userId, {
+        emailVerified: true,
+        password: hashedPassword,
+      });
+      // Anula los demás enlaces pendientes de la cuenta.
+      await repo.update(
+        { userId: verificacion.userId, usedAt: IsNull() },
+        { usedAt: usadoEn }
+      );
+      await this.logAction(
+        verificacion.userId,
+        "EMAIL_VERIFIED",
+        "users",
+        verificacion.userId,
+        manager
+      );
     });
 
-    await this.logAction(
-      verificacion.userId,
-      "EMAIL_VERIFIED",
-      "users",
-      verificacion.userId
-    );
+    await this.tokenVersionStore.bumpVersion(verificacion.userId);
     return { message: "Correo confirmado: ya puedes iniciar sesión" };
   }
 
@@ -234,31 +272,18 @@ export class AuthService {
     return generico;
   }
 
-  /** Valida credenciales y emite un nuevo par de tokens para el usuario. */
-  async login(dto: LoginDto): Promise<{
+  /** Valida credenciales desde `ip` y emite un nuevo par de tokens. */
+  async login(
+    dto: LoginDto,
+    ip: string = IP_DESCONOCIDA
+  ): Promise<{
     user: SafeUser;
     accessToken: string;
     refreshToken: string;
   }> {
-    const user = await this.validateUser(dto.email, dto.password);
+    const user = await this.validateUser(dto.email, dto.password, ip);
 
-    // La traza y el aviso salen por el outbox, en la misma escritura.
-    await this.dataSource.transaction(async (manager) => {
-      await this.logAction(
-        user.id,
-        "USER_LOGGED_IN",
-        "users",
-        user.id,
-        manager
-      );
-
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_USER_LOGGED_IN,
-        aggregateType: "users",
-        aggregateId: user.id,
-        payload: { userId: user.id, email: user.email },
-      });
-    });
+    await this.logAction(user.id, "USER_LOGGED_IN", "users", user.id);
 
     const { accessToken, refreshToken } = await this.generateTokens(user);
     return { user: toSafeUser(user), accessToken, refreshToken };
@@ -274,12 +299,12 @@ export class AuthService {
   ): Promise<{ accessToken: string; refreshToken: string }> {
     let payload: IJwtPayload;
     try {
-      payload = this.jwtService.verify<IJwtPayload>(token, {
-        secret: assertJwtSecret(
-          this.configService.get<string>("JWT_REFRESH_SECRET"),
-          "JWT_REFRESH_SECRET"
-        ),
-      });
+      // Durante una rotación vale también JWT_REFRESH_SECRET_ANTERIOR: las
+      // sesiones abiertas se renuevan, ya firmadas con el actual.
+      payload = probarSecretos(
+        secretosJwtVigentes(this.configService, "JWT_REFRESH_SECRET"),
+        (secret) => this.jwtService.verify<IJwtPayload>(token, { secret })
+      );
     } catch {
       throw new UnauthorizedException("Refresh token inválido o expirado");
     }
@@ -381,6 +406,52 @@ export class AuthService {
     return { message: "Si el email existe, recibirás instrucciones" };
   }
 
+  /**
+   * Crea el enlace de 72 h con el que alguien del equipo elige su contraseña y
+   * encola su correo, en la transacción del alta.
+   */
+  async emitirAltaDeStaff(
+    manager: EntityManager,
+    user: User,
+    businessId: string
+  ): Promise<void> {
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(
+      Date.now() + HORAS_ALTA_DE_STAFF * 60 * 60 * 1000
+    );
+
+    const resetRepo = manager.getRepository(PasswordReset);
+    await resetRepo.save(
+      resetRepo.create({
+        userId: user.id,
+        tokenHash: hashResetToken(rawToken),
+        expiresAt,
+      })
+    );
+
+    await this.outboxService.enqueue(manager, {
+      eventType: EventNames.AUTH_STAFF_ALTA,
+      aggregateType: "users",
+      aggregateId: user.id,
+      payload: {
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        businessId,
+        token: rawToken,
+        expiresAt: expiresAt.toISOString(),
+      },
+    });
+  }
+
+  /** Hash de una contraseña aleatoria, con la que nadie puede entrar. */
+  async contrasenaInservible(): Promise<string> {
+    return bcrypt.hash(
+      crypto.randomBytes(32).toString("hex"),
+      this.getSaltRounds()
+    );
+  }
+
   /** Indica si el token de recuperación sirve todavía, sin consumirlo. */
   async tokenDeReseteoValido(token: string): Promise<{ valido: boolean }> {
     const reset = await this.passwordResetRepository.findOne({
@@ -426,10 +497,26 @@ export class AuthService {
     await this.dataSource.transaction(async (manager) => {
       const userRepo = manager.getRepository(User);
       const resetRepo = manager.getRepository(PasswordReset);
-      await userRepo.update(reset.userId, { password: hashedPassword });
+      const usadoEn = new Date();
+      // El token se consume condicionado a que siga sin usar: de dos
+      // peticiones a la vez con el mismo enlace, solo una cambia la contraseña.
+      const { affected } = await resetRepo.update(
+        { id: reset.id, usedAt: IsNull() },
+        { usedAt: usadoEn }
+      );
+      if (!affected) {
+        throw new BadRequestException("Token inválido o expirado");
+      }
+      // Usar el enlace también confirma el correo.
+      await userRepo.update(reset.userId, {
+        password: hashedPassword,
+        emailVerified: true,
+      });
+      // Levanta los bloqueos de todas las IP.
+      await this.bloqueos.levantarTodos(manager, reset.userId);
       await resetRepo.update(
         { userId: reset.userId, usedAt: IsNull() },
-        { usedAt: new Date() }
+        { usedAt: usadoEn }
       );
 
       await this.logAction(
@@ -506,7 +593,11 @@ export class AuthService {
    * Compara siempre contra un hash —el real o uno señuelo— para que el tiempo
    * de respuesta no permita enumerar cuentas.
    */
-  private async validateUser(email: string, password: string): Promise<User> {
+  private async validateUser(
+    email: string,
+    password: string,
+    ip: string = IP_DESCONOCIDA
+  ): Promise<User> {
     const user = await this.userRepository.findOne({
       where: { email },
       relations: ["memberships"],
@@ -514,12 +605,22 @@ export class AuthService {
 
     const hashToCompare = user?.password ?? (await this.getDecoyHash());
     const isPasswordValid = await bcrypt.compare(password, hashToCompare);
+    const bloqueadoHasta = user
+      ? await this.bloqueos.bloqueoVigente(user, ip)
+      : null;
 
     if (!user || !isPasswordValid) {
-      // Mientras dura un bloqueo no se suman intentos: si no, quien prueba a
-      // ciegas podría mantener la cuenta bloqueada para siempre.
-      if (user && !this.estaBloqueada(user)) {
-        await this.anotarFalloDeAcceso(user);
+      // No suma fallos mientras dura el bloqueo.
+      if (user && !bloqueadoHasta) {
+        const bloqueados = await this.bloqueos.anotarFallo(user, ip);
+        for (const motivo of bloqueados) {
+          await this.logAction(
+            user.id,
+            motivo === "ip" ? "USER_LOCKED_OUT_IP" : "USER_LOCKED_OUT",
+            "users",
+            user.id
+          );
+        }
       }
       // El mensaje no dice cual de los dos falla.
       throw new UnauthorizedException(
@@ -529,7 +630,14 @@ export class AuthService {
 
     // Después de comprobar la contraseña: decirle a quien no la ha acertado
     // que la cuenta está bloqueada revela que ese correo tiene cuenta.
-    this.rechazarSiEstaBloqueada(user);
+    if (bloqueadoHasta) {
+      const minutos = Math.ceil(
+        (bloqueadoHasta.getTime() - Date.now()) / 60000
+      );
+      throw new UnauthorizedException(
+        `Acceso bloqueado por varios intentos fallidos. Vuelve a intentarlo en ${conCantidad(minutos, "minuto", "minutos")} o recupera tu contraseña.`
+      );
+    }
     if (!user.active) {
       throw new UnauthorizedException(MENSAJE_CUENTA_DESACTIVADA);
     }
@@ -539,63 +647,8 @@ export class AuthService {
       );
     }
 
-    await this.limpiarFallosDeAcceso(user);
+    await this.bloqueos.limpiarTrasAcceso(user, ip);
     return user;
-  }
-
-  /** Si la cuenta sigue dentro de su ventana de bloqueo. */
-  private estaBloqueada(user: User): boolean {
-    return !!user.lockedUntil && user.lockedUntil.getTime() > Date.now();
-  }
-
-  /** Corta el intento mientras el bloqueo siga vigente. */
-  private rechazarSiEstaBloqueada(user: User): void {
-    const hasta = user.lockedUntil;
-    if (!hasta || hasta.getTime() <= Date.now()) return;
-
-    const minutos = Math.ceil((hasta.getTime() - Date.now()) / 60000);
-    throw new UnauthorizedException(
-      `Cuenta bloqueada por varios intentos fallidos. Vuelve a intentarlo en ${conCantidad(minutos, "minuto", "minutos")}.`
-    );
-  }
-
-  /**
-   * Suma un fallo y bloquea la cuenta al llegar al máximo. Cada bloqueo
-   * encadenado dobla la espera del siguiente, hasta el tope.
-   */
-  private async anotarFalloDeAcceso(user: User): Promise<void> {
-    const intentos = user.failedLoginAttempts + 1;
-
-    if (intentos < MAX_INTENTOS_FALLIDOS) {
-      await this.userRepository.update(user.id, {
-        failedLoginAttempts: intentos,
-      });
-      return;
-    }
-
-    const bloqueos = user.lockoutCount + 1;
-    const minutos = Math.min(
-      BLOQUEO_BASE_MINUTOS * 2 ** (bloqueos - 1),
-      BLOQUEO_MAXIMO_MINUTOS
-    );
-
-    await this.userRepository.update(user.id, {
-      failedLoginAttempts: 0,
-      lockoutCount: bloqueos,
-      lockedUntil: new Date(Date.now() + minutos * 60000),
-    });
-    await this.logAction(user.id, "USER_LOCKED_OUT", "users", user.id);
-  }
-
-  /** Devuelve la cuenta a su estado limpio tras un acceso correcto. */
-  private async limpiarFallosDeAcceso(user: User): Promise<void> {
-    if (user.failedLoginAttempts === 0 && user.lockoutCount === 0) return;
-
-    await this.userRepository.update(user.id, {
-      failedLoginAttempts: 0,
-      lockoutCount: 0,
-      lockedUntil: null,
-    });
   }
 
   /**
@@ -625,6 +678,7 @@ export class AuthService {
           businessId: string;
           role: string;
           active: boolean;
+          acceptedAt: Date | null;
         }>;
       }
     ).memberships;
@@ -636,7 +690,8 @@ export class AuthService {
         memberships: [] as Membresia[],
       };
     }
-    const active = memberships.filter((m) => m.active);
+    // Una invitación sin aceptar (acceptedAt null) no concede acceso todavía.
+    const active = memberships.filter((m) => m.active && m.acceptedAt);
     const primary = active[0];
     return {
       role: primary?.role || Role.CLIENT,

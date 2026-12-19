@@ -34,10 +34,12 @@
     "typeorm": "^0.3.20"
   },
   "peerDependencies": {
+    "@golevelup/nestjs-rabbitmq": "^9.0.2",
     "@nestjs/typeorm": "^11.0.3",
     "typeorm": "^0.3.20"
   },
   "devDependencies": {
+    "@golevelup/nestjs-rabbitmq": "^9.0.2",
     "@nestjs/testing": "^11.1.28",
     "@types/amqplib": "^0.10.8",
     "@types/express": "^5.0.0",
@@ -48,5 +50,10 @@
     "jest": "^29.7.0",
     "ts-jest": "^29.2.5",
     "typescript": "^5.6.3"
+  },
+  "peerDependenciesMeta": {
+    "@golevelup/nestjs-rabbitmq": {
+      "optional": true
+    }
   }
 }

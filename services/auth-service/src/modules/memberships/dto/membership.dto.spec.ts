@@ -1,6 +1,6 @@
 import { BadRequestException, ValidationPipe } from "@nestjs/common";
 import { Role } from "@beautyspot/shared-types";
-import { CrearMembresiaInternaDto } from "./membership.dto";
+import { CrearMembresiaInternaDto, puedeAsignarRol } from "./membership.dto";
 
 // Mismo pipe que monta createMicroserviceApp.
 const pipe = new ValidationPipe({
@@ -51,5 +51,24 @@ describe("CrearMembresiaInternaDto", () => {
     await expect(
       pipe.transform({ ...alta, invitedBy: 7 }, metadata)
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe("puedeAsignarRol", () => {
+  it("solo el OWNER y el SUPER_ADMIN pueden conceder OWNER", () => {
+    expect(puedeAsignarRol(Role.OWNER, Role.OWNER)).toBe(true);
+    expect(puedeAsignarRol(Role.SUPER_ADMIN, Role.OWNER)).toBe(true);
+    expect(puedeAsignarRol(Role.ADMIN, Role.OWNER)).toBe(false);
+  });
+
+  it("cualquier administrador puede asignar los demás roles", () => {
+    for (const rol of [
+      Role.ADMIN,
+      Role.PROFESSIONAL,
+      Role.RECEPTIONIST,
+      Role.CLIENT,
+    ]) {
+      expect(puedeAsignarRol(Role.ADMIN, rol)).toBe(true);
+    }
   });
 });

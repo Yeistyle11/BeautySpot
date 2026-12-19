@@ -12,6 +12,7 @@ import { InvoiceItemEntity } from "./invoice-item.entity";
  * del negocio —cada uno lleva su propia serie— y no de la tabla.
  */
 @Entity("invoices")
+@Index("idx_invoices_cliente", ["clientId"])
 // Un cobro se factura una vez: anulada la factura se puede volver a emitir,
 // que es la única forma de corregir una mal emitida.
 @Index("uq_invoices_cobro", ["paymentId"], {

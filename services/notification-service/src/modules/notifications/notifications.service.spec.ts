@@ -76,6 +76,30 @@ describe("NotificationsService", () => {
       expect(mockRepo.save).toHaveBeenCalledWith(mockNotification);
     });
 
+    it("con manager escribe dentro de la transacción de quien llama", async () => {
+      const repoDeLaTransaccion = {
+        create: jest.fn().mockReturnValue(mockNotification),
+        save: jest.fn().mockResolvedValue(mockNotification),
+      };
+      const manager = {
+        getRepository: jest.fn().mockReturnValue(repoDeLaTransaccion),
+      };
+
+      await service.create(
+        {
+          businessId: "business-123",
+          userId: "user-123",
+          type: NotificationType.APPOINTMENT_CONFIRMED,
+          title: "t",
+          message: "m",
+        },
+        manager as never
+      );
+
+      expect(repoDeLaTransaccion.save).toHaveBeenCalledWith(mockNotification);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
     it("debería usar canal especificado si se proporciona", async () => {
       const data = {
         businessId: "business-123",

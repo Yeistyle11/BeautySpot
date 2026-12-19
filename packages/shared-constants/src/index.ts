@@ -9,6 +9,9 @@ export const PROXY_TIMEOUT_MS = 10_000;
  */
 export const PROXY_TIMEOUT_SUBIDA_MS = 30_000;
 
+/** Lo que el gateway resta a su tiempo límite al fijar el `x-deadline`. */
+export const PROXY_MARGEN_DEADLINE_MS = 500;
+
 /**
  * Lo más que el gateway deja pasar en una petición multipart: la imagen más el
  * margen del propio formato. Lo que pase de ahí no llega a ningún servicio.
@@ -156,8 +159,17 @@ export const MENSAJE_TELEFONO =
 /** Horas que vale el enlace de confirmación de correo. */
 export const HORAS_VERIFICACION_CORREO = 24;
 
-/** Fallos de contraseña seguidos que bloquean la cuenta. */
+/** Fallos de contraseña seguidos que bloquean la cuenta desde una IP. */
 export const MAX_INTENTOS_FALLIDOS = 5;
+
+/** Fallos seguidos que bloquean una cuenta desde todas las IP. */
+export const MAX_INTENTOS_FALLIDOS_CUENTA = 50;
+
+/** Horas mínimas entre dos avisos de bloqueo al titular de una cuenta. */
+export const HORAS_ENTRE_AVISOS_DE_BLOQUEO = 1;
+
+/** Horas que vale el enlace con el que alguien del equipo elige su contraseña. */
+export const HORAS_ALTA_DE_STAFF = 72;
 
 /** Minutos que dura el primer bloqueo; los siguientes doblan la espera. */
 export const BLOQUEO_BASE_MINUTOS = 15;

@@ -57,13 +57,13 @@ describe("CloseSessionDto", () => {
 describe("RegisterMovementDto", () => {
   // Una salida se declara con `type`, no escribiendo el importe en negativo:
   // admitirlo dejaria dos formas de decir lo mismo y una de ellas suma al reves.
-  it("rechaza un importe negativo", async () => {
+  it.each([-1000, 0])("rechaza un importe de %i", async (amount) => {
     expect(
       await erroresDe(
         RegisterMovementDto,
-        { type: CashMovementType.OUT, amount: -1000, concept: "Compra" },
+        { type: CashMovementType.OUT, amount, concept: "Compra" },
         "amount"
       )
-    ).toEqual(["El monto del movimiento no puede ser negativo"]);
+    ).toEqual(["El monto del movimiento tiene que ser mayor que 0"]);
   });
 });

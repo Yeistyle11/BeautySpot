@@ -1,6 +1,6 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
-import { DataSource } from "typeorm";
+import { DataSource, Not, IsNull } from "typeorm";
 import { ConfigService } from "@nestjs/config";
 import { UsersService } from "./users.service";
 import { User } from "../../entities/user.entity";
@@ -19,6 +19,7 @@ import {
 } from "@beautyspot/nest-common";
 import { CreateStaffDto } from "./dto/create-staff.dto";
 import { UpdateStaffDto } from "./dto/update-staff.dto";
+import { AuthService } from "../auth/auth.service";
 
 describe("UsersService", () => {
   let service: UsersService;
@@ -28,6 +29,12 @@ describe("UsersService", () => {
   let mockAuditLogRepository: jest.Mocked<any>;
   let mockTokenVersionStore: jest.Mocked<TokenVersionStore>;
   let mockOutboxUsers: { enqueue: jest.Mock };
+  let mockAuthService: {
+    forgotPassword: jest.Mock;
+    resendVerification: jest.Mock;
+    contrasenaInservible: jest.Mock;
+    emitirAltaDeStaff: jest.Mock;
+  };
 
   const mockUser: User = {
     id: "user-123",
@@ -44,6 +51,7 @@ describe("UsersService", () => {
     failedLoginAttempts: 0,
     lockedUntil: null,
     lockoutCount: 0,
+    ultimoAvisoDeBloqueo: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     memberships: [],
@@ -74,7 +82,9 @@ describe("UsersService", () => {
     } as any;
 
     mockMembershipRepository = {
-      find: jest.fn(),
+      // Sin otras membresías: la cuenta es solo de este negocio.
+      find: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
       findOne: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
@@ -104,10 +114,17 @@ describe("UsersService", () => {
     mockOutboxUsers = { enqueue: jest.fn().mockResolvedValue(undefined) };
     // Los nombres de negocio los resuelve core; por defecto no devuelve ninguno.
     mockHttpUsers = { enviar: jest.fn().mockResolvedValue([]) };
+    mockAuthService = {
+      forgotPassword: jest.fn().mockResolvedValue({ message: "ok" }),
+      resendVerification: jest.fn().mockResolvedValue({ message: "ok" }),
+      contrasenaInservible: jest.fn().mockResolvedValue("hash-inservible"),
+      emitirAltaDeStaff: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         { provide: OutboxService, useValue: mockOutboxUsers },
+        { provide: AuthService, useValue: mockAuthService },
         {
           // Los nombres de negocio los resuelve core; aquí basta con que no
           // devuelva ninguno.
@@ -301,11 +318,15 @@ describe("UsersService", () => {
     });
 
     it("debería permitir actualizar el avatar", async () => {
-      const updateData = { avatar: "https://example.com/avatar.jpg" };
+      const updateData = {
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
+      };
 
       const updatedUser = {
         ...mockUser,
-        avatar: "https://example.com/avatar.jpg",
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
       } as any;
 
       mockUserRepository.update.mockResolvedValue({ affected: 1 } as any);
@@ -313,7 +334,9 @@ describe("UsersService", () => {
 
       const result = await service.updateProfile("user-123", updateData);
 
-      expect(result.avatar).toBe("https://example.com/avatar.jpg");
+      expect(result.avatar).toBe(
+        "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp"
+      );
     });
 
     it("debería permitir actualizar solo el teléfono", async () => {
@@ -330,11 +353,15 @@ describe("UsersService", () => {
     });
 
     it("debería permitir actualizar el avatar", async () => {
-      const updateData = { avatar: "https://example.com/avatar.jpg" };
+      const updateData = {
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
+      };
 
       const updatedUser = {
         ...mockUser,
-        avatar: "https://example.com/avatar.jpg",
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp",
       } as any;
 
       mockUserRepository.update.mockResolvedValue({ affected: 1 } as any);
@@ -342,14 +369,17 @@ describe("UsersService", () => {
 
       const result = await service.updateProfile("user-123", updateData);
 
-      expect(result.avatar).toBe("https://example.com/avatar.jpg");
+      expect(result.avatar).toBe(
+        "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/22222222-2222-4222-8222-222222222222.webp"
+      );
     });
 
     it("debería actualizar múltiples campos simultáneamente", async () => {
       const updateData = {
         name: "Complete Update",
         phone: "+573001112223",
-        avatar: "https://example.com/new-avatar.jpg",
+        avatar:
+          "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/33333333-3333-4333-8333-333333333333.webp",
       };
 
       const updatedUser = { ...mockUser, ...updateData } as any;
@@ -361,7 +391,9 @@ describe("UsersService", () => {
 
       expect(result.name).toBe("Complete Update");
       expect(result.phone).toBe("+573001112223");
-      expect(result.avatar).toBe("https://example.com/new-avatar.jpg");
+      expect(result.avatar).toBe(
+        "/media/negocios/11111111-1111-4111-8111-111111111111/profesional/33333333-3333-4333-8333-333333333333.webp"
+      );
     });
 
     it("no debería incluir el password en la respuesta", async () => {
@@ -420,7 +452,7 @@ describe("UsersService", () => {
         },
       ]);
       expect(mockMembershipRepository.find).toHaveBeenCalledWith({
-        where: { userId: "user-123", active: true },
+        where: { userId: "user-123", active: true, acceptedAt: Not(IsNull()) },
       });
     });
 
@@ -583,7 +615,6 @@ describe("UsersService", () => {
   describe("createStaff", () => {
     const dto = {
       email: "nuevo@example.com",
-      password: "Secreta123",
       name: "Nuevo Staff",
       phone: "+573000000000",
       role: Role.ADMIN,
@@ -598,7 +629,7 @@ describe("UsersService", () => {
       mockAuditLogRepository.create.mockReturnValue({});
       mockAuditLogRepository.save.mockResolvedValue({});
 
-      const result = await service.createStaff("business-123", dto);
+      const result = await service.createStaff("business-123", dto, Role.OWNER);
 
       expect(mockUserRepository.save).toHaveBeenCalled();
       expect(mockMembershipRepository.save).toHaveBeenCalled();
@@ -608,9 +639,7 @@ describe("UsersService", () => {
       });
     });
 
-    // La cuenta que crea el dueno nace confirmada: no hay correo que su
-    // empleado espere, y el login exige confirmacion.
-    it("la cuenta nace con el correo confirmado", async () => {
+    const darDeAlta = async () => {
       mockUserRepository.findOne.mockResolvedValue(null);
       mockUserRepository.create.mockReturnValue(mockUser);
       mockUserRepository.save.mockResolvedValue(mockUser);
@@ -618,20 +647,46 @@ describe("UsersService", () => {
       mockMembershipRepository.save.mockResolvedValue(mockMembership);
       mockAuditLogRepository.create.mockReturnValue({});
       mockAuditLogRepository.save.mockResolvedValue({});
+      await service.createStaff("business-123", dto, Role.OWNER);
+    };
 
-      await service.createStaff("business-123", dto);
+    it("la cuenta nace sin contraseña usable y con el correo sin confirmar", async () => {
+      await darDeAlta();
 
       expect(mockUserRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ emailVerified: true })
+        expect.objectContaining({
+          password: "hash-inservible",
+          emailVerified: false,
+        })
+      );
+    });
+
+    it("envía a la persona el enlace para elegir su contraseña", async () => {
+      await darDeAlta();
+
+      expect(mockAuthService.emitirAltaDeStaff).toHaveBeenCalledWith(
+        expect.anything(),
+        mockUser,
+        "business-123"
       );
     });
 
     it("lanza Conflict si el email ya está registrado", async () => {
       mockUserRepository.findOne.mockResolvedValue(mockUser);
 
-      await expect(service.createStaff("business-123", dto)).rejects.toThrow(
-        ConflictException
-      );
+      await expect(
+        service.createStaff("business-123", dto, Role.OWNER)
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it("un ADMIN no puede crear una cuenta con rol OWNER", async () => {
+      await expect(
+        service.createStaff(
+          "business-123",
+          { ...dto, role: Role.OWNER },
+          Role.ADMIN
+        )
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
@@ -692,6 +747,76 @@ describe("UsersService", () => {
       });
       expect(result).not.toHaveProperty("password");
     });
+
+    it("prohíbe editar la cuenta del dueño (OWNER)", async () => {
+      mockMembershipRepository.findOne.mockResolvedValue(mockMembership); // OWNER
+
+      await expect(
+        service.updateStaff("user-123", "business-123", {
+          name: "X",
+        } as UpdateStaffDto)
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("exige una membresía activa", async () => {
+      mockMembershipRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateStaff("user-123", "business-123", {
+          name: "X",
+        } as UpdateStaffDto)
+      ).rejects.toThrow(NotFoundException);
+      expect(mockMembershipRepository.findOne).toHaveBeenCalledWith({
+        where: { userId: "user-123", businessId: "business-123", active: true },
+      });
+    });
+
+    // Cambiar el correo es cambiar la identidad de acceso: la cuenta queda sin
+    // verificar, se cierran las sesiones y se manda verificación al correo nuevo.
+    it("al cambiar el email lo deja sin verificar y reenvía verificación", async () => {
+      mockMembershipRepository.findOne.mockResolvedValue(nonOwner);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      mockUserRepository.update.mockResolvedValue({ affected: 1 } as never);
+      mockAuditLogRepository.create.mockReturnValue({});
+      mockAuditLogRepository.save.mockResolvedValue({});
+
+      await service.updateStaff("user-123", "business-123", {
+        email: "nuevo@correo.com",
+      } as UpdateStaffDto);
+
+      expect(mockUserRepository.update).toHaveBeenCalledWith(
+        "user-123",
+        expect.objectContaining({
+          email: "nuevo@correo.com",
+          emailVerified: false,
+        })
+      );
+      expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
+        "user-123"
+      );
+      expect(mockAuthService.resendVerification).toHaveBeenCalledWith(
+        mockUser.email
+      );
+    });
+
+    it("no reverifica si el email no cambia", async () => {
+      mockMembershipRepository.findOne.mockResolvedValue(nonOwner);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      mockUserRepository.update.mockResolvedValue({ affected: 1 } as never);
+      mockAuditLogRepository.create.mockReturnValue({});
+      mockAuditLogRepository.save.mockResolvedValue({});
+
+      await service.updateStaff("user-123", "business-123", {
+        email: mockUser.email,
+        name: "Mismo correo",
+      } as UpdateStaffDto);
+
+      expect(mockAuthService.resendVerification).not.toHaveBeenCalled();
+      expect(mockUserRepository.update).toHaveBeenCalledWith(
+        "user-123",
+        expect.not.objectContaining({ emailVerified: false })
+      );
+    });
   });
 
   describe("adminResetPassword", () => {
@@ -699,7 +824,7 @@ describe("UsersService", () => {
       mockMembershipRepository.findOne.mockResolvedValue(null);
 
       await expect(
-        service.adminResetPassword("user-123", "business-123", "NuevaClave1")
+        service.adminResetPassword("user-123", "business-123")
       ).rejects.toThrow(NotFoundException);
     });
 
@@ -707,29 +832,87 @@ describe("UsersService", () => {
       mockMembershipRepository.findOne.mockResolvedValue(mockMembership); // OWNER
 
       await expect(
-        service.adminResetPassword("user-123", "business-123", "NuevaClave1")
+        service.adminResetPassword("user-123", "business-123")
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it("actualiza la contraseña e invalida sesiones para un no-OWNER", async () => {
+    it("exige una membresía activa", async () => {
       mockMembershipRepository.findOne.mockResolvedValue({
         ...mockMembership,
         role: Role.RECEPTIONIST,
       });
-      mockUserRepository.update.mockResolvedValue({ affected: 1 } as never);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      mockAuditLogRepository.create.mockReturnValue({});
+      mockAuditLogRepository.save.mockResolvedValue({});
+
+      await service.adminResetPassword("user-123", "business-123");
+
+      expect(mockMembershipRepository.findOne).toHaveBeenCalledWith({
+        where: { userId: "user-123", businessId: "business-123", active: true },
+      });
+    });
+
+    // El admin ya no fija la contraseña: se envía un enlace al titular para que
+    // la cambie él, y no se tocan ni el hash ni la versión de token todavía.
+    it("envía el enlace de restablecimiento al correo del titular", async () => {
+      mockMembershipRepository.findOne.mockResolvedValue({
+        ...mockMembership,
+        role: Role.RECEPTIONIST,
+      });
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
       mockAuditLogRepository.create.mockReturnValue({});
       mockAuditLogRepository.save.mockResolvedValue({});
 
       const result = await service.adminResetPassword(
         "user-123",
-        "business-123",
-        "NuevaClave1"
+        "business-123"
       );
 
-      expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
-        "user-123"
+      expect(mockAuthService.forgotPassword).toHaveBeenCalledWith(
+        mockUser.email
       );
-      expect(result.message).toContain("actualizada");
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+      expect(mockTokenVersionStore.bumpVersion).not.toHaveBeenCalled();
+      expect(result.message).toContain("enlace");
+    });
+  });
+
+  describe("updateStaff · cuentas compartidas", () => {
+    const profesional = { ...mockMembership, role: Role.PROFESSIONAL };
+
+    beforeEach(() => {
+      mockMembershipRepository.findOne.mockResolvedValue(profesional);
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+    });
+
+    it("no edita a quien trabaja también en otro negocio", async () => {
+      mockMembershipRepository.find.mockResolvedValue([
+        profesional,
+        { ...profesional, id: "m-2", businessId: "otro-negocio" },
+      ]);
+
+      await expect(
+        service.updateStaff("user-123", "business-123", {
+          email: "atacante@example.com",
+        })
+      ).rejects.toThrow("Trabaja también en otro negocio");
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("no edita a quien es dueño de otro negocio", async () => {
+      mockMembershipRepository.find.mockResolvedValue([
+        profesional,
+        {
+          ...profesional,
+          id: "m-2",
+          businessId: "su-negocio",
+          role: Role.OWNER,
+        },
+      ]);
+
+      await expect(
+        service.updateStaff("user-123", "business-123", { name: "Otro" })
+      ).rejects.toThrow("Es dueño de un negocio");
     });
   });
 
@@ -752,7 +935,7 @@ describe("UsersService", () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it("desactiva cuenta y membresía e invalida sesiones", async () => {
+    it("desactiva la membresía, no la cuenta, e invalida sesiones", async () => {
       mockMembershipRepository.findOne.mockResolvedValue(nonOwner);
       mockUserRepository.update.mockResolvedValue({ affected: 1 } as never);
       mockMembershipRepository.update.mockResolvedValue({
@@ -767,13 +950,34 @@ describe("UsersService", () => {
         false
       );
 
-      expect(mockUserRepository.update).toHaveBeenCalledWith("user-123", {
-        active: false,
-      });
+      expect(mockMembershipRepository.update).toHaveBeenCalledWith(
+        nonOwner.id,
+        { active: false }
+      );
+      // La cuenta es global: desactivarla la sacaría de sus otros negocios.
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
       expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
         "user-123"
       );
       expect(result.message).toContain("desactivada");
+    });
+
+    it("al reactivar no toca la cuenta si tiene otras membresías", async () => {
+      mockMembershipRepository.findOne.mockResolvedValue(nonOwner);
+      mockMembershipRepository.count.mockResolvedValue(1);
+      mockMembershipRepository.update.mockResolvedValue({
+        affected: 1,
+      } as never);
+      mockAuditLogRepository.create.mockReturnValue({});
+      mockAuditLogRepository.save.mockResolvedValue({});
+
+      await service.toggleActive("user-123", "business-123", true);
+
+      expect(mockMembershipRepository.update).toHaveBeenCalledWith(
+        nonOwner.id,
+        { active: true }
+      );
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
     });
 
     it("reactiva la cuenta sin invalidar sesiones", async () => {

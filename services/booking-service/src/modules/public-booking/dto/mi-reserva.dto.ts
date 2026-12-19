@@ -33,7 +33,10 @@ export class MiReservaDto {
   serviceIds!: string[];
   @EsFechaSola() date!: string;
   @EsHoraDelDia() startTime!: string;
-  @IsOptional() @IsString() notes?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: "Las notas no pueden pasar de 1000 caracteres" })
+  notes?: string;
   @IsString({ message: "Escribe tu nombre para reservar" })
   @MaxLength(200, { message: "El nombre no puede pasar de 200 caracteres" })
   guestName!: string;

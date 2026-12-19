@@ -99,14 +99,17 @@ export class CapacidadWorker implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Capacidad de un negocio en un día. Un fallo suyo no puede tumbar la tanda
-   * entera: se registra y el resto sigue.
+   * entera: se registra y el resto sigue. Cada pasada repasa los últimos siete
+   * días, así que el día que falló se completa en la siguiente.
    */
   private async materializarDia(
     businessId: string,
     date: string
   ): Promise<void> {
     try {
-      const capacidad = await this.http.pedirONulo<CapacidadDeProfesional[]>(
+      // pedir, no pedirONulo: que booking no responda es un fallo que se
+      // registra, no un día sin capacidad.
+      const capacidad = await this.http.pedir<CapacidadDeProfesional[]>(
         "booking",
         `/internal/appointments/capacidad?businessId=${businessId}&date=${date}`
       );

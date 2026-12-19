@@ -7,7 +7,7 @@ import { NegocioMetricsService } from "./negocio-metrics.service";
 
 describe("CapacidadWorker", () => {
   let worker: CapacidadWorker;
-  let mockHttp: { pedirONulo: jest.Mock };
+  let mockHttp: { pedir: jest.Mock };
   let mockMetrics: { fijarCapacidadDelDia: jest.Mock };
   let mockDataSource: { query: jest.Mock };
   let config: Record<string, string>;
@@ -26,7 +26,7 @@ describe("CapacidadWorker", () => {
 
   beforeEach(async () => {
     config = {};
-    mockHttp = { pedirONulo: jest.fn().mockResolvedValue(EQUIPO) };
+    mockHttp = { pedir: jest.fn().mockResolvedValue(EQUIPO) };
     mockMetrics = {
       fijarCapacidadDelDia: jest.fn().mockResolvedValue(undefined),
     };
@@ -80,7 +80,7 @@ describe("CapacidadWorker", () => {
     mockDataSource.query.mockResolvedValue(negocios(5));
     let simultaneas = 0;
     let maximo = 0;
-    mockHttp.pedirONulo.mockImplementation(async () => {
+    mockHttp.pedir.mockImplementation(async () => {
       simultaneas++;
       maximo = Math.max(maximo, simultaneas);
       await Promise.resolve();
@@ -91,12 +91,12 @@ describe("CapacidadWorker", () => {
     await worker.materializar();
 
     expect(maximo).toBeGreaterThan(1);
-    expect(mockHttp.pedirONulo).toHaveBeenCalledTimes(5);
+    expect(mockHttp.pedir).toHaveBeenCalledTimes(5);
   });
 
   it("un negocio que falla no se lleva por delante a los demas", async () => {
     mockDataSource.query.mockResolvedValue(negocios(3));
-    mockHttp.pedirONulo.mockImplementation(async (_s: string, ruta: string) => {
+    mockHttp.pedir.mockImplementation(async (_s: string, ruta: string) => {
       if (ruta.includes("negocio-1")) throw new Error("booking no responde");
       return EQUIPO;
     });
@@ -107,7 +107,7 @@ describe("CapacidadWorker", () => {
 
   it("no escribe si booking no devuelve capacidad", async () => {
     mockDataSource.query.mockResolvedValue(negocios(1));
-    mockHttp.pedirONulo.mockResolvedValue(null);
+    mockHttp.pedir.mockResolvedValue(null);
 
     await worker.materializar();
 

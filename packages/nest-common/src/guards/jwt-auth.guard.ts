@@ -13,7 +13,10 @@ import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
 import { SESION_VERIFICABLE_KEY } from "../decorators/sesion-verificable.decorator";
 import { esContextoHttp } from "./http-context";
 import { esRutaInterna } from "./internal-context";
-import { assertJwtSecret } from "../security/assert-jwt-secret";
+import {
+  secretosJwtVigentes,
+  verificarConAlguno,
+} from "../security/secretos-vigentes";
 import {
   TokenVersionStore,
   TOKEN_VERSION_DEFAULT,
@@ -66,16 +69,12 @@ export class JwtAuthGuard implements CanActivate {
       ? authHeader.slice(7)
       : authHeader;
 
-    const secret = assertJwtSecret(
-      this.configService.get<string>("JWT_SECRET"),
-      "JWT_SECRET"
-    );
+    // Durante una rotación vale también JWT_SECRET_ANTERIOR (DEPLOY.md).
+    const secretos = secretosJwtVigentes(this.configService, "JWT_SECRET");
 
     let decoded: jwt.JwtPayload;
     try {
-      decoded = jwt.verify(token, secret, {
-        algorithms: ["HS256"],
-      }) as jwt.JwtPayload;
+      decoded = verificarConAlguno(token, secretos);
     } catch {
       throw new UnauthorizedException("Token inválido o expirado");
     }

@@ -6,8 +6,7 @@ import { CashSessionEntity } from "./cash-session.entity";
 import { CashMovementEntity } from "./cash-movement.entity";
 import { CashMovementType, PaymentMethod } from "@beautyspot/shared-types";
 import { NotFoundException, BadRequestException } from "@nestjs/common";
-import { OutboxService, InternalHttpClient } from "@beautyspot/nest-common";
-import { EventNames } from "@beautyspot/event-types";
+import { InternalHttpClient } from "@beautyspot/nest-common";
 
 describe("CashRegisterService", () => {
   let service: CashRegisterService;
@@ -17,7 +16,6 @@ describe("CashRegisterService", () => {
   let mockMovimientosEnTx: any;
   let mockManager: any;
   let mockDataSource: any;
-  let mockOutbox: jest.Mocked<OutboxService>;
   let mockHttp: { pedirONulo: jest.Mock };
   let mockPagos: { find: jest.Mock };
 
@@ -97,6 +95,12 @@ describe("CashRegisterService", () => {
     // una vez bloqueada, para que ningún cobro se cuele entre la cuenta y el
     // cierre.
     mockMovimientosEnTx = {
+      // Los movimientos manuales se escriben dentro de la transacción; los
+      // tests los preparan en mockMovementRepo.
+      create: jest.fn((datos: unknown) =>
+        mockMovementRepo.create(datos as never)
+      ),
+      save: jest.fn((datos: unknown) => mockMovementRepo.save(datos as never)),
       find: jest.fn(async () => {
         const sesion = await mockSessionRepo.findOne({} as never);
         return (sesion as { movements?: unknown[] } | null)?.movements ?? [];
@@ -115,9 +119,6 @@ describe("CashRegisterService", () => {
       // El resumen consulta los pagos para poner nombre a cada movimiento.
       getRepository: jest.fn().mockReturnValue(mockPagos),
     };
-    mockOutbox = {
-      enqueue: jest.fn().mockResolvedValue(undefined),
-    } as any;
     mockHttp = { pedirONulo: jest.fn().mockResolvedValue([]) };
 
     const module = await Test.createTestingModule({
@@ -132,7 +133,6 @@ describe("CashRegisterService", () => {
           useValue: mockMovementRepo,
         },
         { provide: DataSource, useValue: mockDataSource },
-        { provide: OutboxService, useValue: mockOutbox },
         { provide: InternalHttpClient, useValue: mockHttp },
       ],
     }).compile();
@@ -367,39 +367,23 @@ describe("CashRegisterService", () => {
       ).resolves.toBeDefined();
     });
 
-    it("desglosa el cierre por método de pago", async () => {
-      const sesion = sesionCon([
-        {
-          ...mockMovement,
-          type: CashMovementType.IN,
-          amount: 10000,
-          method: PaymentMethod.CASH,
-        },
-        {
-          ...mockMovement,
-          type: CashMovementType.IN,
-          amount: 40000,
-          method: PaymentMethod.CARD,
-        },
-        {
-          ...mockMovement,
-          type: CashMovementType.OUT,
-          amount: 5000,
-          method: PaymentMethod.CASH,
-        },
-      ]);
-      mockSessionRepo.findOne.mockResolvedValue(sesion);
+    // 0,10 de fondo y 0,20 de entrada contra 0,30 contados.
+    it("con céntimos, la caja que cuadra cierra sin motivo ni descuadre", async () => {
+      mockSessionRepo.findOne.mockResolvedValue({
+        ...sesionCon([
+          { ...mockMovement, type: CashMovementType.IN, amount: 0.2 },
+        ]),
+        openingAmount: 0.1,
+      });
       mockManagerRepo.save.mockImplementation((s: unknown) => s);
 
       await service.closeSession("session-123", "business-123", "user-123", {
-        closingAmount: 55000,
+        closingAmount: 0.3,
       });
 
-      const [, evento] = mockOutbox.enqueue.mock.calls[0];
-      expect(evento.payload.porMetodo).toEqual({
-        CASH: { entradas: 10000, salidas: 5000 },
-        CARD: { entradas: 40000, salidas: 0 },
-      });
+      expect(mockManagerRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedTotal: 0.3, difference: 0 })
+      );
     });
 
     it("cuadra el cajón solo contra el efectivo", async () => {
@@ -444,7 +428,7 @@ describe("CashRegisterService", () => {
       );
     });
 
-    it("lleva el descuadre en el evento de cierre", async () => {
+    it("registra el faltante con signo negativo", async () => {
       mockSessionRepo.findOne.mockResolvedValue(sesionCon([]));
       mockManagerRepo.save.mockImplementation((s: unknown) => s);
 
@@ -453,15 +437,12 @@ describe("CashRegisterService", () => {
         notes: "Descuadre pendiente de revisar",
       });
 
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
-        mockManager,
-        expect.objectContaining({
-          payload: expect.objectContaining({ difference: -1000 }),
-        })
+      expect(mockManagerRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedTotal: 50000, difference: -1000 })
       );
     });
 
-    it("debería cerrar la sesión y encolar el evento en la misma transacción", async () => {
+    it("debería cerrar la sesión dentro de la transacción", async () => {
       const dto = {
         closingAmount: 55000,
         notes: "Cierre del día",
@@ -497,60 +478,6 @@ describe("CashRegisterService", () => {
           closedBy: "user-123",
           closingAmount: dto.closingAmount,
           closedAt: expect.any(Date),
-        })
-      );
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
-        mockManager,
-        expect.objectContaining({
-          eventType: EventNames.PAYMENT_CASH_SESSION_CLOSED,
-          aggregateType: "cash_session",
-          aggregateId: "session-123",
-          payload: expect.objectContaining({
-            sessionId: "session-123",
-            businessId: "business-123",
-            closingAmount: 55000,
-            movementCount: 0,
-          }),
-        })
-      );
-    });
-
-    it("debería calcular totales de movimientos al cerrar", async () => {
-      const dto = { closingAmount: 55000 };
-      const openSession = {
-        ...mockSession,
-        movements: [
-          { ...mockMovement, type: CashMovementType.IN, amount: 10000 },
-          {
-            ...mockMovement,
-            type: CashMovementType.OUT,
-            amount: 5000,
-            id: "movement-456",
-          },
-        ],
-        isOpen: true,
-        initOpenedAt: () => {},
-        generateId: () => {},
-      } as any;
-
-      mockSessionRepo.findOne.mockResolvedValue(openSession);
-      mockManagerRepo.save.mockResolvedValue(openSession);
-
-      await service.closeSession(
-        "session-123",
-        "business-123",
-        "user-123",
-        dto
-      );
-
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
-        mockManager,
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            totalIn: 10000,
-            totalOut: 5000,
-            movementCount: 2,
-          }),
         })
       );
     });
@@ -609,29 +536,6 @@ describe("CashRegisterService", () => {
         where: { cashSessionId: "session-123" },
       });
     });
-
-    it("debería propagar errores de outbox (fail-closed: la tx revierte)", async () => {
-      // Sin movimientos, el fondo de 50.000 es lo esperado: se cuenta eso mismo
-      // para que el cierre cuadre y el único fallo sea el del outbox.
-      const dto = { closingAmount: 50000 };
-      const openSession = {
-        ...mockSession,
-        movements: [],
-        isOpen: true,
-        initOpenedAt: () => {},
-        generateId: () => {},
-      } as any;
-
-      mockSessionRepo.findOne.mockResolvedValue(openSession);
-      mockManagerRepo.save.mockResolvedValue(openSession);
-      mockOutbox.enqueue.mockRejectedValue(new Error("Outbox error"));
-
-      await expect(
-        service.closeSession("session-123", "business-123", "user-123", dto)
-      ).rejects.toThrow("Outbox error");
-
-      expect(mockOutbox.enqueue).toHaveBeenCalled();
-    });
   });
 
   describe("registerMovement", () => {
@@ -653,8 +557,10 @@ describe("CashRegisterService", () => {
         dto
       );
 
+      // Con la sesión bloqueada, igual que el cierre.
       expect(mockSessionRepo.findOne).toHaveBeenCalledWith({
         where: { id: "session-123", businessId: "business-123" },
+        lock: { mode: "pessimistic_write" },
       });
       expect(mockMovementRepo.create).toHaveBeenCalledWith({
         cashSessionId: "session-123",

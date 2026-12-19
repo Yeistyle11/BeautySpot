@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import {
   Injectable,
   NotFoundException,
@@ -65,8 +66,6 @@ export class ReviewsService {
   constructor(
     @InjectRepository(ReviewEntity)
     private readonly repo: Repository<ReviewEntity>,
-    @InjectRepository(ReviewHelpfulEntity)
-    private readonly helpfulRepo: Repository<ReviewHelpfulEntity>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly profilesService: BusinessProfilesService,
@@ -160,13 +159,15 @@ export class ReviewsService {
   }
 
   /**
-   * Borra la reseña del propio autor. El índice único por cita queda libre, así
-   * que puede volver a escribirla.
+   * Borra la reseña del propio autor junto con sus votos y denuncias. El índice
+   * único por cita queda libre, así que puede volver a escribirla.
    */
   async remove(id: string, clientId: string): Promise<void> {
     const review = await this.reseñaPropia(id, clientId);
 
     await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(ReviewHelpfulEntity).delete({ reviewId: id });
+      await manager.getRepository(ReviewReportEntity).delete({ reviewId: id });
       await manager.getRepository(ReviewEntity).delete({ id });
       await this.recalcularMedias(review, manager);
     });
@@ -494,32 +495,46 @@ export class ReviewsService {
     return review;
   }
 
-  /** Marca una reseña como útil por parte de un usuario (idempotente). */
+  /**
+   * Marca una reseña como útil por parte de un usuario (idempotente). El voto
+   * y el contador van juntos: solo suma quien inserta el voto.
+   */
   async markHelpful(reviewId: string, userId: string): Promise<void> {
-    const existing = await this.helpfulRepo.findOne({
-      where: { reviewId, userId },
-    });
-    if (existing) return;
+    await this.dataSource.transaction(async (manager) => {
+      const insercion = await manager
+        .createQueryBuilder()
+        .insert()
+        .into(ReviewHelpfulEntity)
+        .values({ id: randomUUID(), reviewId, userId })
+        .orIgnore()
+        .returning(["id"])
+        .execute();
+      if (insercion.raw.length === 0) return;
 
-    await this.helpfulRepo.save(this.helpfulRepo.create({ reviewId, userId }));
-    await this.repo.increment({ id: reviewId }, "helpfulCount", 1);
+      const { affected } = await manager
+        .getRepository(ReviewEntity)
+        .increment({ id: reviewId }, "helpfulCount", 1);
+      if (!affected) throw new NotFoundException("Reseña no encontrada");
+    });
   }
 
-  /** Quita el voto de "útil" de un usuario sobre una reseña (idempotente). */
+  /**
+   * Quita el voto de "útil" de un usuario sobre una reseña (idempotente): solo
+   * resta quien borra el voto.
+   */
   async unmarkHelpful(reviewId: string, userId: string): Promise<void> {
-    const existing = await this.helpfulRepo.findOne({
-      where: { reviewId, userId },
+    await this.dataSource.transaction(async (manager) => {
+      const { affected } = await manager
+        .getRepository(ReviewHelpfulEntity)
+        .delete({ reviewId, userId });
+      if (!affected) return;
+
+      await manager
+        .getRepository(ReviewEntity)
+        .update(
+          { id: reviewId, helpfulCount: MoreThan(0) },
+          { helpfulCount: () => `"helpful_count" - 1` }
+        );
     });
-    if (!existing) return;
-
-    await this.helpfulRepo.remove(existing);
-
-    // El descuento va condicionado a que quede algo que descontar: `decrement`
-    // resta sin mirar, y un recuento que se descuadre por cualquier motivo se
-    // quedaría en negativo.
-    await this.repo.update(
-      { id: reviewId, helpfulCount: MoreThan(0) },
-      { helpfulCount: () => `"helpful_count" - 1` }
-    );
   }
 }

@@ -23,7 +23,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     // Un manejador de eventos de RabbitMQ no tiene respuesta que escribir: se
-    // relanza para que el consumidor rechace el mensaje y acabe en la DLQ.
+    // relanza para que el consumidor lo reintente y, agotados los reintentos,
+    // lo mande a la cola de fallidos.
     if (host.getType() !== "http") throw exception;
 
     const ctx = host.switchToHttp();

@@ -1,10 +1,11 @@
 import { Exclude } from "class-transformer";
-import { Entity, Column, JoinColumn, ManyToOne } from "typeorm";
+import { Entity, Column, JoinColumn, ManyToOne, Index } from "typeorm";
 import { BaseEntity } from "@beautyspot/database";
 import { User } from "./user.entity";
 
 /** Token de verificación de correo (solo su hash), con vencimiento y marca de uso. */
 @Entity("email_verifications")
+@Index("idx_email_verifications_usuario", ["userId"])
 export class EmailVerification extends BaseEntity {
   @Column({ type: "uuid", name: "user_id" })
   userId!: string;

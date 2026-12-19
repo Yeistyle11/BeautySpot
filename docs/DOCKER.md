@@ -1,34 +1,31 @@
 # Docker en BeautySpot
 
-Qué hay, para qué sirve cada cosa y cómo se usa.
+Qué levanta cada compose, cómo se construyen las imágenes y comandos útiles.
 
 ## Los tres ficheros de Compose
 
-| Fichero                   | Qué levanta                                          | Cuándo se usa                                 |
-| ------------------------- | ---------------------------------------------------- | --------------------------------------------- |
-| `docker-compose.yml`      | Postgres 16, Redis 7, RabbitMQ 3 (**sólo infra**)    | Desarrollo local (`npm run docker:up`)        |
-| `docker-compose.test.yml` | La misma infra en **otros puertos**                  | Tests de integración                          |
-| `docker-compose.prod.yml` | Los 8 servicios + frontend + infra (12 contenedores) | Producción (ver [../DEPLOY.md](../DEPLOY.md)) |
+| Fichero                   | Qué levanta                                                | Para qué                                  |
+| ------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
+| `docker-compose.yml`      | Postgres, Redis y RabbitMQ                                 | Desarrollo (`npm run docker:up`)          |
+| `docker-compose.test.yml` | La misma infraestructura en otros puertos                  | Tests de integración                      |
+| `docker-compose.prod.yml` | Infraestructura + 8 servicios + frontend (12 contenedores) | Producción ([../DEPLOY.md](../DEPLOY.md)) |
 
-Los dos de desarrollo **no levantan los microservicios**: en local corren en el
-host con `npm run dev`. El de producción sí, a partir de las 9 imágenes ya
-construidas, y sólo publica los puertos del gateway y del frontend, ambos en
-`127.0.0.1`.
+Los tres usan las mismas versiones: `postgres:16.16-alpine`,
+`redis:7.4.12-alpine` y `rabbitmq:4.4.2-management-alpine` (también fijadas en
+`.github/workflows/tests.yml`). Subir una es cambiarla en los cuatro sitios.
 
-### Puertos: desarrollo vs test
+En desarrollo y test los microservicios no van en contenedores: corren en el
+host con `npm run dev`. Todos los puertos se publican solo en `127.0.0.1`.
 
-Están deliberadamente separados para poder tener ambos entornos a la vez sin
-pisarse:
+### Puertos y credenciales
 
-| Servicio   | Desarrollo        | Test                |
-| ---------- | ----------------- | ------------------- |
-| PostgreSQL | 5433              | 5434                |
-| Redis      | 6379 (`redis123`) | 6380 (`redis_test`) |
-| RabbitMQ   | 5672 / 15672      | 5673 / 15673        |
+Desarrollo y test usan puertos distintos para poder tener ambos a la vez:
 
-Credenciales de Postgres: `postgres`/`postgres` en desarrollo y
-`postgres`/`postgres_test` en test. RabbitMQ: `beautyspot`/`beautyspot123` y
-`beautyspot_test`/`test123`.
+| Contenedor | Desarrollo                                    | Test                                         |
+| ---------- | --------------------------------------------- | -------------------------------------------- |
+| PostgreSQL | 5433 · `postgres` / `postgres`                | 5434 · `postgres` / `postgres_test`          |
+| Redis      | 6379 · clave `redis123`                       | 6380 · clave `redis_test`                    |
+| RabbitMQ   | 5672 / 15672 · `beautyspot` / `beautyspot123` | 5673 / 15673 · `beautyspot_test` / `test123` |
 
 ## Infraestructura de desarrollo
 
@@ -39,27 +36,20 @@ npm run docker:logs      # docker-compose logs -f
 npm run docker:restart   # docker-compose restart
 ```
 
-En el **primer arranque del volumen** de Postgres se ejecuta
-`infra/docker/postgres/init.sh`, que crea las 7 bases por servicio, cada una con
-su propio usuario (`beautyspot_auth`, `beautyspot_core`, …) dueño únicamente de
-esa base. Si el volumen ya existe, ese script **no** se vuelve a ejecutar: para
-partir de cero hay que borrar el volumen.
+En el primer arranque del volumen de Postgres, `infra/docker/postgres/init.sh`
+crea las 7 bases (`beautyspot_auth`, `beautyspot_core`, …), cada una con un
+usuario del mismo nombre que es su único dueño. Con el volumen ya creado el
+script no vuelve a correr; para empezar de cero hay que borrarlo:
 
 ```bash
 npm run docker:down
-docker volume rm beautyspot_postgres_data
+docker volume rm beautyspot_postgres_data   # el prefijo es el nombre de la carpeta
 npm run docker:up
 ```
 
-Borrar los datos de todo (destructivo):
-
-```bash
-docker compose down -v
-```
+Para borrar también Redis y RabbitMQ: `docker compose down -v`.
 
 ## Infraestructura de test
-
-Los tests de integración (`*.int-test.ts`) corren contra infraestructura real:
 
 ```bash
 docker compose -f docker-compose.test.yml up -d --wait
@@ -67,61 +57,43 @@ npm run test:int --workspace @beautyspot/payment-service
 docker compose -f docker-compose.test.yml down -v
 ```
 
-`--wait` bloquea hasta que los tres healthchecks pasan a _healthy_. Las bases de
-test las crea `infra/docker/postgres/init-test.sql`. Ver [TESTING.md](TESTING.md).
+`--wait` espera a que los tres healthchecks estén en _healthy_. Las bases de test
+las crea `infra/docker/postgres/init-test.sql`. Ver [TESTING.md](TESTING.md).
 
 ## Imágenes de la aplicación
 
-Hay 9 Dockerfile: uno por microservicio y uno para el frontend. Todos son
-multi-stage sobre `node:26.12.1-alpine`, la misma versión que `.nvmrc`.
-
-**El contexto de build tiene que ser la raíz del monorepo**, siempre:
+Hay 9 Dockerfile, uno por microservicio y uno para el frontend, todos
+multi-stage sobre `node:26.12.1-alpine`. **El contexto de build es siempre la
+raíz del monorepo**:
 
 ```bash
-docker build -f services/auth-service/Dockerfile -t beautyspot-auth .
+docker build -f services/auth-service/Dockerfile -t beautyspot-auth-service .
 docker build -f apps/frontend/Dockerfile -t beautyspot-frontend .
 ```
 
-Esto **no** funciona:
+Cada Dockerfile copia el repositorio entero (`COPY . .`), instala y compila con
+`npx turbo run build --filter=@beautyspot/<paquete>`, que arrastra los paquetes
+`@beautyspot/*` de los que depende. Con el contexto en la carpeta del servicio
+esos paquetes no existen y el build falla. La imagen final corre como `node` y
+trae un `HEALTHCHECK` contra `/health`.
 
-```bash
-cd services/auth-service && docker build .   # ✗ no resuelve @beautyspot/*
-```
+Como se copia todo el repositorio, cualquier fichero que entre en el contexto
+invalida la caché de todas las imágenes. `.dockerignore` deja fuera
+`node_modules`, `dist`, `.next`, `coverage`, `.git`, `.github`, logs y los
+`.env` (salvo los `.env.example`).
 
-La razón: los servicios dependen de los paquetes compartidos del workspace
-(`@beautyspot/shared-types`, `nest-common`, etc.). Con el contexto en la carpeta del
-servicio, `npm install` no los ve. Cada Dockerfile copia el repo entero y construye
-con `npx turbo run build --filter=@beautyspot/<paquete>`, que arrastra las
-dependencias del grafo.
-
-### Consecuencia práctica del `COPY . .`
-
-Los Dockerfile copian todo el repositorio antes de instalar, así que **cualquier
-fichero modificado invalida la caché de todas las imágenes**. Es lo que hace que en
-CI un cambio en `services/**` fuerce un rebuild completo (~3 min por imagen),
-mientras que un cambio que sólo toca `.github/` cachee al 100% (~0,3 min): `.github`
-está en `.dockerignore`, así que el contexto de build no cambia.
-
-`.dockerignore` excluye `node_modules`, `dist`, `.next`, `coverage`, `.git`,
-`.github`, logs y los `.env` (salvo los `.env.example`).
+En producción las imágenes normalmente no se construyen a mano: la CI las
+publica en GHCR al etiquetar una versión (ver [CI-CD.md](CI-CD.md) y
+[../DEPLOY.md](../DEPLOY.md)).
 
 ## Comandos útiles
 
 ```bash
-# Conectarse a una base de datos
 docker exec -it beautyspot-postgres psql -U postgres -d beautyspot_core
-
-# Listar las bases creadas
-docker exec beautyspot-postgres psql -U postgres -c "\l" | grep beautyspot
-
-# Redis (requiere contraseña)
+docker exec beautyspot-postgres psql -U postgres -c "\l"   # bases creadas
 docker exec -it beautyspot-redis redis-cli -a redis123
-
-# Colas de RabbitMQ
 docker exec beautyspot-rabbitmq rabbitmqctl list_queues
-
-# Estado de salud de los contenedores
-docker compose ps
+docker compose ps                                          # salud
 ```
 
 Dentro de `psql`: `\dt` lista tablas, `\d users` describe una, `\q` sale.
@@ -129,28 +101,21 @@ Dentro de `psql`: `\dt` lista tablas, `\d users` describe una, `\q` sale.
 ## Problemas frecuentes
 
 **`port is already allocated`**
-Otro proceso ocupa 5433, 6379 o 5672. Localizarlo:
-
-```powershell
-netstat -ano | findstr :5433     # Windows
-```
+Otro proceso ocupa 5433, 6379 o 5672:
 
 ```bash
-lsof -i :5433                     # Linux/macOS
+netstat -ano | findstr :5433     # Windows
+lsof -i :5433                    # Linux/macOS
 ```
 
 **Las bases de datos no existen aunque el contenedor está arriba**
-`init.sh` sólo corre en el primer arranque del volumen. Recrear el volumen (arriba).
-
-**Un healthcheck no pasa a _healthy_**
-El de Redis necesita autenticarse porque el servidor arranca con `--requirepass`:
-el comando correcto es `redis-cli -a <clave> --no-auth-warning ping`. Sin `-a`
-devuelve `NOAUTH` y el contenedor nunca se marca como saludable.
+`init.sh` solo corre en el primer arranque del volumen. Recrear el volumen
+(arriba).
 
 **Docker Desktop no arranca (Windows)**
-Comprobar que WSL 2 está instalado y que la virtualización está habilitada en BIOS.
+Comprobar que WSL 2 está instalado y la virtualización habilitada en la BIOS.
 
 **El build del frontend falla con `Cannot find module '@beautyspot/...'`**
 Falta declarar esa dependencia en `apps/frontend/package.json`. Turbo deriva el
-grafo de build del `package.json`, así que una dependencia usada pero no declarada
-queda fuera del `--filter` y su `dist` no se construye.
+grafo de build de los `package.json`, así que una dependencia usada pero no
+declarada queda fuera del `--filter` y su `dist` no se construye.

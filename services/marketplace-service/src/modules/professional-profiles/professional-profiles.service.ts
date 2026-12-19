@@ -3,10 +3,19 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, EntityManager, MoreThan } from "typeorm";
 import { generateSlug } from "@beautyspot/shared-utils";
 import { ProfessionalProfileEntity } from "../../entities/professional-profile.entity";
-import {
-  SyncProfessionalDto,
-  UpdateProfessionalProfileDto,
-} from "./dto/professional-profile.dto";
+import { esViolacionDeUnicidad } from "@beautyspot/nest-common";
+import { UpdateProfessionalProfileDto } from "./dto/professional-profile.dto";
+
+/** Lo que core publica de un profesional y el escaparate copia. */
+export interface FichaDeProfesional {
+  professionalId: string;
+  businessId: string;
+  name: string;
+  photo?: string | null;
+  specialties?: string[];
+  /** Ausente: no cambia. */
+  active?: boolean;
+}
 
 /**
  * Gestiona el perfil público de los profesionales en el marketplace: sincronía
@@ -19,42 +28,47 @@ export class ProfessionalProfilesService {
     private readonly repo: Repository<ProfessionalProfileEntity>
   ) {}
 
-  /** Crea o actualiza el perfil de un profesional con los datos del core, generándole un slug único. */
-  async syncFromCore(
-    dto: SyncProfessionalDto
-  ): Promise<ProfessionalProfileEntity> {
-    const existing = await this.repo.findOne({
-      where: { professionalId: dto.professionalId },
+  /**
+   * Crea o actualiza el perfil con lo que core publica, de forma idempotente.
+   * La baja lo oculta sin tocar lo que el negocio configuró.
+   */
+  async sincronizar(ficha: FichaDeProfesional): Promise<void> {
+    const { professionalId, businessId } = ficha;
+    const existente = await this.repo.findOne({
+      where: { professionalId, businessId },
     });
 
-    if (existing) {
-      existing.name = dto.name;
-      existing.photo = dto.photo ?? existing.photo;
-      existing.bio = dto.bio ?? existing.bio;
-      existing.specialties = dto.specialties ?? existing.specialties;
-      existing.yearsExp = dto.yearsExp ?? existing.yearsExp;
-      return this.repo.save(existing);
+    if (existente) {
+      existente.name = ficha.name;
+      if (ficha.photo !== undefined) existente.photo = ficha.photo;
+      if (ficha.specialties !== undefined)
+        existente.specialties = ficha.specialties;
+      if (ficha.active !== undefined) existente.active = ficha.active;
+      await this.repo.save(existente);
+      return;
     }
 
-    // Generar slug unico a partir del nombre
-    const slug = await this.ensureUniqueSlug(dto.name, dto.businessId);
+    // Un profesional dado de baja sin perfil no necesita uno.
+    if (ficha.active === false) return;
 
-    return this.repo.save(
-      this.repo.create({
-        ...dto,
-        slug,
-        specialties: dto.specialties || [],
-        yearsExp: dto.yearsExp || 0,
-      })
-    );
-  }
-
-  /** Oculta y desactiva el perfil cuando el profesional se da de baja en el core. */
-  async deactivateFromCore(professionalId: string): Promise<void> {
-    await this.repo.update(
-      { professionalId },
-      { active: false, visibleOnProfile: false }
-    );
+    try {
+      await this.repo.save(
+        this.repo.create({
+          professionalId,
+          businessId,
+          name: ficha.name,
+          photo: ficha.photo ?? null,
+          specialties: ficha.specialties ?? [],
+          slug: await this.ensureUniqueSlug(ficha.name, businessId),
+        })
+      );
+    } catch (error: unknown) {
+      // Otro evento del mismo profesional lo creó a la vez (único por negocio
+      // y profesional) o se llevó el mismo slug: con la fila ya escrita, la
+      // segunda pasada actualiza o elige otro.
+      if (!esViolacionDeUnicidad(error)) throw error;
+      await this.sincronizar(ficha);
+    }
   }
 
   /** Actualiza los campos que el negocio controla del perfil (tagline, portafolio, redes, visibilidad). */
@@ -154,31 +168,17 @@ export class ProfessionalProfilesService {
     professionalId: string,
     manager?: EntityManager
   ): Promise<void> {
-    const repo = manager
-      ? manager.getRepository(ProfessionalProfileEntity)
-      : this.repo;
-
-    const profile = await repo.findOne({ where: { professionalId } });
-    if (!profile) return;
-
-    const querySource = manager || this.repo.manager;
-    const result = await querySource
-      .createQueryBuilder()
-      .select("AVG(r.rating)", "avg")
-      .addSelect("COUNT(r.id)", "count")
-      .from("reviews", "r")
-      .where("r.professional_id = :pid", { pid: professionalId })
-      .getRawOne();
-
-    if (result) {
-      await repo.update(
-        { professionalId },
-        {
-          rating: Math.round(parseFloat(result.avg || 0) * 100) / 100,
-          totalReviews: parseInt(result.count || 0, 10),
-        }
-      );
-    }
+    // Media y recuento se calculan en la misma sentencia que los escribe, así
+    // una reseña confirmada entre la lectura y la escritura no se pierde.
+    await (manager ?? this.repo.manager).query(
+      `UPDATE "professional_profiles" p
+          SET "rating" = COALESCE(ROUND(r.media, 2), 0),
+              "total_reviews" = r.total
+         FROM (SELECT AVG("rating") AS media, COUNT(*)::int AS total
+                 FROM "reviews" WHERE "professional_id" = $1) r
+        WHERE p."professional_id" = $1`,
+      [professionalId]
+    );
   }
 
   /** Genera un slug a partir del nombre, añadiendo un sufijo numérico si ya está en uso. */

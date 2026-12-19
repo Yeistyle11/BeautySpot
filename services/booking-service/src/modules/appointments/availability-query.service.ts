@@ -518,6 +518,33 @@ export class AvailabilityQueryService {
     );
   }
 
+  /**
+   * Alguno de los profesionales de la reserva tiene un bloqueo encima, leído
+   * dentro de la transacción que guarda la cita.
+   */
+  async hayBloqueoEn(
+    manager: EntityManager,
+    businessId: string,
+    date: string,
+    reparto: OcupacionDeProfesional[]
+  ): Promise<boolean> {
+    const bloqueos = agruparPorProfesional(
+      await manager.find(BlockedSlot, {
+        where: {
+          businessId,
+          professionalId: In(reparto.map((o) => o.professionalId)),
+          date,
+        },
+      })
+    );
+    return reparto.some((ocupacion) =>
+      this.tieneBloqueoEncima(
+        bloqueos.get(ocupacion.professionalId) ?? [],
+        ocupacion
+      )
+    );
+  }
+
   /** Indica si alguna cita viva se solapa con lo que ocuparía la reserva. */
   async hayConflicto(
     businessId: string,
@@ -532,8 +559,8 @@ export class AvailabilityQueryService {
   }
 
   /**
-   * Re-check de conflicto dentro de la transaccion SERIALIZABLE; por eso recibe
-   * su manager y no el repositorio.
+   * Re-check de conflicto dentro de la transacción que guarda la cita, con las
+   * agendas ya tomadas; por eso recibe su manager y no el repositorio.
    */
   async hayConflictoEn(
     manager: EntityManager,

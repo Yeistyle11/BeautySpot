@@ -9,13 +9,11 @@ import {
   ClientMergedEvent,
   ProfessionalCreatedEvent,
   EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import {
   ProcessedEventsStore,
   ZonaDelNegocioService,
+  suscripcion,
 } from "@beautyspot/nest-common";
 import { AvailabilityService } from "../availability/availability.service";
 import { HorarioDelNegocioService } from "../appointments/horario-del-negocio.service";
@@ -42,12 +40,7 @@ export class BookingEventListeners {
    * defecto (L-D, 09:00–18:00), una sola vez: {@link ProcessedEventsStore}
    * evita que una reentrega pise los horarios que el negocio haya ajustado.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_PROFESSIONAL_CREATED,
-    queue: nombreDeCola("booking", EventNames.CORE_PROFESSIONAL_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("booking", EventNames.CORE_PROFESSIONAL_CREATED))
   async handleProfessionalCreated(event: ProfessionalCreatedEvent) {
     this.logger.log(`Profesional creado: ${event.payload.professionalId}`);
     try {
@@ -84,8 +77,8 @@ export class BookingEventListeners {
         `Error creando disponibilidad: ${errorMessage}`,
         errorStack
       );
-      // Se relanza para que el mensaje acabe en la cola de fallidos. Darlo por
-      // consumido dejaría al profesional sin disponibilidad semanal en
+      // Se relanza para que el mensaje se reintente y, si sigue fallando,
+      // acabe en la cola de fallidos. Darlo por consumido dejaría al profesional sin disponibilidad semanal en
       // silencio, y el negocio solo lo notaría al no poder agendar con él.
       throw error instanceof Error ? error : new Error(errorMessage);
     }
@@ -96,12 +89,7 @@ export class BookingEventListeners {
    * quedan colgando de la ficha buena, que es donde el negocio va a mirar el
    * historial.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_CLIENT_MERGED,
-    queue: nombreDeCola("booking", EventNames.CORE_CLIENT_MERGED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("booking", EventNames.CORE_CLIENT_MERGED))
   async handleClientMerged(event: ClientMergedEvent): Promise<void> {
     const { businessId, supervivienteId, absorbidoId } = event.payload;
 
@@ -117,12 +105,7 @@ export class BookingEventListeners {
   }
 
   /** Olvida el huso cacheado del negocio cuando cambian sus datos. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_BUSINESS_UPDATED,
-    queue: nombreDeCola("booking", EventNames.CORE_BUSINESS_UPDATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(suscripcion("booking", EventNames.CORE_BUSINESS_UPDATED))
   async handleBusinessUpdated(event: BusinessUpdatedEvent): Promise<void> {
     const { businessId } = event.payload;
     await this.zonas.olvidar(businessId);
@@ -133,12 +116,9 @@ export class BookingEventListeners {
    * Olvida la apertura cacheada cuando el negocio cambia su horario o declara
    * un día especial.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_BUSINESS_HOURS_UPDATED,
-    queue: nombreDeCola("booking", EventNames.CORE_BUSINESS_HOURS_UPDATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("booking", EventNames.CORE_BUSINESS_HOURS_UPDATED)
+  )
   async handleBusinessHoursUpdated(
     event: BusinessHoursUpdatedEvent
   ): Promise<void> {
@@ -148,12 +128,9 @@ export class BookingEventListeners {
   }
 
   /** Olvida la política de reserva cacheada cuando cambia la configuración. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_BUSINESS_CONFIG_UPDATED,
-    queue: nombreDeCola("booking", EventNames.CORE_BUSINESS_CONFIG_UPDATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("booking", EventNames.CORE_BUSINESS_CONFIG_UPDATED)
+  )
   async handleBusinessConfigUpdated(
     event: BusinessConfigUpdatedEvent
   ): Promise<void> {

@@ -1,5 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { InternalHttpClient, RedisCacheService } from "@beautyspot/nest-common";
+import {
+  InternalHttpClient,
+  RedisCacheService,
+  SinCachear,
+  sinCachear,
+} from "@beautyspot/nest-common";
 import { finExtendido } from "@beautyspot/shared-utils";
 
 /** Rango de horas de pared, con el mismo contrato que un tramo de agenda. */
@@ -73,21 +78,33 @@ export class HorarioDelNegocioService {
     );
   }
 
-  /** Pide la apertura a core. Falla en abierto: sin respuesta, `null`. */
+  /**
+   * Pide la apertura a core. Falla en abierto: sin respuesta, `null` (no se
+   * limita por horario), pero sin cachearlo, para que el horario vuelva a
+   * aplicarse en cuanto core responda.
+   */
   private async consultar(
     businessId: string,
     fecha: string
-  ): Promise<AperturaDelDia | null> {
-    const dia = await this.http.pedirONulo<AperturaDelDia>(
-      "core",
-      `/internal/business-hours/dia?businessId=${businessId}&date=${fecha}`
-    );
+  ): Promise<AperturaDelDia | null | SinCachear<AperturaDelDia | null>> {
+    let dia: AperturaDelDia | null;
+    try {
+      dia = await this.http.pedir<AperturaDelDia>(
+        "core",
+        `/internal/business-hours/dia?businessId=${businessId}&date=${fecha}`
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo resolver el horario de ${businessId} el ${fecha} (${(error as Error).message}): no se aplica el limite de apertura`
+      );
+      return sinCachear(null);
+    }
 
     if (!dia || !Array.isArray(dia.tramos)) {
       this.logger.warn(
-        `No se pudo resolver el horario de ${businessId} el ${fecha}: no se aplica el limite de apertura`
+        `Core devolvió un horario no válido para ${businessId} el ${fecha}: no se aplica el limite de apertura`
       );
-      return null;
+      return sinCachear(null);
     }
 
     return dia;

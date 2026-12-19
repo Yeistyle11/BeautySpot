@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
 import { ConfigService } from "@nestjs/config";
-import { ProcessedEventsStore } from "@beautyspot/nest-common";
+import { ProcessedEventsStore, suscripcion } from "@beautyspot/nest-common";
 import {
   motivoParaElCliente,
   NotificationType,
@@ -16,9 +16,6 @@ import {
   AppointmentReminderDueEvent,
   ServicioDeLaCita,
   EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import { DatosDeCita, EmailService } from "../emails/email.service";
 import {
@@ -93,12 +90,9 @@ export class AgendaListeners {
    * Al reservarse una cita, avisa dentro de la aplicación al cliente y al equipo
    * del negocio, que es quien tiene que atenderla.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_CREATED,
-    queue: nombreDeCola("notification", EventNames.BOOKING_APPOINTMENT_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.BOOKING_APPOINTMENT_CREATED)
+  )
   async handleAppointmentCreated(event: AppointmentCreatedEvent) {
     const {
       appointmentId,
@@ -115,7 +109,7 @@ export class AgendaListeners {
       await this.processedEvents.once(
         event,
         "notification:cita nueva",
-        async () => {
+        async (manager) => {
           const data = await this.dataEnricher.enrichAppointmentParticipants(
             clientId,
             professionalId,
@@ -128,7 +122,8 @@ export class AgendaListeners {
             NotificationType.APPOINTMENT_CREATED,
             "Cita reservada",
             `Tu cita en ${data.businessName} el ${fechaEnCastellano(date)} a las ${horaEnCastellano(startTime)} quedó reservada.`,
-            { appointmentId }
+            { appointmentId },
+            manager
           );
 
           await this.avisos.avisarAlNegocio(
@@ -136,7 +131,8 @@ export class AgendaListeners {
             NotificationType.APPOINTMENT_CREATED,
             "Cita nueva",
             `${data.clientName} reservó el ${fechaEnCastellano(date)} a las ${horaEnCastellano(startTime)} con ${data.professionalName}.`,
-            { appointmentId }
+            { appointmentId },
+            manager
           );
 
           // Quien reserva desde el marketplace no entra al panel: el acuse va
@@ -144,17 +140,9 @@ export class AgendaListeners {
           await this.avisos.intentarCorreo(
             "cita nueva",
             async () => {
-              const { jobId, subject } =
-                await this.emailService.queueAppointmentCreated(
-                  data.clientEmail,
-                  datosDeCita(event.payload, data)
-                );
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
+              await this.emailService.queueAppointmentCreated(
                 data.clientEmail,
-                "appointment-created",
-                subject
+                datosDeCita(event.payload, data)
               );
             },
             {
@@ -171,15 +159,9 @@ export class AgendaListeners {
   }
 
   /** Al mover una cita de fecha, avisa al cliente y al negocio del cambio. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_RESCHEDULED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.BOOKING_APPOINTMENT_RESCHEDULED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.BOOKING_APPOINTMENT_RESCHEDULED)
+  )
   async handleAppointmentRescheduled(event: AppointmentRescheduledEvent) {
     const {
       appointmentId,
@@ -198,7 +180,7 @@ export class AgendaListeners {
       await this.processedEvents.once(
         event,
         "notification:cita reagendada",
-        async () => {
+        async (manager) => {
           const data = await this.dataEnricher.enrichAppointmentParticipants(
             clientId,
             professionalId,
@@ -211,7 +193,8 @@ export class AgendaListeners {
             NotificationType.APPOINTMENT_RESCHEDULED,
             "Cita reagendada",
             `Tu cita en ${data.businessName} pasó del ${fechaEnCastellano(previousDate)} a las ${horaEnCastellano(previousStartTime)} al ${fechaEnCastellano(date)} a las ${horaEnCastellano(startTime)}.`,
-            { appointmentId }
+            { appointmentId },
+            manager
           );
 
           await this.avisos.avisarAlNegocio(
@@ -219,7 +202,8 @@ export class AgendaListeners {
             NotificationType.APPOINTMENT_RESCHEDULED,
             "Cita reagendada",
             `La cita de ${data.clientName} con ${data.professionalName} pasó al ${fechaEnCastellano(date)} a las ${horaEnCastellano(startTime)}.`,
-            { appointmentId }
+            { appointmentId },
+            manager
           );
         }
       );
@@ -229,15 +213,9 @@ export class AgendaListeners {
   }
 
   /** Al completarse una cita, avisa al cliente de que ya puede valorarla. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_COMPLETED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.BOOKING_APPOINTMENT_COMPLETED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.BOOKING_APPOINTMENT_COMPLETED)
+  )
   async handleAppointmentCompleted(event: AppointmentCompletedEvent) {
     const { appointmentId, clientId, professionalId, businessId } =
       event.payload;
@@ -248,7 +226,7 @@ export class AgendaListeners {
       await this.processedEvents.once(
         event,
         "notification:cita completada",
-        async () => {
+        async (manager) => {
           const data = await this.dataEnricher.enrichAppointmentParticipants(
             clientId,
             professionalId,
@@ -261,7 +239,8 @@ export class AgendaListeners {
             NotificationType.APPOINTMENT_COMPLETED,
             "Cita atendida",
             `Gracias por tu visita a ${data.businessName}. Ya puedes dejar tu reseña.`,
-            { appointmentId }
+            { appointmentId },
+            manager
           );
 
           // La reseña se escribe desde la cuenta: a quien reservó como
@@ -275,22 +254,14 @@ export class AgendaListeners {
                 "APP_URL",
                 "http://localhost:8080"
               );
-              const { jobId, subject } =
-                await this.emailService.queueReviewRequest(data.clientEmail, {
-                  clientName: data.clientName,
-                  businessName: data.businessName,
-                  businessAddress: data.businessAddress,
-                  businessPhone: data.businessPhone,
-                  professionalName: data.professionalName,
-                  reviewLink: `${appUrl}/dashboard/client/appointments/${appointmentId}/review`,
-                });
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
-                data.clientEmail,
-                "review-request",
-                subject
-              );
+              await this.emailService.queueReviewRequest(data.clientEmail, {
+                clientName: data.clientName,
+                businessName: data.businessName,
+                businessAddress: data.businessAddress,
+                businessPhone: data.businessPhone,
+                professionalName: data.professionalName,
+                reviewLink: `${appUrl}/dashboard/client/appointments/${appointmentId}/review`,
+              });
             },
             {
               userId: data.clientUserId,
@@ -306,15 +277,9 @@ export class AgendaListeners {
   }
 
   /** Al confirmarse una cita, encola el correo de confirmación con los datos enriquecidos. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_CONFIRMED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.BOOKING_APPOINTMENT_CONFIRMED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.BOOKING_APPOINTMENT_CONFIRMED)
+  )
   async handleAppointmentConfirmed(event: AppointmentConfirmedEvent) {
     const {
       appointmentId,
@@ -331,7 +296,7 @@ export class AgendaListeners {
       await this.processedEvents.once(
         event,
         "notification:confirmación",
-        async () => {
+        async (manager) => {
           const data = await this.dataEnricher.enrichAppointmentParticipants(
             clientId,
             professionalId,
@@ -346,23 +311,16 @@ export class AgendaListeners {
             NotificationType.APPOINTMENT_CONFIRMED,
             "Cita confirmada",
             `Tu cita en ${data.businessName} el ${fechaEnCastellano(date)} a las ${horaEnCastellano(startTime)} está confirmada.`,
-            { appointmentId }
+            { appointmentId },
+            manager
           );
 
           await this.avisos.intentarCorreo(
             "confirmación",
             async () => {
-              const { jobId, subject } =
-                await this.emailService.queueAppointmentConfirmation(
-                  data.clientEmail,
-                  datosDeCita(event.payload, data)
-                );
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
+              await this.emailService.queueAppointmentConfirmation(
                 data.clientEmail,
-                "appointment-confirmed",
-                subject
+                datosDeCita(event.payload, data)
               );
             },
             {
@@ -379,15 +337,9 @@ export class AgendaListeners {
   }
 
   /** Al cancelarse una cita, avisa al cliente y al negocio, y encola el correo. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_CANCELLED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.BOOKING_APPOINTMENT_CANCELLED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.BOOKING_APPOINTMENT_CANCELLED)
+  )
   async handleAppointmentCancelled(event: AppointmentCancelledEvent) {
     const {
       appointmentId,
@@ -413,7 +365,7 @@ export class AgendaListeners {
       await this.processedEvents.once(
         event,
         "notification:cancelación",
-        async () => {
+        async (manager) => {
           const data = await this.dataEnricher.enrichAppointmentParticipants(
             clientId,
             professionalId,
@@ -426,7 +378,8 @@ export class AgendaListeners {
             NotificationType.APPOINTMENT_CANCELLED,
             "Cita cancelada",
             `Tu cita en ${data.businessName} del ${fechaEnCastellano(date)} se ha cancelado.`,
-            { appointmentId, cancelReason: cancelReasonType }
+            { appointmentId, cancelReason: cancelReasonType },
+            manager
           );
 
           await this.avisos.avisarAlNegocio(
@@ -435,23 +388,16 @@ export class AgendaListeners {
             "Cita cancelada",
             `${data.clientName} canceló su cita del ${fechaEnCastellano(date)} a las ${horaEnCastellano(startTime)}.`,
             // El negocio sí ve la nota: es suya y es donde tiene sentido.
-            { appointmentId, cancelReason, cancelReasonType }
+            { appointmentId, cancelReason, cancelReasonType },
+            manager
           );
 
           await this.avisos.intentarCorreo(
             "cancelación",
             async () => {
-              const { jobId, subject } =
-                await this.emailService.queueAppointmentCancelled(
-                  data.clientEmail,
-                  { ...datosDeCita(event.payload, data), reason: motivo }
-                );
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
+              await this.emailService.queueAppointmentCancelled(
                 data.clientEmail,
-                "appointment-cancelled",
-                subject
+                { ...datosDeCita(event.payload, data), reason: motivo }
               );
             },
             {
@@ -468,15 +414,9 @@ export class AgendaListeners {
   }
 
   /** Ante un recordatorio pendiente, decide si es de 24h o 1h y encola el correo adecuado. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.BOOKING_APPOINTMENT_REMINDER_DUE,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.BOOKING_APPOINTMENT_REMINDER_DUE
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.BOOKING_APPOINTMENT_REMINDER_DUE)
+  )
   async handleAppointmentReminder(event: AppointmentReminderDueEvent) {
     const {
       appointmentId,
@@ -493,7 +433,7 @@ export class AgendaListeners {
       await this.processedEvents.once(
         event,
         "notification:recordatorio de cita",
-        async () => {
+        async (manager) => {
           const data = await this.dataEnricher.enrichAppointmentParticipants(
             clientId,
             professionalId,
@@ -502,30 +442,14 @@ export class AgendaListeners {
 
           const cita = datosDeCita(event.payload, data);
           if (reminderType === "24h") {
-            const { jobId, subject } =
-              await this.emailService.queueAppointmentReminder24h(
-                data.clientEmail,
-                cita
-              );
-
-            await this.avisos.emitEmailQueuedEvent(
-              jobId,
+            await this.emailService.queueAppointmentReminder24h(
               data.clientEmail,
-              "appointment-reminder-24h",
-              subject
+              cita
             );
           } else {
-            const { jobId, subject } =
-              await this.emailService.queueAppointmentReminder1h(
-                data.clientEmail,
-                cita
-              );
-
-            await this.avisos.emitEmailQueuedEvent(
-              jobId,
+            await this.emailService.queueAppointmentReminder1h(
               data.clientEmail,
-              "appointment-reminder-1h",
-              subject
+              cita
             );
           }
 
@@ -537,7 +461,8 @@ export class AgendaListeners {
             reminderType === "24h"
               ? `Mañana tienes cita en ${data.businessName} a las ${horaEnCastellano(startTime)}.`
               : `Tu cita en ${data.businessName} empieza en una hora.`,
-            { appointmentId }
+            { appointmentId },
+            manager
           );
         }
       );

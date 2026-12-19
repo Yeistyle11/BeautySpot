@@ -2,7 +2,11 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ZONA_POR_DEFECTO } from "@beautyspot/shared-utils";
 import { InternalHttpClient } from "../http/internal-http.client";
-import { RedisCacheService } from "../cache/redis-cache.service";
+import {
+  RedisCacheService,
+  SinCachear,
+  sinCachear,
+} from "../cache/redis-cache.service";
 
 /** Lo que interesa de `/internal/profiles/resolve` para resolver el huso. */
 interface PerfilDelNegocio {
@@ -44,19 +48,33 @@ export class ZonaDelNegocioService {
     await this.cache.del(`zona:negocio:${businessId}`);
   }
 
-  /** Pide el huso a core. Falla en abierto: sin respuesta, el de por defecto. */
-  private async consultar(businessId: string): Promise<string> {
-    const perfil = await this.http.pedirONulo<PerfilDelNegocio>(
-      "core",
-      `/internal/profiles/resolve?businessId=${businessId}`
-    );
+  /**
+   * Pide el huso a core. Falla en abierto: sin respuesta, el de por defecto,
+   * pero sin cachearlo, para que un parpadeo de core no deje al negocio una
+   * hora en el día equivocado.
+   */
+  private async consultar(
+    businessId: string
+  ): Promise<string | SinCachear<string>> {
+    let perfil: PerfilDelNegocio | null;
+    try {
+      perfil = await this.http.pedir<PerfilDelNegocio>(
+        "core",
+        `/internal/profiles/resolve?businessId=${businessId}`
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo resolver el huso de ${businessId} (${(error as Error).message}): se usa ${this.zonaPorDefecto} sin cachearlo`
+      );
+      return sinCachear(this.zonaPorDefecto);
+    }
 
     const zona = perfil?.business?.timezone;
     if (!zona) {
       this.logger.warn(
-        `No se pudo resolver el huso de ${businessId}: se usa ${this.zonaPorDefecto}`
+        `El negocio ${businessId} no tiene huso: se usa ${this.zonaPorDefecto}`
       );
-      return this.zonaPorDefecto;
+      return sinCachear(this.zonaPorDefecto);
     }
 
     return zona;

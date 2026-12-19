@@ -1,4 +1,5 @@
 import {
+  IsDateString,
   IsString,
   IsOptional,
   IsNumber,
@@ -34,6 +35,18 @@ export class UpdateProfessionalDto {
   /** Foto subida desde el panel; `null` la quita. */
   @IsOptional() @IsString() @MaxLength(255) photo?: string | null;
   @IsOptional() @IsBoolean() active?: boolean;
+
+  /**
+   * Marca de la versión que se cargó al abrir el formulario. Si viene y la
+   * ficha ya cambió, la escritura se rechaza en vez de pisar lo que otra
+   * persona guardó mientras tanto.
+   */
+  @IsOptional()
+  @IsDateString(
+    {},
+    { message: "La versión del profesional no es una fecha válida" }
+  )
+  updatedAt?: string;
 }
 
 /** Datos para asignar un servicio a un profesional, con precio/duración propios opcionales. */

@@ -38,7 +38,10 @@ export class CreateAppointmentDto {
   asignaciones?: AsignacionDeServicioDto[];
   @EsFechaSola() date!: string;
   @EsHoraDelDia() startTime!: string;
-  @IsOptional() @IsString() notes?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: "Las notas no pueden pasar de 1000 caracteres" })
+  notes?: string;
   @IsOptional() @IsString() branchId?: string;
 }
 
@@ -61,7 +64,10 @@ export class WalkInDto {
   asignaciones?: AsignacionDeServicioDto[];
   /** Hora a la que se atendió, ya pasada. */
   @EsHoraDelDia() startTime!: string;
-  @IsOptional() @IsString() notes?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: "Las notas no pueden pasar de 1000 caracteres" })
+  notes?: string;
   @IsOptional() @IsString() branchId?: string;
 }
 

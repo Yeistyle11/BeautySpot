@@ -83,6 +83,11 @@ describe("Integración: la reserva con sesión aparece en el panel del cliente",
           if (match) {
             return (fichasPorUsuario[match[1]] ?? []).map((id) => ({ id }));
           }
+          // La ficha con que se reserva es del negocio de la prueba.
+          if (ruta.startsWith("/internal/clients/names")) {
+            const ids = new URLSearchParams(ruta.split("?")[1]).get("ids");
+            return (ids ?? "").split(",").map((id) => ({ id }));
+          }
           return null;
         }),
       enviar: jest

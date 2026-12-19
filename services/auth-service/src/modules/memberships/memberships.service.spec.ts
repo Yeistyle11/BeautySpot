@@ -1,20 +1,22 @@
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
-import { DataSource } from "typeorm";
+import { DataSource, Not, IsNull } from "typeorm";
 import { MembershipsService, MembershipActor } from "./memberships.service";
 import { Membership } from "../../entities/membership.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
 import { Role } from "@beautyspot/shared-types";
-import { NotFoundException, ForbiddenException } from "@nestjs/common";
-import { TokenVersionStore, OutboxService } from "@beautyspot/nest-common";
-import { EventNames } from "@beautyspot/event-types";
+import {
+  ConflictException,
+  NotFoundException,
+  ForbiddenException,
+} from "@nestjs/common";
+import { TokenVersionStore } from "@beautyspot/nest-common";
 
 describe("MembershipsService", () => {
   let service: MembershipsService;
   let mockRepo: jest.Mocked<any>;
   let mockAuditRepo: jest.Mocked<any>;
   let mockTokenVersionStore: jest.Mocked<TokenVersionStore>;
-  let mockOutbox: jest.Mocked<OutboxService>;
 
   const actor: MembershipActor = {
     userId: "admin-123",
@@ -50,6 +52,9 @@ describe("MembershipsService", () => {
       create: jest.fn(),
       save: jest.fn(),
       update: jest.fn(),
+      merge: jest.fn((entidad: any, cambios: any) =>
+        Object.assign(entidad, cambios)
+      ),
     } as any;
 
     mockAuditRepo = {
@@ -69,7 +74,6 @@ describe("MembershipsService", () => {
       getVersion: jest.fn().mockResolvedValue(0),
       bumpVersion: jest.fn().mockResolvedValue(1),
     } as any;
-    mockOutbox = { enqueue: jest.fn().mockResolvedValue(undefined) } as any;
 
     const module = await Test.createTestingModule({
       providers: [
@@ -78,11 +82,60 @@ describe("MembershipsService", () => {
         { provide: getRepositoryToken(AuditLog), useValue: mockAuditRepo },
         { provide: DataSource, useValue: mockDataSource },
         { provide: TokenVersionStore, useValue: mockTokenVersionStore },
-        { provide: OutboxService, useValue: mockOutbox },
       ],
     }).compile();
 
     service = module.get<MembershipsService>(MembershipsService);
+  });
+
+  describe("asegurar", () => {
+    const dueno = {
+      userId: "user-123",
+      businessId: "biz-123",
+      role: Role.OWNER,
+      invitedBy: "user-123",
+    };
+
+    it("devuelve la membresía activa sin crear otra", async () => {
+      mockRepo.findOne.mockResolvedValue(mockMembership);
+
+      await expect(service.asegurar(dueno)).resolves.toBe(mockMembership);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it("la crea aceptada si no existe", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockImplementation((m: any) => m);
+      mockRepo.save.mockImplementation(async (m: any) => m);
+
+      const result = await service.asegurar(dueno);
+
+      expect(result).toMatchObject({
+        role: Role.OWNER,
+        acceptedAt: expect.any(Date),
+      });
+    });
+
+    it("si la otra vía la creó a la vez, devuelve esa", async () => {
+      mockRepo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(mockMembership);
+      mockRepo.create.mockImplementation((m: any) => m);
+      mockRepo.save.mockRejectedValue(
+        Object.assign(new Error("duplicate key"), { code: "23505" })
+      );
+
+      await expect(service.asegurar(dueno)).resolves.toBe(mockMembership);
+    });
+
+    it("propaga el error si tampoco hay membresía después", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockImplementation((m: any) => m);
+      mockRepo.save.mockRejectedValue(new Error("sin conexión"));
+
+      await expect(service.asegurar(dueno)).rejects.toThrow("sin conexión");
+    });
   });
 
   describe("create", () => {
@@ -100,19 +153,9 @@ describe("MembershipsService", () => {
       const result = await service.create(data, actor);
 
       expect(result).toEqual(mockMembership);
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
-          aggregateType: "memberships",
-        })
-      );
       expect(mockRepo.findOne).toHaveBeenCalledWith({
-        where: {
-          userId: data.userId,
-          businessId: data.businessId,
-          active: true,
-        },
+        where: { userId: data.userId, businessId: data.businessId },
+        lock: { mode: "pessimistic_write" },
       });
       expect(mockRepo.create).toHaveBeenCalledWith({
         ...data,
@@ -149,6 +192,53 @@ describe("MembershipsService", () => {
       await expect(service.create(data)).rejects.toThrow(
         "El usuario ya es miembro de este negocio"
       );
+    });
+
+    it("reactiva con el rol nuevo la membresía de alguien dado de baja", async () => {
+      const dadaDeBaja = {
+        ...mockMembership,
+        role: Role.ADMIN,
+        active: false,
+        invitedBy: "otro",
+      };
+      mockRepo.findOne.mockResolvedValue(dadaDeBaja);
+      mockRepo.save.mockImplementation(async (m: any) => m);
+
+      const result = await service.create(
+        {
+          userId: "user-123",
+          businessId: "biz-123",
+          role: Role.RECEPTIONIST,
+          invitedBy: "admin-123",
+        },
+        actor,
+        true
+      );
+
+      expect(mockRepo.create).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        id: "mem-123",
+        role: Role.RECEPTIONIST,
+        active: true,
+        acceptedAt: null,
+        invitedBy: "admin-123",
+      });
+    });
+
+    it("responde 409 si otra alta simultánea ganó la unicidad", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockReturnValue(mockMembership);
+      mockRepo.save.mockRejectedValue(
+        Object.assign(new Error("duplicate key"), { code: "23505" })
+      );
+
+      await expect(
+        service.create({
+          userId: "user-456",
+          businessId: "biz-456",
+          role: Role.RECEPTIONIST,
+        })
+      ).rejects.toThrow(ConflictException);
     });
 
     it("debería aceptar invitedBy opcional", async () => {
@@ -190,6 +280,90 @@ describe("MembershipsService", () => {
           entity: "memberships",
         })
       );
+    });
+
+    // La invitación nace pendiente: no vincula a nadie hasta que la acepta.
+    it("con requiereAceptacion nace pendiente (acceptedAt null)", async () => {
+      const data = {
+        userId: "user-456",
+        businessId: "biz-456",
+        role: Role.RECEPTIONIST,
+      };
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockReturnValue(mockMembership);
+      mockRepo.save.mockResolvedValue(mockMembership);
+
+      await service.create(data, actor, true);
+
+      expect(mockRepo.create).toHaveBeenCalledWith({
+        ...data,
+        acceptedAt: null,
+      });
+    });
+
+    it("un ADMIN no puede conceder el rol OWNER", async () => {
+      const adminActor: MembershipActor = {
+        userId: "admin-1",
+        role: Role.ADMIN,
+        businessId: "biz-123",
+      };
+      await expect(
+        service.create(
+          { userId: "u", businessId: "biz-123", role: Role.OWNER },
+          adminActor
+        )
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("el OWNER sí puede conceder el rol OWNER", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockReturnValue(mockMembership);
+      mockRepo.save.mockResolvedValue(mockMembership);
+
+      await expect(
+        service.create(
+          { userId: "u", businessId: "biz-123", role: Role.OWNER },
+          actor // OWNER
+        )
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe("accept", () => {
+    it("acepta la invitación del propio usuario y sube su versión de token", async () => {
+      const pendiente = { ...mockMembership, acceptedAt: null };
+      mockRepo.findOne.mockResolvedValue(pendiente);
+      mockRepo.save.mockImplementation(async (m: any) => m);
+
+      const result = await service.accept("mem-123", "user-123");
+
+      expect(result.acceptedAt).toBeInstanceOf(Date);
+      expect(mockTokenVersionStore.bumpVersion).toHaveBeenCalledWith(
+        "user-123"
+      );
+      expect(mockAuditRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "MEMBERSHIP_ACCEPTED" })
+      );
+    });
+
+    it("no deja aceptar la invitación de otro usuario", async () => {
+      mockRepo.findOne.mockResolvedValue({
+        ...mockMembership,
+        acceptedAt: null,
+      });
+
+      await expect(service.accept("mem-123", "otro-usuario")).rejects.toThrow(
+        NotFoundException
+      );
+    });
+
+    it("es idempotente: una ya aceptada no se vuelve a tocar", async () => {
+      mockRepo.findOne.mockResolvedValue(mockMembership); // acceptedAt ya puesto
+
+      await service.accept("mem-123", "user-123");
+
+      expect(mockRepo.save).not.toHaveBeenCalled();
+      expect(mockTokenVersionStore.bumpVersion).not.toHaveBeenCalled();
     });
   });
 
@@ -404,7 +578,11 @@ describe("MembershipsService", () => {
 
       expect(result).toHaveLength(2);
       expect(mockRepo.find).toHaveBeenCalledWith({
-        where: { businessId: "biz-123", active: true },
+        where: {
+          businessId: "biz-123",
+          active: true,
+          acceptedAt: Not(IsNull()),
+        },
         relations: ["user"],
       });
     });
@@ -428,6 +606,15 @@ describe("MembershipsService", () => {
       );
     });
 
+    it("no lista el equipo de un negocio que no es el activo, aunque pertenezca a él", async () => {
+      mockRepo.findOne.mockResolvedValue(mockMembership);
+
+      await expect(
+        service.findByBusiness("biz-OTHER", { ...actor, businessId: "biz-123" })
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockRepo.find).not.toHaveBeenCalled();
+    });
+
     it("SUPER_ADMIN debería poder listar sin verificación de membresía", async () => {
       mockRepo.find.mockResolvedValue([mockMembership]);
 
@@ -445,7 +632,7 @@ describe("MembershipsService", () => {
       mockRepo.findOne.mockResolvedValue(mockMembership);
       mockRepo.find.mockResolvedValue([]);
 
-      const result = await service.findByBusiness("biz-999", actor);
+      const result = await service.findByBusiness("biz-123", actor);
 
       expect(result).toEqual([]);
     });

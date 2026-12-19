@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { NotificationEntity } from "./notification.entity";
 import { NotificationsService } from "./notifications.service";
+import { PurgaDeNotificacionesWorker } from "./purga-de-notificaciones.worker";
 import {
   NotificationsController,
   InternalNotificationsController,
@@ -14,7 +15,7 @@ import { NotificationPreferencesModule } from "../notification-preferences/notif
     NotificationPreferencesModule,
   ],
   controllers: [NotificationsController, InternalNotificationsController],
-  providers: [NotificationsService],
+  providers: [NotificationsService, PurgaDeNotificacionesWorker],
   exports: [NotificationsService],
 })
 /** Cablea la gestión de notificaciones in-app. */

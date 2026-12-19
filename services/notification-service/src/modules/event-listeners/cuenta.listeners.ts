@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
 import { ConfigService } from "@nestjs/config";
-import { ProcessedEventsStore } from "@beautyspot/nest-common";
+import { ProcessedEventsStore, suscripcion } from "@beautyspot/nest-common";
 import { ocultarCorreo } from "@beautyspot/shared-utils";
 import {
   BusinessCreatedEvent,
@@ -9,18 +9,17 @@ import {
   PasswordResetRequestedEvent,
   EmailVerificationRequestedEvent,
   RegistroDuplicadoEvent,
+  CuentaBloqueadaEvent,
+  AltaDeStaffEvent,
   EventNames,
-  EVENTS_EXCHANGE,
-  DEAD_LETTER_EXCHANGE,
-  nombreDeCola,
 } from "@beautyspot/event-types";
 import { EmailService } from "../emails/email.service";
 import { DataEnricherService } from "../data-enricher/data-enricher.service";
 import { AvisosService } from "./avisos.service";
 
 /**
- * Correos de la cuenta: bienvenidas, restablecer contrasena, confirmar el correo
- * y alta repetida.
+ * Correos de la cuenta: bienvenidas, restablecer contrasena, confirmar el correo,
+ * alta repetida y bloqueo por intentos fallidos.
  */
 @Injectable()
 export class CuentaListeners {
@@ -34,16 +33,8 @@ export class CuentaListeners {
     private readonly dataEnricher: DataEnricherService
   ) {}
 
-  /**
-   * Al crearse una cuenta, encola su bienvenida: la de quien viene a reservar,
-   * o la de equipo si la dio de alta un negocio.
-   */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_USER_REGISTERED,
-    queue: nombreDeCola("notification", EventNames.AUTH_USER_REGISTERED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  /** Al registrarse alguien que viene a reservar, encola su bienvenida. */
+  @RabbitSubscribe(suscripcion("notification", EventNames.AUTH_USER_REGISTERED))
   async handleUserRegistered(event: UserRegisteredEvent) {
     this.logger.log(
       `Usuario registrado: ${ocultarCorreo(event.payload.email)}`
@@ -53,35 +44,10 @@ export class CuentaListeners {
         event,
         "notification:bienvenida",
         async () => {
-          const { email, name, businessId } = event.payload;
-
-          if (businessId) {
-            const negocio =
-              await this.dataEnricher.enrichBusinessData(businessId);
-            const { jobId, subject } =
-              await this.emailService.queueBienvenidaEquipo(email, {
-                clientName: name,
-                businessName: negocio.businessName,
-              });
-            await this.avisos.emitEmailQueuedEvent(
-              jobId,
-              email,
-              "bienvenida-equipo",
-              subject
-            );
-            return;
-          }
-
-          const { jobId, subject } = await this.emailService.queueWelcomeEmail(
-            email,
-            { clientName: name }
-          );
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "welcome-email",
-            subject
-          );
+          const { email, name } = event.payload;
+          await this.emailService.queueWelcomeEmail(email, {
+            clientName: name,
+          });
         }
       );
     } catch (error) {
@@ -89,16 +55,42 @@ export class CuentaListeners {
     }
   }
 
+  /** Encola la bienvenida de equipo con el enlace para elegir contraseña. */
+  @RabbitSubscribe(suscripcion("notification", EventNames.AUTH_STAFF_ALTA))
+  async handleAltaDeStaff(event: AltaDeStaffEvent) {
+    const { email, name, businessId, token, expiresAt } = event.payload;
+    this.logger.log(`Alta en un equipo: ${ocultarCorreo(email)}`);
+
+    try {
+      await this.processedEvents.once(
+        event,
+        "notification:bienvenida de equipo",
+        async () => {
+          const negocio =
+            await this.dataEnricher.enrichBusinessData(businessId);
+          await this.emailService.queueBienvenidaEquipo(email, {
+            clientName: name,
+            businessName: negocio.businessName,
+            enlaceContrasena: `${this.appUrl()}/reset-password?token=${encodeURIComponent(token)}`,
+            expiryHours: Math.max(
+              1,
+              Math.round((new Date(expiresAt).getTime() - Date.now()) / 3600000)
+            ),
+          });
+        }
+      );
+    } catch (error) {
+      this.avisos.logError("bienvenida de equipo", error);
+    }
+  }
+
   /**
    * Al dar de alta un negocio, da la bienvenida a su dueño con los pasos para
    * dejarlo listo. El evento solo trae su id: el correo se pide a auth.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.CORE_BUSINESS_CREATED,
-    queue: nombreDeCola("notification", EventNames.CORE_BUSINESS_CREATED),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.CORE_BUSINESS_CREATED)
+  )
   async handleBusinessCreated(event: BusinessCreatedEvent) {
     const { businessId, name, ownerId } = event.payload;
     this.logger.log(`Negocio dado de alta: ${businessId}`);
@@ -112,17 +104,10 @@ export class CuentaListeners {
           // Sin a quién escribir no hay correo; el negocio ya está creado.
           if (!dueno?.email) return;
 
-          const { jobId, subject } =
-            await this.emailService.queueBienvenidaNegocio(dueno.email, {
-              clientName: dueno.name,
-              businessName: name,
-            });
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            dueno.email,
-            "bienvenida-negocio",
-            subject
-          );
+          await this.emailService.queueBienvenidaNegocio(dueno.email, {
+            clientName: dueno.name,
+            businessName: name,
+          });
         }
       );
     } catch (error) {
@@ -135,12 +120,9 @@ export class CuentaListeners {
    * correo. El alta responde lo mismo exista o no, así que este correo es lo
    * único que distingue los dos casos, y lo recibe el dueño del buzón.
    */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_REGISTRO_DUPLICADO,
-    queue: nombreDeCola("notification", EventNames.AUTH_REGISTRO_DUPLICADO),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_REGISTRO_DUPLICADO)
+  )
   async handleRegistroDuplicado(event: RegistroDuplicadoEvent) {
     const { email, name } = event.payload;
 
@@ -153,18 +135,10 @@ export class CuentaListeners {
         event,
         "notification:alta repetida",
         async () => {
-          const { jobId, subject } =
-            await this.emailService.queueRegistroDuplicado(email, {
-              clientName: name,
-              recoveryLink: `${this.appUrl()}/forgot-password`,
-            });
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "registro-duplicado",
-            subject
-          );
+          await this.emailService.queueRegistroDuplicado(email, {
+            clientName: name,
+            recoveryLink: `${this.appUrl()}/forgot-password`,
+          });
         }
       );
     } catch (error) {
@@ -172,16 +146,42 @@ export class CuentaListeners {
     }
   }
 
+  /** Avisa al titular de que se bloqueó el acceso a su cuenta. */
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_CUENTA_BLOQUEADA)
+  )
+  async handleCuentaBloqueada(event: CuentaBloqueadaEvent) {
+    const { email, name, hasta, motivo } = event.payload;
+
+    this.logger.log(
+      `Acceso bloqueado (${motivo}) a la cuenta ${ocultarCorreo(email)}`
+    );
+
+    try {
+      await this.processedEvents.once(
+        event,
+        "notification:cuenta bloqueada",
+        async () => {
+          const minutos = Math.max(
+            1,
+            Math.ceil((new Date(hasta).getTime() - Date.now()) / 60000)
+          );
+          await this.emailService.queueCuentaBloqueada(email, {
+            clientName: name,
+            minutos,
+            desdeTodas: motivo === "cuenta",
+          });
+        }
+      );
+    } catch (error) {
+      this.avisos.logError("cuenta bloqueada", error);
+    }
+  }
+
   /** Ante una solicitud de reset, arma el enlace con vencimiento y encola el correo. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_PASSWORD_RESET_REQUESTED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.AUTH_PASSWORD_RESET_REQUESTED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_PASSWORD_RESET_REQUESTED)
+  )
   async handlePasswordResetRequested(event: PasswordResetRequestedEvent) {
     const { email, name, resetToken, expiresAt } = event.payload;
 
@@ -196,21 +196,11 @@ export class CuentaListeners {
         async () => {
           const resetLink = `${this.appUrl()}/reset-password?token=${resetToken}`;
 
-          const { jobId, subject } = await this.emailService.queuePasswordReset(
-            email,
-            {
-              clientName: name,
-              resetLink,
-              expiryHours: this.horasHasta(expiresAt),
-            }
-          );
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "password-reset",
-            subject
-          );
+          await this.emailService.queuePasswordReset(email, {
+            clientName: name,
+            resetLink,
+            expiryHours: this.horasHasta(expiresAt),
+          });
         }
       );
     } catch (error) {
@@ -219,15 +209,9 @@ export class CuentaListeners {
   }
 
   /** Ante un alta o un reenvío, arma el enlace de confirmación y encola el correo. */
-  @RabbitSubscribe({
-    exchange: EVENTS_EXCHANGE,
-    routingKey: EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED,
-    queue: nombreDeCola(
-      "notification",
-      EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED
-    ),
-    queueOptions: { deadLetterExchange: DEAD_LETTER_EXCHANGE },
-  })
+  @RabbitSubscribe(
+    suscripcion("notification", EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED)
+  )
   async handleEmailVerificationRequested(
     event: EmailVerificationRequestedEvent
   ) {
@@ -244,19 +228,11 @@ export class CuentaListeners {
         async () => {
           const verificationLink = `${this.appUrl()}/verify-email?token=${verificationToken}`;
 
-          const { jobId, subject } =
-            await this.emailService.queueEmailVerification(email, {
-              clientName: name,
-              verificationLink,
-              expiryHours: this.horasHasta(expiresAt),
-            });
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "email-verification",
-            subject
-          );
+          await this.emailService.queueEmailVerification(email, {
+            clientName: name,
+            verificationLink,
+            expiryHours: this.horasHasta(expiresAt),
+          });
         }
       );
     } catch (error) {

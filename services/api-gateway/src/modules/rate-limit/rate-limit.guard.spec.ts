@@ -71,7 +71,24 @@ describe("RateLimitGuard", () => {
     expect(keys).toContain("rate-limit:ip:1.1.1.1:auth");
     // El email se normaliza para que el contador por cuenta no dependa de
     // mayúsculas ni espacios.
-    expect(keys).toContain("rate-limit:account:victima@example.com");
+    expect(keys).toContain("rate-limit:account:login:victima@example.com");
+  });
+
+  it("los fallos de login no gastan el contador de recuperar la contraseña", async () => {
+    redis.eval.mockResolvedValue(cuenta(1));
+    const request = {
+      path: "/api/v1/auth/forgot-password",
+      ip: "1.1.1.1",
+      body: { email: "victima@example.com" },
+    };
+
+    await guard.canActivate(contextFor(request));
+
+    const keys = redis.eval.mock.calls.map((call) => call[2]);
+    expect(keys).toContain(
+      "rate-limit:account:forgot-password:victima@example.com"
+    );
+    expect(keys).not.toContain("rate-limit:account:login:victima@example.com");
   });
 
   it("bloquea por cuenta aunque la IP cambie (credential stuffing)", async () => {
@@ -103,7 +120,7 @@ describe("RateLimitGuard", () => {
     // contador por cuenta, que es la defensa contra credential stuffing.
     const keys = redis.eval.mock.calls.map((call) => call[2]);
     expect(keys).toContain("rate-limit:ip:1.1.1.1:auth");
-    expect(keys).toContain("rate-limit:account:victima@example.com");
+    expect(keys).toContain("rate-limit:account:login:victima@example.com");
   });
 
   it("bloquea el alias -service al superar el límite de autenticación", async () => {

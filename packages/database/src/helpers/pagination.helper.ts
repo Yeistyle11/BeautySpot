@@ -28,13 +28,18 @@ export async function paginate<T extends ObjectLiteral>(
   // varios campos, ej. date DESC + startTime ASC); si no se pasa, se usa el
   // sort validado que llega en los parámetros de paginación.
   const { order: explicitOrder, ...restOptions } = findOptions ?? {};
+  const orden = (explicitOrder ?? { [params.sort]: params.order }) as Record<
+    string,
+    unknown
+  >;
   const [data, total] = await repository.findAndCount({
     ...restOptions,
     skip: params.offset,
     take: params.limit,
-    order: (explicitOrder ?? {
-      [params.sort]: params.order,
-    }) as FindManyOptions<T>["order"],
+    order: conDesempate(
+      orden,
+      clavesPrimarias(repository.metadata)
+    ) as FindManyOptions<T>["order"],
   });
 
   return { data, meta: metadataDePaginacion(params, total) };
@@ -49,12 +54,44 @@ export async function paginarQueryBuilder<T extends ObjectLiteral>(
   qb: SelectQueryBuilder<T>,
   params: PaginateParams
 ): Promise<IPaginatedResponse<T>> {
+  const alias = qb.expressionMap?.mainAlias;
+  const ordenadas = Object.keys(qb.expressionMap?.orderBys ?? {});
+  for (const clave of clavesPrimarias(
+    alias?.hasMetadata ? alias.metadata : undefined
+  )) {
+    const columna = `${alias?.name}.${clave}`;
+    if (!ordenadas.includes(columna)) qb.addOrderBy(columna, "ASC");
+  }
+
   const [data, total] = await qb
     .skip(params.offset)
     .take(params.limit)
     .getManyAndCount();
 
   return { data, meta: metadataDePaginacion(params, total) };
+}
+
+/**
+ * Añade la clave primaria como último criterio. Ordenar solo por fecha, nombre
+ * o valoración deja empates, y entre empates Postgres no garantiza el mismo
+ * orden de una página a otra: una fila saldría en dos y otra en ninguna.
+ */
+export function conDesempate(
+  orden: Record<string, unknown>,
+  claves: string[]
+): Record<string, unknown> {
+  const resultado = { ...orden };
+  for (const clave of claves) {
+    if (!(clave in resultado)) resultado[clave] = "ASC";
+  }
+  return resultado;
+}
+
+/** Propiedades de la clave primaria de la entidad, si se conoce. */
+function clavesPrimarias(
+  metadata: { primaryColumns?: { propertyName: string }[] } | undefined
+): string[] {
+  return metadata?.primaryColumns?.map((c) => c.propertyName) ?? [];
 }
 
 /** Metadatos de la página a partir de lo pedido y de cuántos hay en total. */

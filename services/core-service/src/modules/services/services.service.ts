@@ -1,6 +1,13 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { TenantCrudService } from "@beautyspot/nest-common";
+import {
+  TenantCrudService,
+  asegurarImagenPropia,
+} from "@beautyspot/nest-common";
 import { Repository } from "typeorm";
 import { Service } from "../../entities/service.entity";
 import { ServiceCategoriesService } from "../service-categories/service-categories.service";
@@ -32,6 +39,8 @@ export class ServicesService extends TenantCrudService<Service> {
   async create(businessId: string, data: Partial<Service>): Promise<Service> {
     await this.validarCategoria(data.categoryId, businessId);
     this.validarProcesado(data);
+    // Solo imágenes subidas por el propio negocio.
+    asegurarImagenPropia(data.image, null, businessId);
     const service = this.repo.create({
       ...data,
       description: data.description ?? "",
@@ -66,6 +75,7 @@ export class ServicesService extends TenantCrudService<Service> {
     // La invariante se comprueba sobre lo guardado fusionado con lo enviado.
     const actual = await this.findById(id, businessId);
     this.validarProcesado({ ...actual, ...data });
+    asegurarImagenPropia(data.image, actual.image, businessId);
     return super.update(id, businessId, data, updatedAtEsperado);
   }
 
@@ -90,6 +100,10 @@ export class ServicesService extends TenantCrudService<Service> {
 
   /** Da de baja (baja lógica) un servicio del catálogo. */
   async softDelete(id: string, businessId: string): Promise<void> {
-    await this.repo.update({ id, businessId }, { active: false });
+    const { affected } = await this.repo.update(
+      { id, businessId },
+      { active: false }
+    );
+    if (!affected) throw new NotFoundException("Servicio no encontrado");
   }
 }

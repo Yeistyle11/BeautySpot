@@ -35,6 +35,8 @@ interface DayViewProps {
   onCancel: (id: string) => void;
   onNoShow: (id: string) => void;
   canConfirm: boolean;
+  /** Si se da, solo se ofrecen las acciones en las citas que devuelve true. */
+  puedeOperar?: (cita: Appointment) => boolean;
   canCancel: boolean;
   clientNames: Record<string, string>;
   /** Bloqueos del día de todo el equipo, para pintarlos sobre la rejilla. */
@@ -191,6 +193,7 @@ export function DayView({
   onCancel,
   onNoShow,
   canConfirm,
+  puedeOperar,
   canCancel,
   clientNames,
   bloqueos = [],
@@ -494,7 +497,7 @@ export function DayView({
                 : s.serviceName
             )
             .join(", ")}
-          canConfirm={canConfirm}
+          canConfirm={canConfirm && (puedeOperar?.(selectedAppt) ?? true)}
           canCancel={canCancel}
           onComplete={onComplete}
           onConfirm={onConfirm}

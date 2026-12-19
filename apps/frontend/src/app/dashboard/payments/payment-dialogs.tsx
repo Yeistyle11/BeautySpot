@@ -14,6 +14,7 @@ import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
 import {
   cobroListo,
   devolucionCompleta,
+  pendienteDeDevolver,
   type CitaCobrable,
   type Client,
   type CreateForm,
@@ -265,6 +266,9 @@ export function RefundDialog({
   const set = (patch: Partial<DevolucionForm>) =>
     onChange({ ...form, ...patch });
   const cobrado = payment.amount;
+  const devuelto = payment.refundAmount ?? 0;
+  // Lo que todavía se puede devolver, descontadas las devoluciones anteriores.
+  const pendiente = pendienteDeDevolver(payment);
 
   return (
     <Dialog
@@ -280,7 +284,7 @@ export function RefundDialog({
             label="Devolver"
             pendingLabel="Devolviendo..."
             pending={saving}
-            disabled={!devolucionCompleta(form, cobrado)}
+            disabled={!devolucionCompleta(form, pendiente)}
           />
         </>
       }
@@ -300,6 +304,12 @@ export function RefundDialog({
               el siguiente. El listado formatea en hora local y las dos
               superficies se contradecian sobre el mismo cobro. */}
           {formatDate(payment.createdAt)}.
+          {devuelto > 0 && (
+            <>
+              {" "}
+              Ya se devolvieron <strong>{formatCurrency(devuelto)}</strong>.
+            </>
+          )}
         </p>
 
         <div
@@ -312,7 +322,13 @@ export function RefundDialog({
           </p>
           <RadioGroup
             options={[
-              { value: "total", label: `Todo (${formatCurrency(cobrado)})` },
+              {
+                value: "total",
+                label:
+                  devuelto > 0
+                    ? `Todo lo que queda (${formatCurrency(pendiente)})`
+                    : `Todo (${formatCurrency(pendiente)})`,
+              },
               { value: "parcial", label: "Una parte" },
             ]}
             value={form.alcance}
@@ -326,7 +342,7 @@ export function RefundDialog({
             <Input
               type="number"
               min={1}
-              max={cobrado}
+              max={pendiente}
               value={form.importe}
               onChange={(e) => set({ importe: e.target.value })}
               required

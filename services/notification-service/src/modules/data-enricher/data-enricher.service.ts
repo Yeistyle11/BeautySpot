@@ -28,7 +28,10 @@ interface ProfileResolution {
   } | null;
 }
 
-/** Valores por defecto cuando el core no puede resolver un perfil, para no romper el correo. */
+/**
+ * Valores por defecto de un perfil que core no encuentra (una ficha borrada).
+ * Si core no responde no se usan: el evento falla y se reintenta.
+ */
 const FALLBACK = {
   clientName: "Cliente",
   clientEmail: "",
@@ -39,9 +42,20 @@ const FALLBACK = {
   businessPhone: "",
 };
 
+/** Datos del cliente y del negocio de un cobro o de un aviso al cliente. */
+export interface DatosDeClienteYNegocio {
+  clientName: string;
+  clientEmail: string;
+  clientUserId: string | null;
+  businessName: string;
+  businessAddress: string;
+  businessPhone: string;
+}
+
 /**
  * Traduce los ids de una cita (cliente, profesional, negocio) a nombres y datos
- * de contacto consultando al core-service, con valores por defecto ante fallos.
+ * de contacto consultando al core-service. Si core no responde lanza, para que
+ * el evento se reintente en lugar de avisar a nadie o con datos de relleno.
  */
 @Injectable()
 export class DataEnricherService {
@@ -72,22 +86,20 @@ export class DataEnricherService {
     };
   }
 
-  /** Devuelve el email de un cliente, o cadena vacía si no se pudo resolver. */
-  async enrichClientEmail(clientId: string): Promise<string> {
-    const resolution = await this.resolveProfiles({ clientId });
-    return resolution.client?.email ?? "";
-  }
-
-  /** Devuelve el nombre de un cliente, o el de reserva si no se pudo resolver. */
-  async enrichClientName(clientId: string): Promise<string> {
-    const resolution = await this.resolveProfiles({ clientId });
-    return resolution.client?.name ?? FALLBACK.clientName;
-  }
-
-  /** Cuenta del cliente, o null si reservó como invitado o no se pudo resolver. */
-  async enrichClientUserId(clientId: string): Promise<string | null> {
-    const resolution = await this.resolveProfiles({ clientId });
-    return resolution.client?.userId ?? null;
+  /** El cliente y el negocio en una sola consulta a core. */
+  async enrichClientAndBusiness(
+    clientId: string,
+    businessId: string
+  ): Promise<DatosDeClienteYNegocio> {
+    const resolution = await this.resolveProfiles({ clientId, businessId });
+    return {
+      clientName: resolution.client?.name ?? FALLBACK.clientName,
+      clientEmail: resolution.client?.email ?? FALLBACK.clientEmail,
+      clientUserId: resolution.client?.userId ?? FALLBACK.clientUserId,
+      businessName: resolution.business?.name ?? FALLBACK.businessName,
+      businessAddress: resolution.business?.address ?? FALLBACK.businessAddress,
+      businessPhone: resolution.business?.phone ?? FALLBACK.businessPhone,
+    };
   }
 
   async enrichBusinessData(businessId: string): Promise<{
@@ -103,17 +115,18 @@ export class DataEnricherService {
     };
   }
 
-  /** Correo y nombre de una cuenta, o null si auth no la encuentra o no responde. */
+  /** Correo y nombre de una cuenta, o null si auth no la encuentra. Lanza si auth no responde. */
   async enrichUserContact(
     userId: string
   ): Promise<{ email: string; name: string } | null> {
-    return this.http.pedirONulo<{ email: string; name: string }>(
+    return this.http.pedir<{ email: string; name: string }>(
       "auth",
-      `/internal/users/${userId}/contacto`
+      `/internal/users/${userId}/contacto`,
+      { noEncontradoComoNulo: true }
     );
   }
 
-  /** Llama al endpoint interno del core para resolver los ids indicados; devuelve nulls ante error. */
+  /** Resuelve los ids indicados en core; cada perfil que no existe vuelve null. */
   private async resolveProfiles(ids: {
     clientId?: string;
     professionalId?: string;
@@ -124,9 +137,7 @@ export class DataEnricherService {
     if (ids.professionalId) params.set("professionalId", ids.professionalId);
     if (ids.businessId) params.set("businessId", ids.businessId);
 
-    // Fail-open a propósito: los datos con que se adorna un correo no valen
-    // como para dejar de enviarlo. Si core no responde, se usan los de reserva.
-    const resolucion = await this.http.pedirONulo<ProfileResolution>(
+    const resolucion = await this.http.pedir<ProfileResolution>(
       "core",
       `/internal/profiles/resolve?${params}`
     );

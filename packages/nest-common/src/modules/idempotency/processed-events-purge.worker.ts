@@ -6,8 +6,8 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
-import { DataSource, LessThan } from "typeorm";
-import { ProcessedEventEntity } from "./processed-event.entity";
+import { DataSource } from "typeorm";
+import { borrarEnLotes } from "@beautyspot/database";
 
 /**
  * Días que se conserva la marca de un evento ya aplicado: cubre con margen la
@@ -76,14 +76,18 @@ export class ProcessedEventsPurgeWorker
     const limite = new Date(Date.now() - this.retencionDias * MS_POR_DIA);
 
     try {
-      const { affected } = await this.dataSource
-        .getRepository(ProcessedEventEntity)
-        .delete({ processedAt: LessThan(limite) });
+      const affected = await borrarEnLotes(
+        this.dataSource,
+        `DELETE FROM processed_events WHERE ctid IN (
+           SELECT ctid FROM processed_events WHERE processed_at < $1 LIMIT $2
+         )`,
+        [limite]
+      );
 
       if (affected) {
         this.logger.log(`Purgadas ${affected} marcas de eventos procesados`);
       }
-      return affected ?? 0;
+      return affected;
     } catch (error: unknown) {
       // La purga es mantenimiento: si falla, el consumo de eventos sigue.
       this.logger.warn(

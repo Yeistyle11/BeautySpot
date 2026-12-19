@@ -39,6 +39,8 @@ describe("InternalSecretGuard", () => {
     mockConfigService = {
       get: jest.fn((key: string) => {
         if (key === "INTERNAL_API_SECRET") return "internal-secret-123";
+        // Sin rotación en curso salvo que la prueba la abra.
+        if (key === "INTERNAL_API_SECRET_ANTERIOR") return undefined;
         return key;
       }),
     } as any;
@@ -81,6 +83,41 @@ describe("InternalSecretGuard", () => {
       expect(guard.canActivate(context)).toBe(true);
     });
 
+    describe("rotación del secreto", () => {
+      beforeEach(() => {
+        mockConfigService.get.mockImplementation(((key: string) =>
+          key === "INTERNAL_API_SECRET"
+            ? "secreto-nuevo-123"
+            : key === "INTERNAL_API_SECRET_ANTERIOR"
+              ? "internal-secret-123"
+              : undefined) as never);
+      });
+
+      it("acepta el actual y el anterior", () => {
+        expect(
+          guard.canActivate(
+            mockExecutionContext("/internal/test", "secreto-nuevo-123")
+          )
+        ).toBe(true);
+        expect(
+          guard.canActivate(
+            mockExecutionContext("/internal/test", "internal-secret-123")
+          )
+        ).toBe(true);
+      });
+
+      it("rechaza con un código propio, para que quien llama pueda reintentar", () => {
+        try {
+          guard.canActivate(mockExecutionContext("/internal/test", "otro"));
+          fail("debía rechazar");
+        } catch (error) {
+          expect((error as ForbiddenException).getResponse()).toMatchObject({
+            error: { code: "INTERNAL_SECRET_REJECTED" },
+          });
+        }
+      });
+    });
+
     it("debería permitir acceso a rutas que no son /internal", () => {
       const context = mockExecutionContext("/api/public");
 
@@ -100,9 +137,16 @@ describe("InternalSecretGuard", () => {
       const context = mockExecutionContext("/internal/test");
 
       expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
-      expect(() => guard.canActivate(context)).toThrow(
-        "Acceso denegado al endpoint interno"
-      );
+      try {
+        guard.canActivate(context);
+      } catch (error) {
+        expect((error as ForbiddenException).getResponse()).toEqual({
+          error: {
+            code: "INTERNAL_SECRET_REJECTED",
+            message: "Acceso denegado al endpoint interno",
+          },
+        });
+      }
     });
 
     it("debería lanzar ForbiddenException con secret incorrecto", () => {

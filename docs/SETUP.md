@@ -1,63 +1,51 @@
 # Puesta en marcha del entorno de desarrollo
 
-Guía para tener BeautySpot corriendo en local: 8 microservicios NestJS, el frontend
-Next.js y la infraestructura (PostgreSQL, Redis, RabbitMQ).
-
-Para producción, ver [../DEPLOY.md](../DEPLOY.md).
+Cómo tener BeautySpot corriendo en local: los 8 microservicios NestJS, el
+frontend Next.js y la infraestructura (PostgreSQL, Redis, RabbitMQ). Para
+producción, ver [../DEPLOY.md](../DEPLOY.md).
 
 ## Requisitos
 
-| Herramienta | Versión | Comprobar con      |
-| ----------- | ------- | ------------------ |
-| Node.js     | 26.12.1 | `node --version`   |
-| npm         | 11.x    | `npm --version`    |
-| Docker      | 24+     | `docker --version` |
-| Git         | —       | `git --version`    |
+| Herramienta | Versión                         | Comprobar con            |
+| ----------- | ------------------------------- | ------------------------ |
+| Node.js     | 26.12.1 (`.nvmrc`)              | `node --version`         |
+| npm         | 11.x (`packageManager` 11.20.0) | `npm --version`          |
+| Docker      | con Compose v2                  | `docker compose version` |
+| Git         | —                               | `git --version`          |
 
-Docker sólo se usa para la infraestructura; los servicios corren en el host con
-Turborepo. Con 8 GB de RAM va sobrado.
+Docker solo levanta la infraestructura; los servicios y el frontend corren en el
+host.
 
-## Instalación
+## 1. Instalar
 
 ```bash
 git clone https://github.com/Yeistyle11/BeautySpot.git
 cd BeautySpot
-
-# El flag es OBLIGATORIO: sin él, la resolución de peers falla en el monorepo.
-npm install --legacy-peer-deps
+npm install --legacy-peer-deps   # sin el flag falla la resolución de peers
 ```
 
-## Infraestructura
+## 2. Levantar la infraestructura
 
 ```bash
 npm run docker:up
+docker compose ps                # los tres deben quedar «healthy»
 ```
 
-Levanta tres contenedores y, en el **primer arranque del volumen**, ejecuta
-`infra/docker/postgres/init.sh`, que crea las 7 bases de datos y **un usuario por
-servicio**, dueño solo de la suya y sin `CONNECT` sobre las demás:
-
-| Servicio   | Puerto en el host | Credenciales                   |
+| Contenedor | Puerto en el host | Credenciales                   |
 | ---------- | ----------------- | ------------------------------ |
 | PostgreSQL | **5433**          | `postgres` / `postgres`        |
 | Redis      | 6379              | contraseña `redis123`          |
 | RabbitMQ   | 5672 / 15672      | `beautyspot` / `beautyspot123` |
 
-> Postgres se publica en **5433**, no en 5432, para no chocar con una instalación
-> local. Todos los `.env.example` ya apuntan a 5433.
+Postgres se publica en 5433 para no chocar con una instalación local en 5432.
+En el primer arranque del volumen, `infra/docker/postgres/init.sh` crea las 7
+bases y un usuario por servicio, dueño solo de la suya. Panel de RabbitMQ en
+<http://localhost:15672>. Más detalle en [DOCKER.md](DOCKER.md).
 
-Panel de RabbitMQ: <http://localhost:15672>
+## 3. Variables de entorno
 
-Comprobar que los tres están arriba:
-
-```bash
-docker compose ps
-```
-
-## Variables de entorno
-
-Cada servicio lee su propio `.env`. Los `.env.example` ya vienen alineados con el
-compose, así que basta copiarlos:
+Cada servicio lee su propio `.env`. Se copian de los `.env.example`, que ya
+apuntan a la infraestructura del paso anterior:
 
 ```bash
 for s in services/*/; do
@@ -75,71 +63,51 @@ Get-ChildItem services -Directory | ForEach-Object {
 }
 ```
 
-No hay que editar nada para desarrollo local. Sólo si vas a probar
-funcionalidades que dependen de servicios externos:
+Los secretos vienen vacíos y **ningún servicio arranca sin ellos**. Hay que
+rellenar:
+
+| Variable              | Dónde                         | Valor                                                                         |
+| --------------------- | ----------------------------- | ----------------------------------------------------------------------------- |
+| `JWT_SECRET`          | los 8 `.env`                  | El mismo en todos                                                             |
+| `JWT_REFRESH_SECRET`  | `auth-service`                | Distinto de `JWT_SECRET`                                                      |
+| `INTERNAL_API_SECRET` | `auth-service`, `api-gateway` | El mismo que traen los otros seis: `dev-internal-secret-change-in-production` |
+
+En desarrollo vale cualquier valor; la longitud mínima (32 caracteres) y el
+rechazo de los valores de ejemplo solo se aplican con `NODE_ENV=production`.
+
+Opcionales:
 
 - **Correo** (`notification-service`): las `SMTP_*`. Con Gmail hace falta una
   contraseña de aplicación.
-- **Imágenes** (`core-service`): las `AWS_*` para S3 y el CDN.
+- **Imágenes** (`core-service`): se guardan en disco (`MEDIA_DIR=./media`);
+  `MEDIA_DRIVER=s3` usa las `AWS_*` en su lugar.
+- **Frontend**: funciona sin `.env`; `apps/frontend/.env.example` documenta
+  `GATEWAY_URL`, `NEXT_PUBLIC_SITE_URL` y `NEXT_PUBLIC_IMAGE_HOSTS`.
 
-## Esquema de base de datos
+## 4. Compilar los paquetes compartidos
 
-No hay que ejecutar nada. En desarrollo TypeORM arranca con `synchronize`
-activado y crea las tablas a partir de las entidades en el primer arranque de cada
-servicio.
-
-> Ojo: en producción `synchronize` está **desactivado** y el esquema lo crean las
-> migraciones, que se aplican como paso explícito del despliegue. Si cambias una
-> entidad, genera la migración correspondiente; ver [../DEPLOY.md](../DEPLOY.md).
-
-## Arrancar
+Los servicios importan `@beautyspot/*` desde su `dist/`, así que hay que
+compilarlos antes del primer arranque y cada vez que se toque un paquete:
 
 ```bash
-npm run dev
+npx turbo build --filter="./packages/*"
 ```
 
-Turborepo levanta los 8 servicios y el frontend:
+`npm run build` también sirve, pero construye además el frontend de producción
+(ver «Problemas frecuentes»).
 
-| Aplicación           | URL                     |
-| -------------------- | ----------------------- |
-| Frontend             | <http://localhost:8080> |
-| API Gateway          | <http://localhost:3000> |
-| auth-service         | 3001                    |
-| core-service         | 3002                    |
-| booking-service      | 3003                    |
-| payment-service      | 3004                    |
-| notification-service | 3005                    |
-| marketplace-service  | 3006                    |
-| analytics-service    | 3007                    |
+## 5. Esquema de base de datos
 
-Sólo el frontend:
+No hay que ejecutar nada. En desarrollo TypeORM arranca con `synchronize` y crea
+las tablas desde las entidades. En producción el esquema lo crean las
+migraciones: si cambias una entidad, escribe también su migración (ver
+[../DEPLOY.md](../DEPLOY.md)).
 
-```bash
-cd apps/frontend && npm run dev
-```
+## 6. Datos de desarrollo
 
-> **En Windows conviene no usar `npm run dev` en la raíz.** El watcher de Nest
-> reinicia cada servicio matando su proceso hijo con `taskkill /pid <n> /T /F`, y
-> esa llamada falla a veces (`ERROR: el proceso ... no se pudo terminar`): el
-> servicio muere sin volver a levantarse y se lleva por delante el `turbo dev`
-> entero, así que al tocar un fichero pueden caerse varios servicios a la vez.
-> Reproducido con Node 22.12 en Windows 11.
->
-> Mientras dure, lo práctico es levantar el frontend por su lado y cada servicio
-> que se esté tocando en su propia terminal (`cd services/<servicio> && npm run dev`).
-> Así un reinicio fallido solo afecta a lo que se estaba editando. No pasa en
-> producción, donde cada servicio corre en su contenedor sin watcher.
-
-Comprobar que el gateway ve a todos los servicios:
-
-```bash
-curl http://localhost:3000/health
-```
-
-## Datos de desarrollo
-
-Una base recién creada está vacía: no hay negocios con los que entrar al panel
-ni con qué probar nada. `npm run seed` la deja usable.
+Una base recién creada está vacía. `npm run seed` crea dos negocios (una
+barbería y un spa, el segundo tenant con el que se prueba el aislamiento), seis
+cuentas y unos dos meses de actividad con una semana de agenda por delante.
 
 ```bash
 npm run seed               # siembra, o resiembra sobre lo ya sembrado
@@ -147,13 +115,8 @@ npm run seed -- --limpiar  # borra lo sembrado y lo vuelve a sembrar
 npm run seed -- --ayuda    # el resto de opciones
 ```
 
-Escribe en las seis bases directamente y deriva el esquema de las entidades, así
-que **no hace falta tener los servicios levantados**: basta con Postgres.
-
-Deja dos negocios —una barbería en Bogotá y un spa en Medellín, que es el
-segundo tenant con el que se prueba el aislamiento—, seis cuentas y unos dos
-meses de historia con una semana de agenda por delante: citas en todos sus
-estados, cobros, caja, facturas, reseñas y las métricas que les corresponden.
+Escribe directamente en las bases, así que basta con Postgres levantado. Se
+niega a correr con `NODE_ENV=production` o contra una base que no sea local.
 
 | Cuenta                     | Rol            | Negocio           |
 | -------------------------- | -------------- | ----------------- |
@@ -164,73 +127,69 @@ estados, cobros, caja, facturas, reseñas y las métricas que les corresponden.
 | `cliente@beautyspot.local` | `CLIENT`       | —                 |
 | `ownerb@beautyspot.local`  | `OWNER`        | Spa Aurora        |
 
-Contraseña común: `Prueba2026!`. Son cuentas de desarrollo con una contraseña
-conocida, y por eso la siembra se niega a correr con `NODE_ENV=production` o
-contra una base que no sea local.
+Contraseña común: `Prueba2026!`. Detalle en
+[`tools/seed/README.md`](../tools/seed/README.md).
 
-Detalles y decisiones de diseño en [`tools/seed/README.md`](../tools/seed/README.md).
+## 7. Arrancar
+
+```bash
+npm run dev                        # los 8 servicios y el frontend
+cd apps/frontend && npm run dev    # solo el frontend
+cd services/<servicio> && npm run dev   # un servicio
+```
+
+| Aplicación  | Dirección                                                   |
+| ----------- | ----------------------------------------------------------- |
+| Frontend    | <http://localhost:8080>                                     |
+| API Gateway | <http://localhost:3000>                                     |
+| Servicios   | 3001 a 3007 (ver [../README.md](../README.md#arquitectura)) |
+
+`curl http://localhost:3000/health` responde `healthy` si el gateway llega a
+todos los servicios y `degraded` (503) si falta alguno.
+
+**En Windows, mejor no usar `npm run dev` en la raíz.** El watcher de Nest
+reinicia cada servicio con `taskkill /pid <n> /T /F`, que a veces falla: el
+servicio muere sin volver a levantarse y arrastra al `turbo dev` entero. Lo
+práctico es arrancar el frontend por su lado y cada servicio que se esté tocando
+en su propia terminal.
 
 ## Comandos habituales
 
-```bash
-# Calidad
-npm run lint
-npm run type-check
-npm run format
-npm run format:check
-
-# Tests
-npm test                 # los 2942 tests unitarios
-npm run test:coverage    # con cobertura y gate
-
-# Infraestructura
-npm run docker:up
-npm run docker:down
-npm run docker:logs
-npm run docker:restart
-```
-
-Para los tests de un solo servicio hay que entrar en su carpeta: sólo el frontend
-declara `displayName`, así que `--selectProjects` desde la raíz únicamente sirve
-para él.
-
-```bash
-cd services/booking-service && npx jest appointments.service
-cd services/booking-service && npx jest -t "nombre del test"
-npx jest --selectProjects frontend    # esto sí, desde la raíz
-```
-
-Detalle completo en [TESTING.md](TESTING.md).
+Lint, tipos, formato y tests están en el [README](../README.md#scripts); cómo
+ejecutar los tests de un solo servicio y los de integración, en
+[TESTING.md](TESTING.md).
 
 ## Problemas frecuentes
 
 **`npm install` falla con conflictos de peer dependencies**
 Falta `--legacy-peer-deps`.
 
-**Un servicio no arranca: `DATABASE_URL no está configurado`**
-Falta su `.env`. Copiarlo del `.env.example`.
+**Un servicio no arranca: `no puede arrancar: la configuración tiene N problema(s)`**
+Falta su `.env` o un secreto está vacío. El mensaje lista qué variable falla;
+ver el paso 3.
 
-**`ECONNREFUSED ::1:5433` o `127.0.0.1:5433`**
-Postgres no está arriba (`npm run docker:up`) o el `.env` apunta a 5432 en vez de 5433.
+**`TS2307: Cannot find module '@beautyspot/...'`**
+Los paquetes compartidos no están compilados (paso 4).
+
+**El frontend responde 404 en todo menos `/`**
+`next dev` está reutilizando el `.next` de un `npm run build`. Parar el
+frontend, borrar `apps/frontend/.next` y volver a arrancarlo.
+
+**`ECONNREFUSED` en el puerto 5433**
+Postgres no está arriba (`npm run docker:up`) o el `.env` apunta a 5432.
+
+**Timeouts de 5 s o `ECONNRESET` contra Postgres, Redis o RabbitMQ (Windows)**
+`localhost` resuelve a `::1`, donde puede escuchar el reenviador de WSL sin
+entregar a los contenedores. Cambiar `localhost` por `127.0.0.1` en los `.env`
+locales (no en los `.env.example`).
 
 **`port is already allocated` al levantar el compose**
-Otro proceso usa 5433, 6379 o 5672. Localizarlo con `netstat -ano | findstr :6379`
-(Windows) o `lsof -i :6379` (Linux/macOS).
+Otro proceso usa 5433, 6379 o 5672. Ver [DOCKER.md](DOCKER.md#problemas-frecuentes).
 
 **Las bases de datos no existen**
-`init.sh` sólo se ejecuta en el primer arranque del volumen. Si el volumen ya
-existía, hay que recrearlo:
+`init.sh` solo corre en el primer arranque del volumen. Recrearlo como se
+explica en [DOCKER.md](DOCKER.md#infraestructura-de-desarrollo).
 
-```bash
-npm run docker:down
-docker volume rm beautyspot_postgres_data
-npm run docker:up
-```
-
-**`npm run format` marca cientos de ficheros en Windows**
-Prettier normaliza CRLF a LF. Esos ficheros están bien en CI (Linux). No hay que
-commitear ese ruido: formatear sólo los ficheros que CI señale.
-
-**Los tests de integración fallan con `ECONNREFUSED`**
-Necesitan `docker-compose.test.yml`, que es distinto del de desarrollo. Ver
-[TESTING.md](TESTING.md).
+**`npm run format` cambia cientos de ficheros en Windows**
+Prettier normaliza CRLF a LF. No commitear ese ruido: formatear solo los
+ficheros tocados.

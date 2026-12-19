@@ -26,6 +26,17 @@ export enum OutboxStatus {
 @Index("idx_outbox_messages_status_created_at", ["status", "createdAt"])
 // El relay reclama por estado y por cuándo toca volver a intentarlo.
 @Index("idx_outbox_messages_status_next_attempt", ["status", "nextAttemptAt"])
+// Al reclamar se busca si el agregado tiene un pendiente anterior, para
+// publicar sus eventos en orden.
+@Index(
+  "idx_outbox_messages_pendientes_por_agregado",
+  ["aggregateId", "createdAt"],
+  { where: `"status" = 'PENDING'` }
+)
+// La purga borra los publicados que superan la retención.
+@Index("idx_outbox_messages_procesados", ["processedAt"], {
+  where: `"status" = 'PROCESSED'`,
+})
 export class OutboxMessageEntity {
   @PrimaryColumn("uuid")
   id!: string;
@@ -41,6 +52,18 @@ export class OutboxMessageEntity {
 
   @Column({ type: "jsonb" })
   payload!: Record<string, unknown>;
+
+  /**
+   * Id de la petición que escribió el evento, publicado como `correlationId`.
+   * Vacío fuera de una petición.
+   */
+  @Column({
+    type: "varchar",
+    name: "correlation_id",
+    length: 64,
+    nullable: true,
+  })
+  correlationId!: string | null;
 
   @Column({ type: "enum", enum: OutboxStatus, default: OutboxStatus.PENDING })
   status!: OutboxStatus;

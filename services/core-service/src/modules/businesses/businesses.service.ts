@@ -35,6 +35,9 @@ import { IPaginatedResponse, Role } from "@beautyspot/shared-types";
  * CRUD de negocios con control de acceso por tenant: cada llamante solo ve y
  * modifica su propio negocio, salvo SUPER_ADMIN que accede a todos.
  */
+/** Quién puede dar de baja (o reactivar) un negocio. */
+export const ROLES_QUE_DAN_DE_BAJA: Role[] = [Role.OWNER, Role.SUPER_ADMIN];
+
 @Injectable()
 export class BusinessesService {
   private readonly logger = new Logger(BusinessesService.name);
@@ -61,11 +64,7 @@ export class BusinessesService {
   async create(
     data: Partial<Business>,
     creadoPor = "",
-    opciones: {
-      sembrar?: boolean;
-      /** Corre dentro de la transacción del alta; si falla, no se crea nada. */
-      antesDeConfirmar?: (creado: Business) => Promise<void>;
-    } = {}
+    opciones: { sembrar?: boolean } = {}
   ): Promise<Business> {
     const slug = generateSlug(data.name!);
     const existing = await this.repo.findOne({ where: { slug } });
@@ -95,8 +94,6 @@ export class BusinessesService {
           ownerId: creadoPor,
         },
       });
-
-      if (opciones.antesDeConfirmar) await opciones.antesDeConfirmar(creado);
 
       return creado;
     });
@@ -159,34 +156,32 @@ export class BusinessesService {
   }
 
   /**
-   * Alta de negocio por parte de quien lo va a regentar: crea el negocio y
-   * pide a auth-service su membresia de OWNER.
+   * Alta de negocio por parte de quien lo va a regentar: crea el negocio y,
+   * ya confirmado, pide a auth-service su membresía de OWNER, que el panel
+   * necesita al renovar la sesión justo después. Si esa llamada falla, auth la
+   * crea al consumir `core.business.created`, que viaja con el dueño.
    */
   async createWithOwner(
     data: Partial<Business>,
     ownerId: string,
     opciones: { sembrar?: boolean } = {}
   ): Promise<Business> {
-    // La membresía se pide antes de confirmar el alta: si auth no la crea, el
-    // negocio, lo sembrado y su evento se deshacen juntos con la transacción.
-    return this.create(data, ownerId, {
-      ...opciones,
-      antesDeConfirmar: async (creado) => {
-        try {
-          await this.http.enviar("auth", "/internal/memberships", {
-            userId: ownerId,
-            businessId: creado.id,
-            role: Role.OWNER,
-          });
-        } catch (error) {
-          this.logger.error(
-            `No se pudo crear la membresía OWNER del negocio ${creado.id}`,
-            error instanceof Error ? error.stack : undefined
-          );
-          throw error;
-        }
-      },
-    });
+    const creado = await this.create(data, ownerId, opciones);
+
+    try {
+      await this.http.enviar("auth", "/internal/memberships", {
+        userId: ownerId,
+        businessId: creado.id,
+        role: Role.OWNER,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `La membresía OWNER del negocio ${creado.id} llegará por su evento: auth no respondió (${
+          error instanceof Error ? error.message : String(error)
+        })`
+      );
+    }
+    return creado;
   }
 
   /**
@@ -347,6 +342,17 @@ export class BusinessesService {
     callerBusinessId?: string,
     callerRole?: Role
   ): Promise<Business> {
+    // Dar de baja o de alta el negocio es del dueño: el ADMIN lo gestiona,
+    // pero no decide si existe.
+    if (
+      data.active !== undefined &&
+      callerRole !== undefined &&
+      !ROLES_QUE_DAN_DE_BAJA.includes(callerRole)
+    ) {
+      throw new ForbiddenException(
+        "Solo el dueño puede activar o dar de baja el negocio"
+      );
+    }
     const previo = await this.findById(id, callerBusinessId, callerRole);
     asegurarImagenPropia(data.logo, previo.logo, id);
     asegurarImagenPropia(data.coverImage, previo.coverImage, id);

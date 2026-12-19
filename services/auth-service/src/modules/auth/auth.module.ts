@@ -4,12 +4,15 @@ import { JwtModule, JwtSignOptions } from "@nestjs/jwt";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
+import { BloqueosDeAccesoService } from "./bloqueos-de-acceso.service";
 import { RefreshTokenStore } from "./refresh-token.store";
 import { User } from "../../entities/user.entity";
 import { PasswordReset } from "../../entities/password-reset.entity";
 import { EmailVerification } from "../../entities/email-verification.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
 import { EventBusModule } from "@beautyspot/nest-common";
+
+import { PurgaDeCaducadosWorker } from "./purga-de-caducados.worker";
 
 @Module({
   imports: [
@@ -37,7 +40,12 @@ import { EventBusModule } from "@beautyspot/nest-common";
     EventBusModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, RefreshTokenStore],
+  providers: [
+    AuthService,
+    RefreshTokenStore,
+    BloqueosDeAccesoService,
+    PurgaDeCaducadosWorker,
+  ],
   exports: [AuthService, JwtModule],
 })
 /** Cablea el controlador, servicio y estrategia JWT de autenticación. */

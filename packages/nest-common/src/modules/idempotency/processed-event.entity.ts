@@ -1,7 +1,15 @@
-import { Column, CreateDateColumn, Entity, PrimaryColumn } from "typeorm";
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryColumn,
+} from "typeorm";
 
 /** Marca de que un handler ya aplicó un evento; la clave es (event_id, handler). */
 @Entity("processed_events")
+// La purga borra por antigüedad.
+@Index("idx_processed_events_processed_at", ["processedAt"])
 export class ProcessedEventEntity {
   @PrimaryColumn({ type: "uuid", name: "event_id" })
   eventId!: string;

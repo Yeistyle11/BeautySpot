@@ -5,8 +5,10 @@ import { FindOperator } from "typeorm";
 import { InternalClientsController } from "./internal-clients.controller";
 import { Client } from "../../entities/client.entity";
 import { ClientsService } from "../clients/clients.service";
+import { CanjesService } from "../canjes/canjes.service";
 
 const NEGOCIO = "11111111-1111-4111-8111-111111111111";
+const SOLICITUD = "44444444-4444-4444-8444-444444444444";
 const ATACANTE = "22222222-2222-4222-8222-222222222222";
 const VICTIMA = "33333333-3333-4333-8333-333333333333";
 
@@ -42,15 +44,18 @@ describe("InternalClientsController", () => {
   let controller: InternalClientsController;
   let mockClientRepo: jest.Mocked<any>;
   let mockClients: jest.Mocked<any>;
+  let mockCanjes: { reservar: jest.Mock; devolver: jest.Mock };
   let tabla: Partial<Client>[];
 
   beforeEach(async () => {
     tabla = [];
     mockClients = {
       resolverFichaDeReserva: jest.fn().mockResolvedValue({ id: "ficha" }),
-      redeemLoyaltyPoints: jest.fn().mockResolvedValue(true),
-      addLoyaltyPoints: jest.fn().mockResolvedValue(undefined),
     } as any;
+    mockCanjes = {
+      reservar: jest.fn().mockResolvedValue(true),
+      devolver: jest.fn().mockResolvedValue(true),
+    };
 
     const filtrar = (where: any): Partial<Client>[] => {
       const condiciones = Array.isArray(where) ? where : [where];
@@ -76,6 +81,7 @@ describe("InternalClientsController", () => {
       providers: [
         { provide: getRepositoryToken(Client), useValue: mockClientRepo },
         { provide: ClientsService, useValue: mockClients },
+        { provide: CanjesService, useValue: mockCanjes },
       ],
     }).compile();
 
@@ -122,16 +128,16 @@ describe("InternalClientsController", () => {
       ).resolves.toBeNull();
     });
 
-    it("descuenta y responde el saldo que queda", async () => {
+    it("reserva a nombre del intento y responde el saldo que queda", async () => {
       conPuntos();
       const saldo = await controller.reservarPuntos("ficha", {
         businessId: NEGOCIO,
+        solicitudId: SOLICITUD,
         puntos: 20,
       });
 
-      expect(mockClients.redeemLoyaltyPoints).toHaveBeenCalledWith(
-        "ficha",
-        NEGOCIO,
+      expect(mockCanjes.reservar).toHaveBeenCalledWith(
+        { businessId: NEGOCIO, clientId: "ficha", solicitudId: SOLICITUD },
         20
       );
       expect(saldo).toEqual({ loyaltyPoints: 120 });
@@ -140,30 +146,33 @@ describe("InternalClientsController", () => {
     // Quien cobra necesita el 409 antes de aplicar el descuento, no despues.
     it("responde 409 cuando no le alcanzan los puntos", async () => {
       conPuntos();
-      mockClients.redeemLoyaltyPoints.mockResolvedValue(false);
+      mockCanjes.reservar.mockResolvedValue(false);
 
       await expect(
-        controller.reservarPuntos("ficha", { businessId: NEGOCIO, puntos: 999 })
+        controller.reservarPuntos("ficha", {
+          businessId: NEGOCIO,
+          solicitudId: SOLICITUD,
+          puntos: 999,
+        })
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it("devuelve los puntos de un cobro que no llego a registrarse", async () => {
+    it("devuelve los puntos del intento que no llegó a registrarse", async () => {
       conPuntos();
       await controller.devolverPuntos("ficha", {
         businessId: NEGOCIO,
-        puntos: 20,
+        solicitudId: SOLICITUD,
       });
 
-      expect(mockClients.addLoyaltyPoints).toHaveBeenCalledWith(
-        "ficha",
-        NEGOCIO,
-        20
-      );
+      expect(mockCanjes.devolver).toHaveBeenCalledWith(NEGOCIO, SOLICITUD);
     });
 
     it("da saldo cero si la ficha desaparecio tras el movimiento", async () => {
       await expect(
-        controller.devolverPuntos("ficha", { businessId: NEGOCIO, puntos: 5 })
+        controller.devolverPuntos("ficha", {
+          businessId: NEGOCIO,
+          solicitudId: SOLICITUD,
+        })
       ).resolves.toEqual({ loyaltyPoints: 0 });
     });
   });
@@ -204,6 +213,18 @@ describe("InternalClientsController", () => {
       await expect(controller.search(NEGOCIO, "3211111111")).resolves.toEqual([
         "b",
       ]);
+    });
+
+    it("con soloNombre no encuentra a nadie por su correo ni su teléfono", async () => {
+      await expect(
+        controller.search(NEGOCIO, "gomez", "true")
+      ).resolves.toEqual(["a"]);
+      await expect(
+        controller.search(NEGOCIO, "beto@", "true")
+      ).resolves.toEqual([]);
+      await expect(
+        controller.search(NEGOCIO, "3211111111", "true")
+      ).resolves.toEqual([]);
     });
 
     it("no busca sin negocio ni con el texto en blanco", async () => {

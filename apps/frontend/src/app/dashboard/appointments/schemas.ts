@@ -1,13 +1,37 @@
 // Esquemas Zod y tipos de las citas usados en la seccion de agenda.
 import { z } from "zod";
 
+import type { Appointment } from "@/lib/schemas/appointment";
 export { appointmentSchema, type Appointment } from "@/lib/schemas/appointment";
 
 export const professionalSchema = z.object({
   id: z.string(),
   name: z.string().nullable(),
+  /** Cuenta vinculada al perfil; con ella se sabe cuál es el del usuario. */
+  userId: z.string().nullish(),
 });
 export type Professional = z.infer<typeof professionalSchema>;
+
+/**
+ * Qué citas puede operar quien mira la agenda, o `undefined` si las opera
+ * todas. Un PROFESSIONAL ve la agenda entera pero solo confirma, completa o
+ * marca la ausencia de las suyas: las que atiende él o donde tiene una línea.
+ * Lo decide el backend; esto solo evita ofrecerle botones que le dirían 403.
+ */
+export function citasQuePuedeOperar(
+  role: string | null,
+  userId: string | undefined,
+  profesionales: Professional[]
+): ((cita: Appointment) => boolean) | undefined {
+  if (role !== "PROFESSIONAL") return undefined;
+  const miPerfil = profesionales.find(
+    (p) => Boolean(userId) && p.userId === userId
+  )?.id;
+  return (cita) =>
+    Boolean(miPerfil) &&
+    (cita.professionalId === miPerfil ||
+      cita.appointmentServices.some((s) => s.professionalId === miPerfil));
+}
 
 export const serviceSchema = z.object({
   id: z.string(),

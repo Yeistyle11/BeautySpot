@@ -22,7 +22,6 @@ import { Role } from "@beautyspot/shared-types";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { CreateStaffDto } from "./dto/create-staff.dto";
 import { UpdateStaffDto } from "./dto/update-staff.dto";
-import { AdminResetPasswordDto } from "./dto/admin-reset-password.dto";
 import { toSafeUser } from "./dto/user-response.dto";
 
 /** Alta o baja de una cuenta de staff. */
@@ -92,9 +91,10 @@ export class UsersController {
   @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   async createStaff(
     @Body() dto: CreateStaffDto,
-    @BusinessId() businessId: string
+    @BusinessId() businessId: string,
+    @CurrentUser("role") role: Role
   ) {
-    return this.usersService.createStaff(businessId, dto);
+    return this.usersService.createStaff(businessId, dto, role);
   }
 
   /**
@@ -113,22 +113,17 @@ export class UsersController {
   }
 
   /**
-   * Resetea la contrasena de un miembro del staff.
-   * El admin establece la nueva contrasena directamente.
+   * Pide el restablecimiento de contraseña de un miembro del staff: le llega un
+   * enlace al correo para que la fije él mismo. El admin no elige la contraseña.
    */
   @SesionVerificable()
   @Post(":id/reset-password")
   @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   async adminResetPassword(
     @Param("id") userId: string,
-    @Body() dto: AdminResetPasswordDto,
     @BusinessId() businessId: string
   ) {
-    return this.usersService.adminResetPassword(
-      userId,
-      businessId,
-      dto.newPassword
-    );
+    return this.usersService.adminResetPassword(userId, businessId);
   }
 
   /**

@@ -1,10 +1,10 @@
 # BeautySpot SaaS - Documento de Requisitos
 
-> **Este documento es especificacion, no el estado del producto.** Describe los requisitos que se fijaron antes de construir.
+> **🔵 Especificación, no estado del producto.** Describe los requisitos funcionales y no funcionales del producto. Lo que existe hoy está en [API.md](API.md) y en [06-ROADMAP.md](06-ROADMAP.md#dónde-está-el-proyecto).
 > Puede mencionar cosas que no existen, y no menciona cosas que si. Para lo que
 > hay hoy: [API.md](API.md) (rutas), [05-BASE-DATOS.md](05-BASE-DATOS.md) (datos),
 > [04-ARQUITECTURA.md](04-ARQUITECTURA.md) (como funciona) y
-> [06-ROADMAP.md](06-ROADMAP.md#donde-esta-el-proyecto) (que falta).
+> [06-ROADMAP.md](06-ROADMAP.md#dónde-está-el-proyecto) (que falta).
 
 ## 1. Vision General
 
@@ -291,7 +291,7 @@ El MVP se enfoca en la gestion integral de un negocio individual (barberia, salo
 | ORM               | TypeORM        | 0.3.x   | Decorators, migraciones, integracion nativa con NestJS |
 | Base de datos     | PostgreSQL     | 16.x    | Relacional robusta, JSON support, performance          |
 | Cache             | Redis          | 7.x     | Cache, sesiones, rate limiting, pub/sub                |
-| Message Broker    | RabbitMQ       | 3.13.x  | Comunicacion async entre servicios, reliable delivery  |
+| Message Broker    | RabbitMQ       | 4.4.x   | Comunicacion async entre servicios, reliable delivery  |
 | Contenedores      | Docker         | 24.x    | Estandar de contenedores, reproducibilidad             |
 | Orquestacion      | Docker Compose | 2.x     | Desarrollo local multi-contenedor                      |
 | Monorepo          | Turborepo      | Latest  | Build caching, gestion de dependencias                 |

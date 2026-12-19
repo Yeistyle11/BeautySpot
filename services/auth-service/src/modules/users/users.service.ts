@@ -1,18 +1,19 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   ForbiddenException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { DataSource, EntityManager, Repository } from "typeorm";
-import { ConfigService } from "@nestjs/config";
-import * as bcrypt from "bcryptjs";
+import { DataSource, EntityManager, Not, IsNull, Repository } from "typeorm";
 import { User } from "../../entities/user.entity";
 import { Membership } from "../../entities/membership.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
 import { CreateStaffDto } from "./dto/create-staff.dto";
 import { UpdateStaffDto } from "./dto/update-staff.dto";
+import { puedeAsignarRol } from "../memberships/dto/membership.dto";
+import { AuthService } from "../auth/auth.service";
 import { toSafeUser, SafeUser } from "./dto/user-response.dto";
 import { Role } from "@beautyspot/shared-types";
 import {
@@ -39,6 +40,7 @@ import {
  */
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
@@ -46,11 +48,11 @@ export class UsersService {
     private readonly membershipRepository: Repository<Membership>,
     @InjectRepository(AuditLog)
     private readonly auditLogRepository: Repository<AuditLog>,
-    private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
     private readonly tokenVersionStore: TokenVersionStore,
     private readonly outboxService: OutboxService,
-    private readonly http: InternalHttpClient
+    private readonly http: InternalHttpClient,
+    private readonly authService: AuthService
   ) {}
 
   /**
@@ -112,8 +114,12 @@ export class UsersService {
       relations: ["user"],
     });
 
+    // `active` es el de este negocio: lo que se activa y desactiva desde aquí
+    // es la membresía, no la cuenta, que puede ser de alguien que trabaja
+    // también en otro sitio.
     return memberships.map((m) => ({
       ...toSafeUser(m.user),
+      active: m.active && m.user.active,
       membershipId: m.id,
       role: m.role,
       membershipActive: m.active,
@@ -182,10 +188,10 @@ export class UsersService {
     await this.userRepository.update(id, { active: false });
   }
 
-  /** Devuelve las membresías activas de un usuario. */
+  /** Devuelve las membresías activas y ya aceptadas de un usuario. */
   async getUserMemberships(userId: string): Promise<MembresiaConNegocio[]> {
     const memberships = await this.membershipRepository.find({
-      where: { userId, active: true },
+      where: { userId, active: true, acceptedAt: Not(IsNull()) },
     });
     if (memberships.length === 0) return [];
 
@@ -213,7 +219,10 @@ export class UsersService {
         { ids }
       );
       return new Map((nombres ?? []).map((n) => [n.id, n.name]));
-    } catch {
+    } catch (error) {
+      this.logger.warn(
+        `No se pudieron resolver los nombres de ${ids.length} negocio(s): ${(error as Error).message}`
+      );
       return new Map();
     }
   }
@@ -224,8 +233,16 @@ export class UsersService {
    */
   async createStaff(
     businessId: string,
-    dto: CreateStaffDto
+    dto: CreateStaffDto,
+    actorRole: Role
   ): Promise<SafeUser & { membershipId: string; role: string }> {
+    // Un ADMIN no puede crear una cuenta ya con el rol de dueño del negocio.
+    if (!puedeAsignarRol(actorRole, dto.role)) {
+      throw new ForbiddenException(
+        "No tienes permiso para asignar el rol de dueño"
+      );
+    }
+
     const existing = await this.userRepository.findOne({
       where: { email: dto.email },
     });
@@ -233,10 +250,8 @@ export class UsersService {
       throw new ConflictException("No se pudo crear la cuenta");
     }
 
-    const saltRounds = Number(
-      this.configService.get<string>("BCRYPT_SALT_ROUNDS", "12")
-    );
-    const hashedPassword = await bcrypt.hash(dto.password, saltRounds);
+    // Sin contraseña usable ni correo confirmado hasta que use el enlace.
+    const hashedPassword = await this.authService.contrasenaInservible();
 
     return this.dataSource.transaction(async (manager) => {
       const userRepo = manager.getRepository(User);
@@ -247,7 +262,7 @@ export class UsersService {
         password: hashedPassword,
         name: dto.name,
         phone: dto.phone,
-        emailVerified: true,
+        emailVerified: false,
       });
       await userRepo.save(user);
 
@@ -268,29 +283,7 @@ export class UsersService {
         manager
       );
 
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_USER_REGISTERED,
-        aggregateType: "users",
-        aggregateId: user.id,
-        payload: {
-          userId: user.id,
-          email: user.email,
-          name: user.name,
-          businessId,
-        },
-      });
-
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
-        aggregateType: "memberships",
-        aggregateId: membership.id,
-        payload: {
-          membershipId: membership.id,
-          userId: user.id,
-          businessId,
-          role: membership.role,
-        },
-      });
+      await this.authService.emitirAltaDeStaff(manager, user, businessId);
 
       return {
         ...toSafeUser(user),
@@ -310,13 +303,32 @@ export class UsersService {
     dto: UpdateStaffDto
   ): Promise<SafeUser> {
     const membership = await this.membershipRepository.findOne({
-      where: { userId, businessId },
+      where: { userId, businessId, active: true },
     });
     if (!membership) {
       throw new NotFoundException("Usuario no encontrado en este negocio");
     }
 
-    if (dto.email) {
+    // El dueño del negocio no se edita desde la gestión de staff: cambiarle el
+    // correo permitiría tomar su cuenta vía «olvidé mi contraseña».
+    if (membership.role === Role.OWNER) {
+      throw new ForbiddenException(
+        "No se puede editar la cuenta del dueno del negocio"
+      );
+    }
+
+    const actual = await this.userRepository.findOne({ where: { id: userId } });
+    if (!actual) {
+      throw new NotFoundException("Usuario no encontrado");
+    }
+
+    // La cuenta es global. Si su titular trabaja también en otro negocio, o es
+    // dueño de alguno, un admin de este no la toca: cambiarle el correo le
+    // daría la cuenta entera vía «olvidé mi contraseña».
+    await this.exigirCuentaSoloDeEsteNegocio(userId, businessId);
+
+    const emailCambia = dto.email !== undefined && dto.email !== actual.email;
+    if (emailCambia) {
       const existing = await this.userRepository.findOne({
         where: { email: dto.email },
       });
@@ -330,12 +342,16 @@ export class UsersService {
     if (dto.email !== undefined) updateData.email = dto.email;
     if (dto.phone !== undefined) updateData.phone = dto.phone;
     if (dto.avatar !== undefined) updateData.avatar = dto.avatar;
+    // El correo es la identidad para entrar y para recuperar la cuenta: al
+    // cambiarlo hay que confirmarlo de nuevo, así que la cuenta queda sin
+    // verificar y el titular debe probar que controla la dirección nueva.
+    if (emailCambia) updateData.emailVerified = false;
 
     if (Object.keys(updateData).length === 0) {
-      return this.findById(userId).then((u) => toSafeUser(u));
+      return toSafeUser(actual);
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    const guardado = await this.dataSource.transaction(async (manager) => {
       const userRepo = manager.getRepository(User);
       await userRepo.update(userId, updateData);
 
@@ -352,58 +368,90 @@ export class UsersService {
       if (!user) {
         throw new NotFoundException("Usuario no encontrado");
       }
-      return toSafeUser(user);
+      return user;
     });
+
+    if (emailCambia) {
+      // Cierra las sesiones abiertas (el correo ya no vale para entrar) y manda
+      // la verificación a la dirección nueva.
+      await this.tokenVersionStore.bumpVersion(userId);
+      await this.authService.resendVerification(guardado.email);
+    }
+
+    return toSafeUser(guardado);
   }
 
   /**
-   * Permite al admin establecer una nueva contrasena para un miembro del staff.
+   * Rechaza editar una cuenta cuyo titular es dueño de algún negocio o tiene
+   * otra membresía activa: lo que se cambiaría es suyo en todos ellos.
+   */
+  private async exigirCuentaSoloDeEsteNegocio(
+    userId: string,
+    businessId: string
+  ): Promise<void> {
+    const membresias = await this.membershipRepository.find({
+      where: { userId, active: true },
+    });
+    if (membresias.some((m) => m.role === Role.OWNER)) {
+      throw new ForbiddenException(
+        "Es dueño de un negocio: solo él puede cambiar los datos de su cuenta"
+      );
+    }
+    if (membresias.some((m) => m.businessId !== businessId)) {
+      throw new ForbiddenException(
+        "Trabaja también en otro negocio: solo él puede cambiar los datos de su cuenta"
+      );
+    }
+  }
+
+  /**
+   * A petición de un admin, envía al miembro del staff un enlace para que sea él
+   * quien restablezca su contraseña. El admin no la elige: así no puede tomar la
+   * cuenta de otro cambiándole la clave. La contraseña solo cambia cuando el
+   * titular canjea el enlace (ver AuthService.resetPassword).
    */
   async adminResetPassword(
     userId: string,
-    businessId: string,
-    newPassword: string
+    businessId: string
   ): Promise<{ message: string }> {
     const membership = await this.membershipRepository.findOne({
-      where: { userId, businessId },
+      where: { userId, businessId, active: true },
     });
     if (!membership) {
       throw new NotFoundException("Usuario no encontrado en este negocio");
     }
 
-    // El dueño del negocio no puede ser reseteado por un admin de menor rango
+    // El dueño del negocio no puede ser reseteado por un admin de menor rango.
     if (membership.role === Role.OWNER) {
       throw new ForbiddenException(
         "No se puede resetear la contrasena del dueno del negocio"
       );
     }
 
-    const saltRounds = Number(
-      this.configService.get<string>("BCRYPT_SALT_ROUNDS", "12")
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException("Usuario no encontrado");
+    }
+
+    await this.logAction(
+      userId,
+      "STAFF_PASSWORD_RESET_REQUESTED_BY_ADMIN",
+      "users",
+      userId,
+      businessId
     );
-    const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
+    await this.authService.forgotPassword(user.email);
 
-    await this.dataSource.transaction(async (manager) => {
-      const userRepo = manager.getRepository(User);
-      await userRepo.update(userId, { password: hashedPassword });
-
-      await this.logAction(
-        userId,
-        "STAFF_PASSWORD_RESET_BY_ADMIN",
-        "users",
-        userId,
-        businessId,
-        manager
-      );
-    });
-    await this.tokenVersionStore.bumpVersion(userId);
-
-    return { message: "Contrasena actualizada correctamente" };
+    return {
+      message: "Se envió un enlace de restablecimiento al correo del usuario",
+    };
   }
 
   /**
-   * Activa o desactiva la cuenta de usuario y su membresia; el perfil
-   * profesional del core-service es independiente y no se toca.
+   * Activa o desactiva la membresía en este negocio. La cuenta es global y no
+   * se toca: desactivarla sacaría a su titular de todos sus negocios, y
+   * reactivarla desharía una baja hecha en otro. El perfil profesional del
+   * core-service es independiente y tampoco se toca.
    */
   async toggleActive(
     userId: string,
@@ -429,7 +477,6 @@ export class UsersService {
 
       if (!active) {
         await membershipRepo.update(membership.id, { active: false });
-        await userRepo.update(userId, { active: false });
         await this.logAction(
           userId,
           "STAFF_ACCOUNT_DEACTIVATED",
@@ -439,8 +486,13 @@ export class UsersService {
           manager
         );
       } else {
-        await userRepo.update(userId, { active: true });
         await membershipRepo.update(membership.id, { active: true });
+        // Una baja anterior desactivaba también la cuenta. Si esta es su única
+        // membresía, esa baja solo pudo venir de aquí y se deshace con ella.
+        const otras = await membershipRepo.count({
+          where: { userId, id: Not(membership.id) },
+        });
+        if (otras === 0) await userRepo.update(userId, { active: true });
         await this.logAction(
           userId,
           "STAFF_ACCOUNT_ACTIVATED",

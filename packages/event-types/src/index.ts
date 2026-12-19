@@ -19,11 +19,6 @@ export interface UserRegisteredPayload {
   userId: string;
   email: string;
   name: string;
-  /**
-   * Negocio que dio de alta la cuenta para su equipo. Falta en el registro
-   * público, que es de quien viene a reservar: la bienvenida no es la misma.
-   */
-  businessId?: string;
 }
 
 export type UserRegisteredEvent = IBaseEvent<UserRegisteredPayload>;
@@ -38,15 +33,6 @@ export interface UserProfileUpdatedPayload {
 }
 
 export type UserProfileUpdatedEvent = IBaseEvent<UserProfileUpdatedPayload>;
-
-export interface UserLoggedInPayload {
-  userId: string;
-  email: string;
-  ip?: string;
-  userAgent?: string;
-}
-
-export type UserLoggedInEvent = IBaseEvent<UserLoggedInPayload>;
 
 export interface PasswordResetRequestedPayload {
   userId: string;
@@ -82,26 +68,35 @@ export interface RegistroDuplicadoPayload {
 
 export type RegistroDuplicadoEvent = IBaseEvent<RegistroDuplicadoPayload>;
 
-export interface MembershipCreatedPayload {
-  membershipId: string;
+/**
+ * Se bloqueó el acceso a una cuenta por intentos fallidos: desde una IP (`ip`)
+ * o desde todas (`cuenta`).
+ */
+export interface CuentaBloqueadaPayload {
   userId: string;
-  businessId: string;
-  role: string;
-  invitedBy?: string;
+  email: string;
+  name: string;
+  /** Hasta cuándo dura el bloqueo, en ISO 8601. */
+  hasta: string;
+  motivo: "ip" | "cuenta";
 }
 
-export type MembershipCreatedEvent = IBaseEvent<MembershipCreatedPayload>;
+export type CuentaBloqueadaEvent = IBaseEvent<CuentaBloqueadaPayload>;
 
-export interface MembershipRoleChangedPayload {
-  membershipId: string;
+/**
+ * Alta de alguien en el equipo de un negocio, con el enlace de un solo uso para
+ * elegir su contraseña.
+ */
+export interface AltaDeStaffPayload {
   userId: string;
+  email: string;
+  name: string;
   businessId: string;
-  previousRole: string;
-  newRole: string;
+  token: string;
+  expiresAt: string;
 }
 
-export type MembershipRoleChangedEvent =
-  IBaseEvent<MembershipRoleChangedPayload>;
+export type AltaDeStaffEvent = IBaseEvent<AltaDeStaffPayload>;
 
 // ─── Eventos del core ──────────────────────────────────────────────
 
@@ -158,20 +153,13 @@ export interface ProfessionalUpdatedPayload {
   businessId: string;
   name: string;
   photo: string | null;
+  /** Si sigue en el equipo; en `false`, el escaparate oculta su perfil. */
+  active?: boolean;
+  /** Para crear el perfil del escaparate si aún no existía. */
+  specialties?: string[];
 }
 
 export type ProfessionalUpdatedEvent = IBaseEvent<ProfessionalUpdatedPayload>;
-
-export interface ServiceCreatedPayload {
-  serviceId: string;
-  businessId: string;
-  name: string;
-  price: number;
-  duration: number;
-  category: string;
-}
-
-export type ServiceCreatedEvent = IBaseEvent<ServiceCreatedPayload>;
 
 export interface ClientCreatedPayload {
   clientId: string;
@@ -334,36 +322,43 @@ export interface PaymentCorrectedPayload {
 
 export type PaymentCorrectedEvent = IBaseEvent<PaymentCorrectedPayload>;
 
+/**
+ * Devolución, total o parcial, de un cobro. Cada devolución es un evento con
+ * su importe; el cobro acumula lo devuelto.
+ */
+export interface RefundProcessedPayload {
+  paymentId: string;
+  businessId: string;
+  clientId: string;
+  appointmentId?: string | null;
+  /** Lo cobrado por los servicios, sin la propina. */
+  originalAmount: number;
+  /** Lo que devuelve esta devolución, no el acumulado. */
+  refundAmount: number;
+  reason: string;
+  refundedAt: Date | string | null;
+  /**
+   * Día del cobro devuelto, en el huso del negocio (`YYYY-MM-DD`): los
+   * ingresos se restan del día en que se sumaron, no del de la devolución.
+   */
+  date: string;
+}
+
+export type RefundProcessedEvent = IBaseEvent<RefundProcessedPayload>;
+
 /** Puntos que un cobro gastó de la ficha del cliente. */
 export interface PointsRedeemedPayload {
   paymentId: string;
   businessId: string;
   clientId: string;
+  /** El intento de cobro con que se reservaron los puntos en core. */
+  solicitudId: string;
   points: number;
   /** Lo que esos puntos rebajaron del importe. */
   discount: number;
 }
 
 export type PointsRedeemedEvent = IBaseEvent<PointsRedeemedPayload>;
-
-export interface CashSessionClosedPayload {
-  sessionId: string;
-  businessId: string;
-  branchId: string;
-  openedBy: string;
-  closedBy: string;
-  openingAmount: number;
-  closingAmount: number;
-  totalIn: number;
-  totalOut: number;
-  movementCount: number;
-  expectedTotal: number;
-  openedAt: Date;
-  closedAt: Date;
-  notes?: string;
-}
-
-export type CashSessionClosedEvent = IBaseEvent<CashSessionClosedPayload>;
 
 /** Línea de una factura, tal y como se imprime en el correo. */
 export interface LineaDeFactura {
@@ -401,35 +396,6 @@ export interface ReviewCreatedPayload {
 
 export type ReviewCreatedEvent = IBaseEvent<ReviewCreatedPayload>;
 
-// ─── Eventos de notificaciones ───────────────────────────────────────
-
-export interface EmailQueuedPayload {
-  jobId: string;
-  to: string;
-  template: string;
-  subject: string;
-}
-
-export type EmailQueuedEvent = IBaseEvent<EmailQueuedPayload>;
-
-export interface EmailSentPayload {
-  messageId: string;
-  to: string;
-  template: string;
-  subject: string;
-}
-
-export type EmailSentEvent = IBaseEvent<EmailSentPayload>;
-
-export interface EmailFailedPayload {
-  jobId: string;
-  to: string;
-  template: string;
-  error: string;
-}
-
-export type EmailFailedEvent = IBaseEvent<EmailFailedPayload>;
-
 // ─── Nombres de los eventos ─────────────────────────────────────
 
 /** Exchange de tipo topic por el que viajan todos los eventos de dominio. */
@@ -440,9 +406,21 @@ export const DEAD_LETTER_EXCHANGE = "beautyspot.dlx";
 
 /**
  * Cola terminal donde se acumulan los eventos fallidos. No se reencolan desde
- * aquí: se revisan y se reprocesan a mano.
+ * aquí: se revisan y se reprocesan con `tools/dlq`.
  */
 export const DEAD_LETTER_QUEUE = "beautyspot.dlx.dead";
+
+/**
+ * Exchange por el que un consumidor aparca un evento que falló para volver a
+ * intentarlo más tarde. La routing key es el nombre de su cola.
+ */
+export const REINTENTOS_EXCHANGE = "beautyspot.reintentos";
+
+/**
+ * Cola donde esperan los eventos aparcados. Al caducar vuelven, por el exchange
+ * por defecto, a la cola del consumidor que los aparcó.
+ */
+export const COLA_DE_ESPERA = "beautyspot.reintentos.espera";
 
 /**
  * Nombre de la cola de un consumidor: una por servicio y evento, de modo que
@@ -460,11 +438,10 @@ export const EventNames = {
   AUTH_USER_REGISTERED: "auth.user.registered",
   AUTH_USER_PROFILE_UPDATED: "auth.user.profile-updated",
   AUTH_REGISTRO_DUPLICADO: "auth.registro.duplicado",
-  AUTH_USER_LOGGED_IN: "auth.user.logged-in",
+  AUTH_CUENTA_BLOQUEADA: "auth.cuenta.bloqueada",
+  AUTH_STAFF_ALTA: "auth.staff.alta",
   AUTH_PASSWORD_RESET_REQUESTED: "auth.password-reset.requested",
   AUTH_EMAIL_VERIFICATION_REQUESTED: "auth.email-verification.requested",
-  AUTH_MEMBERSHIP_CREATED: "auth.membership.created",
-  AUTH_MEMBERSHIP_ROLE_CHANGED: "auth.membership.role-changed",
 
   CORE_BUSINESS_CREATED: "core.business.created",
   CORE_BUSINESS_UPDATED: "core.business.updated",
@@ -472,8 +449,6 @@ export const EventNames = {
   CORE_BUSINESS_CONFIG_UPDATED: "core.business-config.updated",
   CORE_PROFESSIONAL_CREATED: "core.professional.created",
   CORE_PROFESSIONAL_UPDATED: "core.professional.updated",
-  CORE_SERVICE_CREATED: "core.service.created",
-  CORE_SERVICE_UPDATED: "core.service.updated",
   CORE_CLIENT_CREATED: "core.client.created",
   CORE_CLIENT_BIRTHDAY: "core.client.birthday",
   CORE_CLIENT_MERGED: "core.client.merged",
@@ -491,22 +466,22 @@ export const EventNames = {
   PAYMENT_POINTS_REDEEMED: "payment.points.redeemed",
   PAYMENT_PAYMENT_CORRECTED: "payment.payment.corrected",
   PAYMENT_REFUND_PROCESSED: "payment.refund.processed",
-  PAYMENT_CASH_SESSION_CLOSED: "payment.cash.session.closed",
 
   MARKETPLACE_REVIEW_CREATED: "marketplace.review.created",
-  MARKETPLACE_REVIEW_UPDATED: "marketplace.review.updated",
-
-  NOTIFICATION_EMAIL_QUEUED: "notification.email.queued",
-  NOTIFICATION_EMAIL_SENT: "notification.email.sent",
-  NOTIFICATION_EMAIL_FAILED: "notification.email.failed",
 } as const;
 
 /**
- * Eventos cuyo payload transporta un secreto de un solo uso: el enlace de
- * contraseña y el de confirmacion de correo. El relay borra su fila del outbox
- * al publicarlos, para que el secreto no siga legible en la base.
+ * Una routing key del catálogo. Quien publica o se suscribe la pide con este
+ * tipo: una errata en un lado deja de compilar en vez de dejar de entregar.
+ */
+export type NombreDeEvento = (typeof EventNames)[keyof typeof EventNames];
+
+/**
+ * Eventos cuyo payload lleva un enlace de un solo uso (contraseña, alta de
+ * staff, confirmación de correo): el relay borra su fila al publicarlos.
  */
 export const EVENTOS_CON_SECRETO: readonly string[] = [
   EventNames.AUTH_PASSWORD_RESET_REQUESTED,
   EventNames.AUTH_EMAIL_VERIFICATION_REQUESTED,
+  EventNames.AUTH_STAFF_ALTA,
 ];

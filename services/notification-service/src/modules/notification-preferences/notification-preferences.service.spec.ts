@@ -65,8 +65,10 @@ describe("NotificationPreferencesService", () => {
     });
   });
 
+  // Que dos guardados simultáneos no creen dos filas lo comprueba la prueba de
+  // integración preferencias-unicas contra Postgres.
   describe("upsert", () => {
-    it("debería actualizar preferencia existente", async () => {
+    it("inserta o actualiza en una sola sentencia y devuelve la fila", async () => {
       const data = {
         businessId: "biz-123",
         userId: "user-123",
@@ -74,45 +76,28 @@ describe("NotificationPreferencesService", () => {
         channel: "EMAIL",
         enabled: false,
       };
+      (mockRepo as any).query = jest
+        .fn()
+        .mockResolvedValue([{ id: "pref-123" }]);
+      (mockRepo as any).findOneByOrFail = jest
+        .fn()
+        .mockResolvedValue({ ...mockPreference, enabled: false });
 
-      mockRepo.findOne.mockResolvedValue(mockPreference);
-      mockRepo.save.mockResolvedValue({
-        ...mockPreference,
-        enabled: false,
-      } as any);
+      const result = await service.upsert(data);
 
-      await service.upsert(data);
-
-      expect(mockRepo.findOne).toHaveBeenCalledWith({
-        where: {
-          businessId: "biz-123",
-          userId: "user-123",
-          type: "APPOINTMENT_REMINDER",
-          channel: "EMAIL",
-        },
+      const [sql, params] = (mockRepo as any).query.mock.calls[0];
+      expect(sql).toMatch(/ON CONFLICT/);
+      expect(params.slice(1)).toEqual([
+        "biz-123",
+        "user-123",
+        "APPOINTMENT_REMINDER",
+        "EMAIL",
+        false,
+      ]);
+      expect((mockRepo as any).findOneByOrFail).toHaveBeenCalledWith({
+        id: "pref-123",
       });
-      expect(mockRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ enabled: false })
-      );
-    });
-
-    it("debería crear nueva preferencia si no existe", async () => {
-      const data = {
-        businessId: "biz-456",
-        userId: "user-456",
-        type: "APPOINTMENT_REMINDER",
-        channel: "EMAIL",
-        enabled: true,
-      };
-
-      mockRepo.findOne.mockResolvedValue(null);
-      mockRepo.create.mockReturnValue(mockPreference);
-      mockRepo.save.mockResolvedValue(mockPreference);
-
-      await service.upsert(data);
-
-      expect(mockRepo.create).toHaveBeenCalledWith(data);
-      expect(mockRepo.save).toHaveBeenCalledWith(mockPreference);
+      expect(result.enabled).toBe(false);
     });
   });
 

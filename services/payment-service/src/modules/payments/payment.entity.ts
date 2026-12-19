@@ -14,6 +14,7 @@ import { PaymentSplitEntity } from "./payment-split.entity";
 
 /** Pago manual de un cliente (opcionalmente ligado a una cita), con sus datos de devolución. */
 @Entity("payments")
+@Index("idx_payments_cliente", ["clientId"])
 @Index(["businessId", "createdAt"])
 /**
  * Una cita no se cobra dos veces. El indice solo mira los cobros vivos, asi
@@ -21,7 +22,7 @@ import { PaymentSplitEntity } from "./payment-split.entity";
  */
 @Index("uq_payments_cita_viva", ["businessId", "appointmentId"], {
   unique: true,
-  where: `"appointment_id" IS NOT NULL AND status IN ('PENDING', 'COMPLETED')`,
+  where: `"appointment_id" IS NOT NULL AND status IN ('PENDING', 'COMPLETED', 'PARTIALLY_REFUNDED')`,
 })
 /**
  * Un cobro enviado dos veces se guarda una: el identificador lo pone quien
@@ -42,6 +43,8 @@ import { PaymentSplitEntity } from "./payment-split.entity";
   "CHK_payments_status",
   enCatalogo("status", Object.values(PaymentStatus))
 )
+// La devolución va en refund_amount: ni el importe ni la propina son negativos.
+@Check("CHK_payments_importes", `"amount" >= 0 AND "propina" >= 0`)
 export class PaymentEntity extends TenantEntity {
   /** Identificador del intento de cobro; nulo en los cobros que no lo traen. */
   @Column({ type: "uuid", name: "solicitud_id", nullable: true })

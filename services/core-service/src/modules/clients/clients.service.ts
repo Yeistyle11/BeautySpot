@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository, InjectDataSource } from "@nestjs/typeorm";
 import {
@@ -197,7 +198,11 @@ export class ClientsService extends TenantCrudService<Client> {
     });
   }
 
-  /** Fecha de nacimiento de la cuenta, o null si no la tiene o auth no responde. */
+  /**
+   * Fecha de nacimiento de la cuenta, o null si no la tiene o auth no responde.
+   * Una reserva no se rechaza por un cumpleaños: si auth falla, la ficha se
+   * guarda sin él y `completarNacimiento` lo pone en la siguiente reserva.
+   */
   private async nacimientoDeLaCuenta(userId: string): Promise<string | null> {
     const cuenta = await this.http.pedirONulo<{ birthDate?: string | null }>(
       "auth",
@@ -495,7 +500,59 @@ export class ClientsService extends TenantCrudService<Client> {
       this.findById(supervivienteId, businessId),
       this.findById(absorbidoId, businessId),
     ]);
+    this.exigirFusionables(superviviente, absorbido);
 
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Client);
+      // Las dos fichas bloqueadas, en orden de id para que dos fusiones
+      // cruzadas no se interbloqueen. Con el bloqueo, un canje simultáneo
+      // espera y no gasta puntos que se están sumando a la otra.
+      const bloqueadas = await repo.find({
+        where: { id: In([supervivienteId, absorbidoId]), businessId },
+        order: { id: "ASC" },
+        lock: { mode: "pessimistic_write" },
+      });
+      const sobrevive = bloqueadas.find((c) => c.id === supervivienteId);
+      const absorbe = bloqueadas.find((c) => c.id === absorbidoId);
+      if (!sobrevive || !absorbe) {
+        throw new NotFoundException("Cliente no encontrado");
+      }
+      // Lo comprobado antes de bloquear pudo cambiar: otra fusión, una supresión.
+      this.exigirFusionables(sobrevive, absorbe);
+
+      const fusionada = this.combinar(sobrevive, absorbe);
+
+      // Primero se vacía la absorbida: los índices únicos por negocio no
+      // admiten el mismo contacto en dos fichas, y sin puntos no se canjean
+      // dos veces.
+      await repo.update(
+        { id: absorbidoId, businessId },
+        {
+          mergedIntoId: supervivienteId,
+          mergedAt: new Date(),
+          // Sale de la cartera; la fila se conserva porque el historial la
+          // referencia.
+          active: false,
+          email: null,
+          phone: null,
+          loyaltyPoints: 0,
+        }
+      );
+      const guardada = await repo.save(fusionada);
+
+      await this.outbox.enqueue(manager, {
+        eventType: EventNames.CORE_CLIENT_MERGED,
+        aggregateType: "client",
+        aggregateId: supervivienteId,
+        payload: { businessId, supervivienteId, absorbidoId },
+      });
+
+      return guardada;
+    });
+  }
+
+  /** Lo que impide fusionar dos fichas: suprimidas, ya fusionadas o de dos cuentas. */
+  private exigirFusionables(superviviente: Client, absorbido: Client): void {
     for (const ficha of [superviviente, absorbido]) {
       if (ficha.anonymizedAt) {
         throw new ConflictException(
@@ -519,32 +576,6 @@ export class ClientsService extends TenantCrudService<Client> {
         "Cada ficha está vinculada a una cuenta distinta: revísalas antes de fusionarlas"
       );
     }
-
-    const fusionada = this.combinar(superviviente, absorbido);
-
-    return this.dataSource.transaction(async (manager) => {
-      const guardada = await manager.getRepository(Client).save(fusionada);
-
-      await manager.getRepository(Client).update(
-        { id: absorbidoId, businessId },
-        {
-          mergedIntoId: supervivienteId,
-          mergedAt: new Date(),
-          // Deja de aparecer en la cartera; la fila se conserva porque el
-          // historial viejo la referencia.
-          active: false,
-        }
-      );
-
-      await this.outbox.enqueue(manager, {
-        eventType: EventNames.CORE_CLIENT_MERGED,
-        aggregateType: "client",
-        aggregateId: supervivienteId,
-        payload: { businessId, supervivienteId, absorbidoId },
-      });
-
-      return guardada;
-    });
   }
 
   /**
@@ -859,6 +890,8 @@ export class ClientsService extends TenantCrudService<Client> {
       .where("id = :id", { id })
       .andWhere("business_id = :businessId", { businessId })
       .andWhere("loyalty_points >= :points", { points })
+      // Los puntos de una ficha fusionada ya están en la superviviente.
+      .andWhere("merged_into_id IS NULL")
       .execute();
 
     return (resultado.affected ?? 0) > 0;

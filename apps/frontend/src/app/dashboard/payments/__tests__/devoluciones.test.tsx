@@ -6,6 +6,7 @@ import {
   devolucionParaEnviar,
   emptyDevolucionForm,
   estadoDeDevolucion,
+  pendienteDeDevolver,
   DIAS_PARA_DEVOLVER,
   type Payment,
 } from "../schemas";
@@ -31,6 +32,17 @@ const HOY = new Date("2026-08-30T18:00:00.000Z");
 describe("estadoDeDevolucion", () => {
   it("un cobro completado y reciente se puede devolver", () => {
     expect(estadoDeDevolucion(COBRO, HOY)).toEqual({ puede: true });
+  });
+
+  it("uno devuelto en parte, sí: queda el resto", () => {
+    const enParte = {
+      ...COBRO,
+      status: "PARTIALLY_REFUNDED",
+      refundAmount: 20000,
+    };
+
+    expect(estadoDeDevolucion(enParte, HOY)).toEqual({ puede: true });
+    expect(pendienteDeDevolver(enParte)).toBe(30000);
   });
 
   it("uno ya devuelto, no", () => {
@@ -148,6 +160,23 @@ describe("RefundDialog", () => {
     expect(
       screen.getByText(/Se cobraron/).textContent?.replace(/\s+/g, " ")
     ).toMatch(/\$ 50.000 en efectivo/);
+  });
+
+  it("de un cobro devuelto en parte ofrece solo lo que queda", () => {
+    pintar({
+      payment: {
+        ...COBRO,
+        status: "PARTIALLY_REFUNDED",
+        refundAmount: 20000,
+      },
+    });
+
+    expect(
+      screen.getByText(/Ya se devolvieron/).textContent?.replace(/\s+/g, " ")
+    ).toMatch(/\$ 20.000/);
+    expect(
+      screen.getByText(/Todo lo que queda/).textContent?.replace(/\s+/g, " ")
+    ).toMatch(/\$ 30.000/);
   });
 
   it("el importe solo se pide en la devolución parcial", () => {

@@ -3,7 +3,7 @@
 // Pagina del equipo: lista de profesionales con alta, edicion, detalle,
 // horario, servicios que presta y baja.
 import { useState, useMemo, useCallback } from "react";
-import { mensajeDeError } from "@/lib/error-message";
+import { mensajeDeError, repartirFalloAlGuardar } from "@/lib/error-message";
 import dynamic from "next/dynamic";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,7 @@ import {
   toProfessionalPayload,
   type Category,
   type Professional,
+  type ProfessionalForm,
 } from "./schemas";
 
 // Los tres dialogos estan cerrados mientras se navega la lista, que es lo
@@ -87,6 +88,20 @@ const COLUMNAS_EQUIPO = [
 ];
 
 /** Equipo del negocio: alta, horario, tarifas y servicios de cada profesional. */
+/** La ficha guardada, en el formato del formulario (todo strings). */
+function comoFormulario(p: Professional): ProfessionalForm {
+  return {
+    name: p.name || "",
+    bio: p.bio || "",
+    specialties: p.specialties?.join(", ") || "",
+    yearsExp: String(p.yearsExp || 0),
+    category: p.category || "",
+    categoryId: p.categoryId || "",
+    photo: p.photo || "",
+    active: String(p.active),
+  };
+}
+
 export default function ProfessionalsPage() {
   const toast = useToast();
   const role = useAuthStore((s) => s.role);
@@ -119,20 +134,39 @@ export default function ProfessionalsPage() {
   const horario = useHorarioDeProfesional();
   const serviciosDelPro = useServiciosDeProfesional();
 
+  const [editVersion, setEditVersion] = useState<string | null>(null);
+  const [conflicto, setConflicto] = useState("");
+  const [recargando, setRecargando] = useState(false);
+
   const startEdit = useCallback((p: Professional) => {
     setEditId(p.id);
     setViewId(null);
-    setForm({
-      name: p.name || "",
-      bio: p.bio || "",
-      specialties: p.specialties?.join(", ") || "",
-      yearsExp: String(p.yearsExp || 0),
-      category: p.category || "",
-      categoryId: p.categoryId || "",
-      photo: p.photo || "",
-      active: String(p.active),
-    });
+    setForm(comoFormulario(p));
+    setEditVersion(p.updatedAt);
+    setConflicto("");
   }, []);
+
+  /** Cambia lo escrito por lo que hay guardado, dejando el formulario abierto. */
+  const recargarEnEdicion = async () => {
+    if (!editId) return;
+    setRecargando(true);
+    try {
+      const frescos = await reload();
+      const guardado = z
+        .array(professionalSchema)
+        .parse(frescos)
+        .find((p) => p.id === editId);
+      if (!guardado) return;
+      setForm(comoFormulario(guardado));
+      setEditVersion(guardado.updatedAt);
+      setConflicto("");
+    } catch (err) {
+      logger.error(err);
+      toast.error(mensajeDeError(err));
+    } finally {
+      setRecargando(false);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,14 +187,15 @@ export default function ProfessionalsPage() {
     try {
       await updateProfessional(
         editId,
-        toProfessionalPayload(form, categories, true)
+        toProfessionalPayload(form, categories, true, editVersion ?? undefined)
       );
       setEditId(null);
       setForm(emptyForm);
+      setConflicto("");
       toast.exito("Cambios guardados");
     } catch (err) {
       logger.error(err);
-      toast.error(mensajeDeError(err));
+      repartirFalloAlGuardar(err, setConflicto, toast.error);
     }
   };
 
@@ -409,6 +444,7 @@ export default function ProfessionalsPage() {
         onClose={() => {
           setEditId(null);
           setForm(emptyForm);
+          setConflicto("");
         }}
         onSubmit={handleUpdate}
         form={form}
@@ -417,6 +453,9 @@ export default function ProfessionalsPage() {
         onRecargarCategorias={recargarCategorias}
         title="Editar profesional"
         submitLabel="Guardar cambios"
+        conflicto={conflicto}
+        onRecargar={recargarEnEdicion}
+        recargando={recargando}
       />
 
       <ConfirmDialog

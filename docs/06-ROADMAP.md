@@ -6,11 +6,9 @@ Este documento define el roadmap de desarrollo del MVP de BeautySpot, plataforma
 multi-tenant para barberías, salones de belleza y spas en América Latina. El plan se
 divide en 5 fases distribuidas en 22 semanas de desarrollo iterativo e incremental.
 
-> **🔵 Es el plan original, no el estado actual.** Las fases y las semanas se
-> escribieron antes de empezar y no se han reajustado. Lo construido hasta hoy —y
-> lo que sigue pendiente— está más abajo, en «Dónde está el proyecto». Para la
-> lista de rutas y funcionalidades que existen de verdad, [API.md](API.md) y el
-> README.
+> **🔵 Plan por fases, no estado del producto**, salvo el apartado «Dónde está
+> el proyecto» (🟢), que compara el plan con lo construido. Las rutas que existen
+> están en [API.md](API.md).
 
 ---
 

@@ -1,5 +1,4 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { AmqpConnection } from "@golevelup/nestjs-rabbitmq";
 import { ConfigService } from "@nestjs/config";
 import {
   ProcessedEventsStore,
@@ -31,7 +30,6 @@ export const DATOS_ENRIQUECIDOS = {
 export interface EntornoDeListeners {
   modulo: TestingModule;
   emails: jest.Mocked<EmailService>;
-  amqp: jest.Mocked<AmqpConnection>;
   enricher: jest.Mocked<DataEnricherService>;
   notificaciones: { create: jest.Mock };
   http: jest.Mocked<InternalHttpClient>;
@@ -42,6 +40,9 @@ export interface EntornoDeListeners {
  * Monta los cuatro listeners contra los mismos dobles, con `AvisosService`
  * real.
  */
+/** El EntityManager de la transacción que marca el evento como procesado. */
+export const MANAGER_DE_LA_MARCA = { soy: "el manager de once" };
+
 export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
   const emails = {
     queueWelcomeEmail: jest
@@ -56,6 +57,9 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
     queueRegistroDuplicado: jest
       .fn()
       .mockResolvedValue({ jobId: "job-131", subject: "Asunto" }),
+    queueCuentaBloqueada: jest
+      .fn()
+      .mockResolvedValue({ jobId: "job-148", subject: "Asunto" }),
     queueReviewRequest: jest
       .fn()
       .mockResolvedValue({ jobId: "job-131", subject: "Asunto" }),
@@ -88,10 +92,6 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
       .mockResolvedValue({ jobId: "job-132", subject: "Asunto" }),
   } as unknown as jest.Mocked<EmailService>;
 
-  const amqp = {
-    publish: jest.fn().mockResolvedValue(undefined),
-  } as unknown as jest.Mocked<AmqpConnection>;
-
   const config = {
     get: jest.fn((clave: string) =>
       clave === "APP_URL" ? "http://localhost:8080" : undefined
@@ -102,9 +102,14 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
     enrichAppointmentParticipants: jest
       .fn()
       .mockResolvedValue(DATOS_ENRIQUECIDOS),
-    enrichClientEmail: jest.fn().mockResolvedValue("juan@example.com"),
-    enrichClientName: jest.fn().mockResolvedValue("Juan Cliente"),
-    enrichClientUserId: jest.fn().mockResolvedValue("user-cliente"),
+    enrichClientAndBusiness: jest.fn().mockResolvedValue({
+      clientName: "Juan Cliente",
+      clientEmail: "juan@example.com",
+      clientUserId: "user-cliente",
+      businessName: "EliteBarbers",
+      businessAddress: "Calle 123",
+      businessPhone: "+57 300 123 4567",
+    }),
     enrichUserContact: jest
       .fn()
       .mockResolvedValue({ email: "dueno@example.com", name: "Yeison García" }),
@@ -120,7 +125,7 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
   // El equipo del negocio se resuelve contra auth-service; aquí basta con un
   // dueño para comprobar que el aviso también le llega a él.
   const http = {
-    pedirONulo: jest
+    pedir: jest
       .fn()
       .mockResolvedValue([{ userId: "user-dueno", role: "OWNER" }]),
   } as unknown as jest.Mocked<InternalHttpClient>;
@@ -139,7 +144,6 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
       CobrosListeners,
       ClienteListeners,
       { provide: EmailService, useValue: emails },
-      { provide: AmqpConnection, useValue: amqp },
       { provide: ConfigService, useValue: config },
       { provide: DataEnricherService, useValue: enricher },
       { provide: NotificationsService, useValue: notificaciones },
@@ -151,8 +155,12 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
         provide: ProcessedEventsStore,
         useValue: {
           once: jest.fn(
-            async (_e: unknown, _h: string, trabajo: () => Promise<void>) => {
-              await trabajo();
+            async (
+              _e: unknown,
+              _h: string,
+              trabajo: (manager: unknown) => Promise<void>
+            ) => {
+              await trabajo(MANAGER_DE_LA_MARCA);
               return true;
             }
           ),
@@ -161,5 +169,5 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
     ],
   }).compile();
 
-  return { modulo, emails, amqp, enricher, notificaciones, http, preferencias };
+  return { modulo, emails, enricher, notificaciones, http, preferencias };
 }

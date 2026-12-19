@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
 } from "@nestjs/common";
 import { AppointmentsService } from "./appointments.service";
+import { ContratosInternosDeCitasService } from "./contratos-internos.service";
 import { AvailabilityQueryService } from "./availability-query.service";
 import { AppointmentStatus, Role } from "@beautyspot/shared-types";
 import {
@@ -30,6 +31,12 @@ import {
   AvailabilityQueryDto,
   WalkInDto,
 } from "./dto/appointment.dto";
+
+/** Lo que el controlador necesita saber de quien opera una cita. */
+interface UsuarioQueOpera {
+  userId: string;
+  role: Role;
+}
 
 /** Endpoints de gestión de citas del negocio (crear, listar y transiciones de estado). */
 @Controller("appointments")
@@ -159,12 +166,24 @@ export class AppointmentsController {
     );
   }
 
+  /** Un PROFESSIONAL ve todas las citas, pero solo opera las suyas. */
+  private async soloSiEsSuya(
+    id: string,
+    businessId: string,
+    usuario: UsuarioQueOpera
+  ): Promise<void> {
+    if (usuario.role === Role.PROFESSIONAL) {
+      await this.service.exigirCitaPropia(id, businessId, usuario.userId);
+    }
+  }
+
   /** Lista las citas del negocio con filtros y paginación. */
   @Roles(Role.OWNER, Role.ADMIN, Role.RECEPTIONIST, Role.PROFESSIONAL)
   @Get()
   async findAll(
     @BusinessId() businessId: string,
     @BranchId() branchId: string | undefined,
+    @CurrentUser("role") role: Role,
     @Query() query: Record<string, unknown>,
     @Query("status") status?: AppointmentStatus,
     @Query("date") date?: string,
@@ -190,6 +209,7 @@ export class AppointmentsController {
         branchId,
         vencidas: vencidas === "true",
         ordenPedido,
+        soloNombre: role === Role.PROFESSIONAL,
       },
       pagination
     );
@@ -201,12 +221,19 @@ export class AppointmentsController {
   async resumenPorEstado(
     @BusinessId() businessId: string,
     @BranchId() branchId: string | undefined,
+    @CurrentUser("role") role: Role,
     @Query("search") search?: string
   ) {
+    // El profesional no ve el contacto del cliente, así que tampoco busca por él.
+    const filtros = {
+      search,
+      branchId,
+      soloNombre: role === Role.PROFESSIONAL,
+    };
     // Las vencidas viajan junto a los estados, aunque no sean uno de ellos.
     const [porEstado, vencidas] = await Promise.all([
-      this.service.contarPorEstado(businessId, { search, branchId }),
-      this.service.contarVencidas(businessId, { search, branchId }),
+      this.service.contarPorEstado(businessId, filtros),
+      this.service.contarVencidas(businessId, filtros),
     ]);
     return { ...porEstado, VENCIDAS: vencidas };
   }
@@ -224,8 +251,10 @@ export class AppointmentsController {
   @Post(":id/confirm")
   async confirm(
     @Param("id", ParseUUIDPipe) id: string,
-    @BusinessId() businessId: string
+    @BusinessId() businessId: string,
+    @CurrentUser() usuario: UsuarioQueOpera
   ) {
+    await this.soloSiEsSuya(id, businessId, usuario);
     return this.service.confirm(id, businessId);
   }
 
@@ -234,8 +263,10 @@ export class AppointmentsController {
   @Post(":id/start")
   async start(
     @Param("id", ParseUUIDPipe) id: string,
-    @BusinessId() businessId: string
+    @BusinessId() businessId: string,
+    @CurrentUser() usuario: UsuarioQueOpera
   ) {
+    await this.soloSiEsSuya(id, businessId, usuario);
     return this.service.startService(id, businessId);
   }
 
@@ -244,8 +275,10 @@ export class AppointmentsController {
   @Post(":id/complete")
   async complete(
     @Param("id", ParseUUIDPipe) id: string,
-    @BusinessId() businessId: string
+    @BusinessId() businessId: string,
+    @CurrentUser() usuario: UsuarioQueOpera
   ) {
+    await this.soloSiEsSuya(id, businessId, usuario);
     return this.service.complete(id, businessId);
   }
 
@@ -269,8 +302,10 @@ export class AppointmentsController {
   @Post(":id/no-show")
   async noShow(
     @Param("id", ParseUUIDPipe) id: string,
-    @BusinessId() businessId: string
+    @BusinessId() businessId: string,
+    @CurrentUser() usuario: UsuarioQueOpera
   ) {
+    await this.soloSiEsSuya(id, businessId, usuario);
     return this.service.markNoShow(id, businessId);
   }
 
@@ -290,7 +325,7 @@ export class AppointmentsController {
 @Controller("internal/appointments")
 export class InternalAppointmentsController {
   constructor(
-    private readonly service: AppointmentsService,
+    private readonly contratos: ContratosInternosDeCitasService,
     private readonly disponibilidad: AvailabilityQueryService
   ) {}
 
@@ -300,7 +335,7 @@ export class InternalAppointmentsController {
     @Param("professionalId", ParseUUIDPipe) professionalId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.professionalHasHistory(professionalId, businessId);
+    return this.contratos.professionalHasHistory(professionalId, businessId);
   }
 
   /**
@@ -312,7 +347,7 @@ export class InternalAppointmentsController {
     @Param("professionalId", ParseUUIDPipe) professionalId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.clientIdsAtendidosPor(professionalId, businessId);
+    return this.contratos.clientIdsAtendidosPor(professionalId, businessId);
   }
 
   /** Minutos disponibles de cada profesional del negocio ese día. */
@@ -330,7 +365,7 @@ export class InternalAppointmentsController {
     @Param("appointmentId", ParseUUIDPipe) appointmentId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.datosDeCobro(appointmentId, businessId);
+    return this.contratos.datosDeCobro(appointmentId, businessId);
   }
 
   /** Indica si un usuario puede reseñar una cita (usada por el marketplace). */
@@ -340,6 +375,6 @@ export class InternalAppointmentsController {
     @Query("userId") userId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.citaReseñablePor(appointmentId, userId, businessId);
+    return this.contratos.citaReseñablePor(appointmentId, userId, businessId);
   }
 }

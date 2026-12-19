@@ -5,10 +5,21 @@ import {
   Injectable,
 } from "@nestjs/common";
 import { Request } from "express";
-import { BRANCH_ID_HEADER, REQUEST_ID_HEADER } from "@beautyspot/nest-common";
+import {
+  BRANCH_ID_HEADER,
+  CLIENT_IP_HEADER,
+  DEADLINE_HEADER,
+  REQUEST_ID_HEADER,
+} from "@beautyspot/nest-common";
 import { Role } from "@beautyspot/shared-types";
-import { MAXIMO_BYTES_SUBIDA } from "@beautyspot/shared-constants";
+import {
+  MAXIMO_BYTES_SUBIDA,
+  PROXY_MARGEN_DEADLINE_MS,
+  PROXY_TIMEOUT_MS,
+  PROXY_TIMEOUT_SUBIDA_MS,
+} from "@beautyspot/shared-constants";
 import { ServiceUrlsConfig } from "../../config/service-urls";
+import { nombreDeServicio } from "../../config/nombre-de-servicio";
 import { ACCESS_COOKIE, leerCookie } from "../session/session-cookies";
 
 /** Cuerpo que se reenvía byte a byte, sin decodificar: un PDF, una imagen. */
@@ -92,6 +103,17 @@ export class ProxyService {
       headers[REQUEST_ID_HEADER] = requestId;
     }
 
+    // La IP que resolvió el gateway, nunca la que manda el cliente.
+    const ip = req.ip || req.socket?.remoteAddress;
+    if (ip) {
+      headers[CLIENT_IP_HEADER] = ip;
+    }
+
+    // Hasta cuándo espera el gateway la respuesta.
+    headers[DEADLINE_HEADER] = String(
+      Date.now() + this.tiempoLimite(req) - PROXY_MARGEN_DEADLINE_MS
+    );
+
     const negocio = this.negocioDeLaPeticion(req);
     if (negocio) {
       headers["x-business-id"] = negocio;
@@ -140,6 +162,11 @@ export class ProxyService {
     }
 
     return pedido;
+  }
+
+  /** Lo que el gateway espera al servicio: más para una subida. */
+  tiempoLimite(req: Request): number {
+    return this.esSubida(req) ? PROXY_TIMEOUT_SUBIDA_MS : PROXY_TIMEOUT_MS;
   }
 
   /** Si la petición sube un archivo (multipart), que se reenvía sin parsear. */
@@ -235,8 +262,7 @@ export class ProxyService {
     return token ? `Bearer ${token}` : undefined;
   }
 
-  /** Quita el sufijo "-service" para que "auth-service" y "auth" resuelvan igual. */
   private normalize(serviceName: string): string {
-    return serviceName.replace("-service", "");
+    return nombreDeServicio(serviceName);
   }
 }
