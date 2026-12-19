@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
 } from "@nestjs/common";
 import { AppointmentsService } from "./appointments.service";
+import { ContratosInternosDeCitasService } from "./contratos-internos.service";
 import { AvailabilityQueryService } from "./availability-query.service";
 import { AppointmentStatus, Role } from "@beautyspot/shared-types";
 import {
@@ -324,7 +325,7 @@ export class AppointmentsController {
 @Controller("internal/appointments")
 export class InternalAppointmentsController {
   constructor(
-    private readonly service: AppointmentsService,
+    private readonly contratos: ContratosInternosDeCitasService,
     private readonly disponibilidad: AvailabilityQueryService
   ) {}
 
@@ -334,7 +335,7 @@ export class InternalAppointmentsController {
     @Param("professionalId", ParseUUIDPipe) professionalId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.professionalHasHistory(professionalId, businessId);
+    return this.contratos.professionalHasHistory(professionalId, businessId);
   }
 
   /**
@@ -346,7 +347,7 @@ export class InternalAppointmentsController {
     @Param("professionalId", ParseUUIDPipe) professionalId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.clientIdsAtendidosPor(professionalId, businessId);
+    return this.contratos.clientIdsAtendidosPor(professionalId, businessId);
   }
 
   /** Minutos disponibles de cada profesional del negocio ese día. */
@@ -364,7 +365,7 @@ export class InternalAppointmentsController {
     @Param("appointmentId", ParseUUIDPipe) appointmentId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.datosDeCobro(appointmentId, businessId);
+    return this.contratos.datosDeCobro(appointmentId, businessId);
   }
 
   /** Indica si un usuario puede reseñar una cita (usada por el marketplace). */
@@ -374,6 +375,6 @@ export class InternalAppointmentsController {
     @Query("userId") userId: string,
     @Query("businessId") businessId: string
   ) {
-    return this.service.citaReseñablePor(appointmentId, userId, businessId);
+    return this.contratos.citaReseñablePor(appointmentId, userId, businessId);
   }
 }

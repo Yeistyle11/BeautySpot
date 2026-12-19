@@ -9,6 +9,7 @@ import {
 } from "./appointments.controller";
 import { AppointmentsService } from "./appointments.service";
 import { AvailabilityQueryService } from "./availability-query.service";
+import { ContratosInternosDeCitasService } from "./contratos-internos.service";
 
 /**
  * Rutas que consumen otros servicios: comprueba que cada dato de la ruta y de
@@ -41,7 +42,7 @@ describe("InternalAppointmentsController", () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [InternalAppointmentsController],
       providers: [
-        { provide: AppointmentsService, useValue: service },
+        { provide: ContratosInternosDeCitasService, useValue: service },
         { provide: AvailabilityQueryService, useValue: disponibilidad },
       ],
     }).compile();
