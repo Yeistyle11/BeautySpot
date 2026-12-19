@@ -15,7 +15,8 @@ import {
   filasDeTarifas,
   servicioDelCatalogoSchema,
   tarifaSchema,
-  TRAMO_POR_DEFECTO,
+  nuevoTramo,
+  tramoPorDefecto,
   type AvailabilitySlot,
   type DayHours,
   type FilaDeTarifa,
@@ -35,7 +36,7 @@ function defaultWeek(): Record<number, DayHours> {
   return Object.fromEntries(
     DAYS_MAP.map((d) => [
       d.value,
-      d.value >= 1 && d.value <= 5 ? [TRAMO_POR_DEFECTO] : [],
+      d.value >= 1 && d.value <= 5 ? [tramoPorDefecto()] : [],
     ])
   );
 }
@@ -47,7 +48,7 @@ function semanaDeTramos(slots: AvailabilitySlot[]): Record<number, DayHours> {
     if (slot.active === false) return;
     semana[slot.dayOfWeek] = [
       ...(semana[slot.dayOfWeek] ?? []),
-      { startTime: slot.startTime, endTime: slot.endTime },
+      nuevoTramo(slot.startTime, slot.endTime),
     ];
   });
   return semana;

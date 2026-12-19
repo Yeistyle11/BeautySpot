@@ -366,7 +366,11 @@ export default function MarketplacePage() {
             <Button
               variant="outline"
               onClick={() =>
-                window.open(`/marketplace/business/${profile.slug}`, "_blank")
+                window.open(
+                  `/marketplace/business/${encodeURIComponent(profile.slug)}`,
+                  "_blank",
+                  "noopener,noreferrer"
+                )
               }
             >
               <ExternalLink className="mr-2 h-4 w-4" /> Ver perfil público

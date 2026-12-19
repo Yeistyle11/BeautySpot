@@ -139,17 +139,25 @@ export const availabilitySlotSchema = z.object({
 
 export type AvailabilitySlot = z.infer<typeof availabilitySlotSchema>;
 
-/** Un tramo de trabajo; un dia puede tener varios. */
-export type Tramo = { startTime: string; endTime: string };
+/**
+ * Un tramo de trabajo; un dia puede tener varios. `clave` solo vive en el
+ * panel: identifica el tramo en la lista para que React no confunda uno con
+ * otro al quitar uno del medio, y no se envía al guardar.
+ */
+export type Tramo = { startTime: string; endTime: string; clave: string };
 
 /** Tramos de un dia. Sin ninguno, es un dia libre. */
 export type DayHours = Tramo[];
 
+let ultimaClave = 0;
+
+/** Un tramo nuevo, con su propia clave. */
+export function nuevoTramo(startTime: string, endTime: string): Tramo {
+  return { startTime, endTime, clave: `tramo-${++ultimaClave}` };
+}
+
 /** Tramo que se propone al activar un dia o al anadir uno nuevo. */
-export const TRAMO_POR_DEFECTO: Tramo = {
-  startTime: "08:00",
-  endTime: "18:00",
-};
+export const tramoPorDefecto = (): Tramo => nuevoTramo("08:00", "18:00");
 
 // La semana arranca en lunes (1) y cierra en domingo (0), que es como la
 // numera getDay() y como espera el backend.

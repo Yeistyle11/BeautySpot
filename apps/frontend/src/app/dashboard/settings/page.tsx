@@ -196,125 +196,103 @@ export default function SettingsPage() {
   });
   useSeededForm(reservasGuardadas, setReservas);
 
-  const saveAccount = async () => {
-    setSaving("account");
+  /**
+   * Corre un guardado de la página: marca `clave` como en curso (si la hay),
+   * avisa con `exito` si sale bien y con el error de la API si no.
+   */
+  const guardarCon = async (
+    clave: string | null,
+    accion: () => Promise<unknown>,
+    exito?: string
+  ) => {
+    if (clave) setSaving(clave);
     try {
-      await api.patch("/auth/users/me", accountForm);
+      await accion();
+      if (exito) toast.exito(exito);
     } catch (err) {
       logger.error(err);
       toast.error(mensajeDeError(err));
     } finally {
-      setSaving(null);
+      if (clave) setSaving(null);
     }
   };
 
-  const saveBusiness = async () => {
+  const saveAccount = () =>
+    guardarCon("account", () => api.patch("/auth/users/me", accountForm));
+
+  const saveBusiness = () => {
     if (!businessId) return;
-    setSaving("business");
-    try {
+    return guardarCon("business", async () => {
       await api.patch(`/core/businesses/${businessId}`, businessForm);
       await mutateBusiness();
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    } finally {
-      setSaving(null);
-    }
+    });
   };
 
-  const saveHours = async () => {
-    setSaving("hours");
-    try {
+  const saveHours = () =>
+    guardarCon("hours", async () => {
       await api.put("/core/business-hours", { hours });
       await mutateHours();
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    } finally {
-      setSaving(null);
-    }
-  };
+    });
 
-  const saveNiveles = async () => {
-    setSaving("loyalty");
-    try {
-      await api.patch(FIDELIZACION_KEY, { niveles });
-      await mutateFidelizacion();
-      toast.exito("Niveles actualizados");
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    } finally {
-      setSaving(null);
-    }
-  };
+  const saveNiveles = () =>
+    guardarCon(
+      "loyalty",
+      async () => {
+        await api.patch(FIDELIZACION_KEY, { niveles });
+        await mutateFidelizacion();
+      },
+      "Niveles actualizados"
+    );
 
-  const crearDiaEspecial = async (dia: NuevoDiaEspecial) => {
-    setSaving("special");
-    try {
-      await api.post(DIAS_ESPECIALES_KEY, {
-        startDate: dia.startDate,
-        endDate: dia.endDate,
-        closed: dia.closed,
-        motivo: dia.motivo.trim(),
-        ...(dia.closed
-          ? {}
-          : { openTime: dia.openTime, closeTime: dia.closeTime }),
-      });
-      await mutateDiasEspeciales();
-      toast.exito("Día especial añadido");
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    } finally {
-      setSaving(null);
-    }
-  };
+  const crearDiaEspecial = (dia: NuevoDiaEspecial) =>
+    guardarCon(
+      "special",
+      async () => {
+        await api.post(DIAS_ESPECIALES_KEY, {
+          startDate: dia.startDate,
+          endDate: dia.endDate,
+          closed: dia.closed,
+          motivo: dia.motivo.trim(),
+          ...(dia.closed
+            ? {}
+            : { openTime: dia.openTime, closeTime: dia.closeTime }),
+        });
+        await mutateDiasEspeciales();
+      },
+      "Día especial añadido"
+    );
 
-  const quitarDiaEspecial = async (id: string) => {
-    try {
+  const quitarDiaEspecial = (id: string) =>
+    guardarCon(null, async () => {
       await api.delete(`${DIAS_ESPECIALES_KEY}/${id}`);
       await mutateDiasEspeciales();
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    }
-  };
+    });
 
-  const saveFacturacion = async () => {
-    setSaving("billing");
-    try {
-      await api.patch(
-        FACTURACION_KEY,
-        facturacionParaGuardar(facturacion, tasaDeImpuesto)
-      );
-      await mutateFacturacion();
-      toast.exito("Datos de facturación actualizados");
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    } finally {
-      setSaving(null);
-    }
-  };
+  const saveFacturacion = () =>
+    guardarCon(
+      "billing",
+      async () => {
+        await api.patch(
+          FACTURACION_KEY,
+          facturacionParaGuardar(facturacion, tasaDeImpuesto)
+        );
+        await mutateFacturacion();
+      },
+      "Datos de facturación actualizados"
+    );
 
-  const saveReservas = async () => {
-    setSaving("booking");
-    try {
-      await api.patch(RESERVAS_KEY, reservas);
-      await mutateReservas();
-      toast.exito("Reglas de reserva actualizadas");
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    } finally {
-      setSaving(null);
-    }
-  };
+  const saveReservas = () =>
+    guardarCon(
+      "booking",
+      async () => {
+        await api.patch(RESERVAS_KEY, reservas);
+        await mutateReservas();
+      },
+      "Reglas de reserva actualizadas"
+    );
 
-  const crearCampo = async (campo: NuevoCampo) => {
-    setSaving("fields");
-    try {
+  const crearCampo = (campo: NuevoCampo) =>
+    guardarCon("fields", async () => {
       await api.post("/core/client-fields", {
         etiqueta: campo.etiqueta.trim(),
         tipo: campo.tipo,
@@ -331,23 +309,13 @@ export default function SettingsPage() {
             : undefined,
       });
       await mutateCampos();
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    } finally {
-      setSaving(null);
-    }
-  };
+    });
 
-  const quitarCampo = async (id: string) => {
-    try {
+  const quitarCampo = (id: string) =>
+    guardarCon(null, async () => {
       await api.delete(`/core/client-fields/${id}`);
       await mutateCampos();
-    } catch (err) {
-      logger.error(err);
-      toast.error(mensajeDeError(err));
-    }
-  };
+    });
 
   const updateHour = (
     dayOfWeek: number,
