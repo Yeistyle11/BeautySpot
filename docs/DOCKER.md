@@ -6,7 +6,7 @@ Qué hay, para qué sirve cada cosa y cómo se usa.
 
 | Fichero                   | Qué levanta                                          | Cuándo se usa                                 |
 | ------------------------- | ---------------------------------------------------- | --------------------------------------------- |
-| `docker-compose.yml`      | Postgres 16, Redis 7, RabbitMQ 3 (**sólo infra**)    | Desarrollo local (`npm run docker:up`)        |
+| `docker-compose.yml`      | Postgres 16, Redis 7, RabbitMQ 4 (**sólo infra**)    | Desarrollo local (`npm run docker:up`)        |
 | `docker-compose.test.yml` | La misma infra en **otros puertos**                  | Tests de integración                          |
 | `docker-compose.prod.yml` | Los 8 servicios + frontend + infra (12 contenedores) | Producción (ver [../DEPLOY.md](../DEPLOY.md)) |
 

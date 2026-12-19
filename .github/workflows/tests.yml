@@ -99,7 +99,7 @@ jobs:
           --health-retries 5
 
       rabbitmq:
-        image: rabbitmq:3.13.7-management-alpine
+        image: rabbitmq:4.4.2-management-alpine
         env:
           RABBITMQ_DEFAULT_USER: beautyspot_test
           RABBITMQ_DEFAULT_PASS: test123

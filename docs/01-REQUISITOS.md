@@ -291,7 +291,7 @@ El MVP se enfoca en la gestion integral de un negocio individual (barberia, salo
 | ORM               | TypeORM        | 0.3.x   | Decorators, migraciones, integracion nativa con NestJS |
 | Base de datos     | PostgreSQL     | 16.x    | Relacional robusta, JSON support, performance          |
 | Cache             | Redis          | 7.x     | Cache, sesiones, rate limiting, pub/sub                |
-| Message Broker    | RabbitMQ       | 3.13.x  | Comunicacion async entre servicios, reliable delivery  |
+| Message Broker    | RabbitMQ       | 4.4.x   | Comunicacion async entre servicios, reliable delivery  |
 | Contenedores      | Docker         | 24.x    | Estandar de contenedores, reproducibilidad             |
 | Orquestacion      | Docker Compose | 2.x     | Desarrollo local multi-contenedor                      |
 | Monorepo          | Turborepo      | Latest  | Build caching, gestion de dependencias                 |

@@ -103,7 +103,7 @@ services:
 
   # ─── Message Broker ──────────────────────────────────────────
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.4.2-management-alpine
     container_name: beautyspot-rabbitmq
     restart: unless-stopped
     environment:

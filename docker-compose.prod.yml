@@ -99,7 +99,10 @@ services:
 
   rabbitmq:
     mem_limit: 512m
-    image: rabbitmq:3.13.7-management-alpine
+    image: rabbitmq:4.4.2-management-alpine
+    # Nombre de nodo fijo: RabbitMQ guarda sus datos en rabbit@<hostname>, y
+    # sin esto cada vez que se recrea el contenedor arranca vacío.
+    hostname: rabbitmq
     restart: unless-stopped
     logging: *logging
     environment:
@@ -107,6 +110,7 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+      - ./infra/docker/rabbitmq/memoria.conf:/etc/rabbitmq/conf.d/90-memoria.conf:ro
     # El panel de gestión (15672) NO se publica.
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]

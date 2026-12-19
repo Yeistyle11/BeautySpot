@@ -41,7 +41,9 @@ describe("Integración: publicar un evento sin cola enlazada", () => {
 
   it("publica y entrega en cuanto el consumidor declara su cola", async () => {
     const canal = await conexion.createChannel();
-    await canal.assertQueue(cola, { durable: false });
+    // Exclusiva y no transitoria: RabbitMQ 4 rechaza las colas no durables
+    // compartidas, y esta desaparece sola al cerrar la conexión.
+    await canal.assertQueue(cola, { exclusive: true });
     await canal.bindQueue(cola, EVENTS_EXCHANGE, clave);
 
     await bus.emit(clave, { n: 2 }, { eventId: "evt-entregado" });

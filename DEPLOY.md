@@ -1,7 +1,7 @@
 # Despliegue de BeautySpot en producción
 
 Guía de despliegue de la arquitectura actual: monorepo Turborepo con 8
-microservicios NestJS, frontend Next.js 16, PostgreSQL 16, Redis 7 y RabbitMQ 3.
+microservicios NestJS, frontend Next.js 16, PostgreSQL 16, Redis 7 y RabbitMQ 4.
 
 > Para el entorno de desarrollo local, ver [docs/SETUP.md](docs/SETUP.md).
 
@@ -156,7 +156,7 @@ como `/health/detalle`.
 | Docker     | 24+            | Con Compose v2 (`docker compose`)             |
 | PostgreSQL | 16             | Gestionado sirve, con `pg_trgm` disponible    |
 | Redis      | 7              | Sesiones, caché de tenants y rate limiting    |
-| RabbitMQ   | 3              | Bus de eventos entre servicios                |
+| RabbitMQ   | 4              | Bus de eventos entre servicios                |
 
 Recursos orientativos para un despliegue de un solo nodo: 4 vCPU y 8 GB de RAM.
 Son 9 contenedores de aplicación más tres de infraestructura; el build del
@@ -167,6 +167,11 @@ Postgres, 384 MB Redis, 512 MB RabbitMQ, 512 MB cada microservicio, 384 MB el
 gateway y 768 MB el frontend. Si `docker stats` muestra un servicio rozando su
 tope de forma sostenida, se sube el suyo. El OOM-killer mata entonces ese
 contenedor (y `restart` lo levanta) en vez de elegir a Postgres.
+
+RabbitMQ no ve su `mem_limit`: calcula su umbral sobre la RAM de la máquina.
+`infra/docker/rabbitmq/memoria.conf` le dice que tiene 512 MB, y con eso frena
+a los publicadores al 60 % en vez de dejar que Docker lo mate. Si se cambia su
+`mem_limit`, se cambia también ese fichero.
 
 ---
 
@@ -701,7 +706,11 @@ que averiguar por qué antes de que haga falta una.
   con AOF (`appendfsync everysec`). Si se pierde el volumen, todos vuelven a
   iniciar sesión y se pierden los correos en cola, pero no hay datos de negocio.
 - **RabbitMQ.** Solo lleva mensajes en tránsito. Lo que hay que vigilar es que
-  sus colas de fallidos (DLQ) no acumulen mensajes (`tools/dlq`).
+  sus colas de fallidos (DLQ) no acumulen mensajes (`tools/dlq`). Sus datos
+  están en `rabbit@rabbitmq` dentro del volumen: el compose fija `hostname:
+rabbitmq` para que recrear el contenedor no arranque un nodo vacío. Un volumen
+  creado sin ese nombre guarda las colas en otra carpeta y, al arrancar con él,
+  RabbitMQ empieza de cero; los servicios vuelven a declarar sus colas.
 
 ### Redis: activar la persistencia en un servidor que ya está en marcha
 
@@ -859,18 +868,33 @@ más:
   versión nueva no arranca sobre el volumen viejo. Se hace con la copia:
   `backup.sh`, parar todo, crear un volumen nuevo con la versión nueva y
   `restaurar.sh` en él. Antes, un `ensayar.sh` con la versión nueva.
-- **RabbitMQ (3.13 → 4.x).** Solo se puede saltar desde 3.13 y con todas las
-  _feature flags_ activadas. Antes de cambiar el número:
+- **RabbitMQ (3.13 → 4.x).** Solo se puede saltar desde 3.13, con todas las
+  _feature flags_ activadas y con las colas clásicas en su formato 2: la 4.x ya
+  no lee el 1, que es el de la 3.13 por defecto, y sin convertirlas arranca las
+  colas vacías y pierde los mensajes que hubiera en ellas. Antes de cambiar el
+  número:
 
   ```bash
+  docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmqctl set_policy --apply-to queues colas-v2 ".*" '{"queue-version":2}'
   docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmqctl enable_feature_flag all
   docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmq-diagnostics check_if_any_deprecated_features_are_used
   ```
 
-  La segunda debe terminar sin listar nada. Después se cambia la versión y
-  `up -d --wait rabbitmq`. Los eventos pendientes siguen en el outbox y se
-  publican al volver el broker. Hay que probarlo primero en desarrollo con
-  `npm run test:int` de los servicios.
+  La política convierte las colas en caliente; la última orden debe terminar
+  sin listar nada. Después se cambia la versión y `up -d --wait rabbitmq`, y ya
+  en la 4.x:
+
+  ```bash
+  docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmqctl list_queues name messages
+  docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmqctl clear_policy colas-v2
+  docker compose -f docker-compose.prod.yml exec rabbitmq rabbitmqctl enable_feature_flag all
+  ```
+
+  La primera debe mostrar los mismos mensajes que antes del salto. La última
+  activa las _flags_ de la 4.x, que pedirá el siguiente salto. Los eventos que
+  el outbox aún no había publicado siguen en él y salen al volver el broker.
+  La 4.x rechaza las colas no durables compartidas
+  (`transient_nonexcl_queues`); las de la aplicación son todas durables.
 
 - **Redis (7.4 → 8).** Lee el AOF de la 7, pero cambia la licencia y algún
   comportamiento: hay que leer sus notas de versión antes.
@@ -1062,7 +1086,7 @@ Infraestructura:
 - [ ] Postgres 16 con las 7 bases y un usuario acotado por servicio (sin `SUPERUSER`)
 - [ ] Las 7 contraseñas `BEAUTYSPOT_<SERVICIO>_PASSWORD` definidas en el entorno
 - [ ] Redis 7 con contraseña y AOF (si ya corría sin él, activarlo antes: §8)
-- [ ] RabbitMQ 3 con usuario propio y panel no expuesto
+- [ ] RabbitMQ 4 con usuario propio y panel no expuesto
 - [ ] Nada de infraestructura accesible desde internet
 - [ ] `infra/backup/backup.sh` en el cron de root, con `/etc/beautyspot/backup.env` y la clave de restic guardada fuera del servidor
 - [ ] Un `infra/backup/ensayar.sh` terminado en «Ensayo correcto», y programado cada mes

@@ -42,8 +42,11 @@ services:
 
   # ─── RabbitMQ para Tests ────────────────────────────────────────────
   rabbitmq-test:
-    image: rabbitmq:3.13.7-management-alpine
+    image: rabbitmq:4.4.2-management-alpine
     container_name: beautyspot-rabbitmq-test
+    # Nombre de nodo fijo: RabbitMQ guarda sus datos en rabbit@<hostname>, y
+    # sin esto cada vez que se recrea el contenedor arranca vacío.
+    hostname: rabbitmq-test
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: beautyspot_test

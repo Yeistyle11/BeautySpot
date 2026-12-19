@@ -14,7 +14,7 @@ Next.js, PostgreSQL, Redis, RabbitMQ y Docker.
 | Frontend       | Next.js 16 (App Router) + TailwindCSS + Zustand + SWR |
 | Base de datos  | PostgreSQL 16 — 7 bases, una por servicio             |
 | Caché/sesiones | Redis 7                                               |
-| Bus de eventos | RabbitMQ 3                                            |
+| Bus de eventos | RabbitMQ 4                                            |
 | Monorepo       | Turborepo + npm workspaces                            |
 | Contenedores   | Docker + Docker Compose                               |
 
@@ -76,7 +76,7 @@ cd BeautySpot
 # 2. Instalar (el flag es obligatorio en este monorepo)
 npm install --legacy-peer-deps
 
-# 3. Infraestructura: Postgres 16 + Redis 7 + RabbitMQ 3
+# 3. Infraestructura: Postgres 16 + Redis 7 + RabbitMQ 4
 npm run docker:up
 
 # 4. Copiar los .env (los valores por defecto ya coinciden con el compose)
