@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   NotFoundException,
   ForbiddenException,
@@ -8,7 +9,11 @@ import { DataSource, EntityManager, Not, IsNull, Repository } from "typeorm";
 import { Membership } from "../../entities/membership.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
 import { Role } from "@beautyspot/shared-types";
-import { TokenVersionStore, OutboxService } from "@beautyspot/nest-common";
+import {
+  TokenVersionStore,
+  OutboxService,
+  esViolacionDeUnicidad,
+} from "@beautyspot/nest-common";
 import { EventNames } from "@beautyspot/event-types";
 import { SafeUser, toSafeUser } from "../users/dto/user-response.dto";
 import { puedeAsignarRol } from "./dto/membership.dto";
@@ -42,7 +47,8 @@ export class MembershipsService {
   ) {}
 
   /**
-   * Añade a un usuario a un negocio; rechaza si ya es miembro activo.
+   * Añade a un usuario a un negocio; rechaza si ya es miembro activo y
+   * reactiva su membresía si fue dado de baja.
    * `requiereAceptacion` nace la membresía pendiente (`acceptedAt: null`): no
    * concede acceso hasta que el invitado la acepta. Es lo que usa la invitación
    * de un admin, para no vincular a nadie a un negocio sin su consentimiento. El
@@ -66,49 +72,83 @@ export class MembershipsService {
       );
     }
 
-    const existing = await this.membershipRepository.findOne({
-      where: { userId: data.userId, businessId: data.businessId, active: true },
+    try {
+      return await this.dataSource.transaction((manager) =>
+        this.crearOReactivar(manager, data, actor, requiereAceptacion)
+      );
+    } catch (error) {
+      // Otra alta simultánea del mismo usuario en el mismo negocio ganó.
+      if (esViolacionDeUnicidad(error)) {
+        throw new ConflictException("El usuario ya es miembro de este negocio");
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Crea la membresía o, si el usuario fue dado de baja del negocio, reactiva
+   * la anterior con el rol nuevo: la unicidad (usuario, negocio) cuenta también
+   * las inactivas.
+   */
+  private async crearOReactivar(
+    manager: EntityManager,
+    data: {
+      userId: string;
+      businessId: string;
+      role: Role;
+      invitedBy?: string;
+    },
+    actor: MembershipActor | undefined,
+    requiereAceptacion: boolean
+  ): Promise<Membership> {
+    const membershipRepo = manager.getRepository(Membership);
+    const anterior = await membershipRepo.findOne({
+      where: { userId: data.userId, businessId: data.businessId },
+      lock: { mode: "pessimistic_write" },
     });
-    if (existing) {
+    if (anterior?.active) {
       throw new ForbiddenException("El usuario ya es miembro de este negocio");
     }
 
-    return this.dataSource.transaction(async (manager) => {
-      const membershipRepo = manager.getRepository(Membership);
-      const membership = membershipRepo.create({
-        ...data,
-        acceptedAt: requiereAceptacion ? null : new Date(),
-      });
-      const saved = await membershipRepo.save(membership);
-
-      if (actor) {
-        await this.logAction(
-          actor.userId,
-          "MEMBERSHIP_CREATED",
-          data.businessId,
-          {
-            targetUserId: data.userId,
-            role: data.role,
-          },
-          manager
-        );
-      }
-
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
-        aggregateType: "memberships",
-        aggregateId: saved.id,
-        payload: {
-          membershipId: saved.id,
-          userId: data.userId,
-          businessId: data.businessId,
+    const acceptedAt = requiereAceptacion ? null : new Date();
+    const membership = anterior
+      ? membershipRepo.merge(anterior, {
           role: data.role,
           invitedBy: data.invitedBy,
-        },
-      });
+          active: true,
+          acceptedAt,
+        })
+      : membershipRepo.create({ ...data, acceptedAt });
+    const saved = await membershipRepo.save(membership);
 
-      return saved;
+    if (actor) {
+      await this.logAction(
+        actor.userId,
+        "MEMBERSHIP_CREATED",
+        data.businessId,
+        {
+          targetUserId: data.userId,
+          role: data.role,
+          reactivada: Boolean(anterior),
+        },
+        manager
+      );
+    }
+
+    await this.outboxService.enqueue(manager, {
+      eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
+      aggregateType: "memberships",
+      aggregateId: saved.id,
+      payload: {
+        membershipId: saved.id,
+        userId: data.userId,
+        businessId: data.businessId,
+        role: data.role,
+        invitedBy: data.invitedBy,
+      },
     });
+
+    return saved;
   }
 
   /**

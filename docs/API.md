@@ -322,7 +322,9 @@ la que cambia de fecha vuelve a poder recibir la felicitación de ese año.
 ni aparece en el token del invitado hasta que él mismo la acepta con
 `POST /:id/accept` (solo puede aceptarla el propio usuario). Un ADMIN no puede
 conceder el rol OWNER: solo el OWNER o el SUPER_ADMIN. El auto-alta del dueño al
-registrar su negocio (vía interna) nace ya aceptado.
+registrar su negocio (vía interna) nace ya aceptado. Invitar a quien fue dado de
+baja reactiva su membresía con el rol nuevo, otra vez pendiente; si ya es
+miembro activo responde **403**, y si otra invitación simultánea gana, **409**.
 
 `GET /business/:businessId` solo responde para el negocio activo del token (o
 para SUPER_ADMIN); para otro negocio responde **403**.

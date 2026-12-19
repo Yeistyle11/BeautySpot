@@ -5,7 +5,11 @@ import { MembershipsService, MembershipActor } from "./memberships.service";
 import { Membership } from "../../entities/membership.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
 import { Role } from "@beautyspot/shared-types";
-import { NotFoundException, ForbiddenException } from "@nestjs/common";
+import {
+  ConflictException,
+  NotFoundException,
+  ForbiddenException,
+} from "@nestjs/common";
 import { TokenVersionStore, OutboxService } from "@beautyspot/nest-common";
 import { EventNames } from "@beautyspot/event-types";
 
@@ -50,6 +54,9 @@ describe("MembershipsService", () => {
       create: jest.fn(),
       save: jest.fn(),
       update: jest.fn(),
+      merge: jest.fn((entidad: any, cambios: any) =>
+        Object.assign(entidad, cambios)
+      ),
     } as any;
 
     mockAuditRepo = {
@@ -108,11 +115,8 @@ describe("MembershipsService", () => {
         })
       );
       expect(mockRepo.findOne).toHaveBeenCalledWith({
-        where: {
-          userId: data.userId,
-          businessId: data.businessId,
-          active: true,
-        },
+        where: { userId: data.userId, businessId: data.businessId },
+        lock: { mode: "pessimistic_write" },
       });
       expect(mockRepo.create).toHaveBeenCalledWith({
         ...data,
@@ -149,6 +153,60 @@ describe("MembershipsService", () => {
       await expect(service.create(data)).rejects.toThrow(
         "El usuario ya es miembro de este negocio"
       );
+    });
+
+    it("reactiva con el rol nuevo la membresía de alguien dado de baja", async () => {
+      const dadaDeBaja = {
+        ...mockMembership,
+        role: Role.ADMIN,
+        active: false,
+        invitedBy: "otro",
+      };
+      mockRepo.findOne.mockResolvedValue(dadaDeBaja);
+      mockRepo.save.mockImplementation(async (m: any) => m);
+
+      const result = await service.create(
+        {
+          userId: "user-123",
+          businessId: "biz-123",
+          role: Role.RECEPTIONIST,
+          invitedBy: "admin-123",
+        },
+        actor,
+        true
+      );
+
+      expect(mockRepo.create).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        id: "mem-123",
+        role: Role.RECEPTIONIST,
+        active: true,
+        acceptedAt: null,
+        invitedBy: "admin-123",
+      });
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
+          aggregateId: "mem-123",
+        })
+      );
+    });
+
+    it("responde 409 si otra alta simultánea ganó la unicidad", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockReturnValue(mockMembership);
+      mockRepo.save.mockRejectedValue(
+        Object.assign(new Error("duplicate key"), { code: "23505" })
+      );
+
+      await expect(
+        service.create({
+          userId: "user-456",
+          businessId: "biz-456",
+          role: Role.RECEPTIONIST,
+        })
+      ).rejects.toThrow(ConflictException);
     });
 
     it("debería aceptar invitedBy opcional", async () => {
