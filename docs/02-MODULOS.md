@@ -1,10 +1,10 @@
 # BeautySpot SaaS - Catalogo de Modulos
 
-> **Este documento es especificacion, no el estado del producto.** Describe el desglose funcional por modulo, con las prioridades del plan original.
+> **🔵 Especificación, no estado del producto.** Describe el desglose funcional por módulo y sus prioridades. Lo que existe hoy está en [API.md](API.md) y en [06-ROADMAP.md](06-ROADMAP.md#dónde-está-el-proyecto).
 > Puede mencionar cosas que no existen, y no menciona cosas que si. Para lo que
 > hay hoy: [API.md](API.md) (rutas), [05-BASE-DATOS.md](05-BASE-DATOS.md) (datos),
 > [04-ARQUITECTURA.md](04-ARQUITECTURA.md) (como funciona) y
-> [06-ROADMAP.md](06-ROADMAP.md#donde-esta-el-proyecto) (que falta).
+> [06-ROADMAP.md](06-ROADMAP.md#dónde-está-el-proyecto) (que falta).
 
 ## Vision General
 

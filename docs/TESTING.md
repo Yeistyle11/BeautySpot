@@ -1,62 +1,50 @@
 # Estrategia de tests
 
-BeautySpot tiene dos niveles de test con propósitos distintos y mecánica distinta:
-**unitarios** contra dependencias mockeadas, e **integración** contra
-PostgreSQL, Redis y RabbitMQ reales.
+Dos niveles con propósitos distintos: **unitarios** contra dependencias
+simuladas e **integración** contra PostgreSQL, Redis y RabbitMQ reales.
 
-## Resumen
+|                   | Unitarios                         | Integración                                   |
+| ----------------- | --------------------------------- | --------------------------------------------- |
+| Patrón de fichero | `*.spec.ts`, `*.test.ts(x)`       | `*.int-test.ts`                               |
+| Config            | `jest.config.js` de cada proyecto | `jest.integration.config.js` de cada servicio |
+| Dependencias      | Simuladas (BD, Redis, RabbitMQ)   | Reales, vía `docker-compose.test.yml`         |
+| Comando           | `npm test` (raíz)                 | `npm run test:int` (por servicio)             |
+| En CI             | Job `test`                        | Job `integration`                             |
 
-|                   | Unitarios                         | Integración                           |
-| ----------------- | --------------------------------- | ------------------------------------- |
-| Patrón de fichero | `*.spec.ts`                       | `*.int-test.ts`                       |
-| Config            | `jest.config.js` de cada proyecto | `jest.integration.config.js`          |
-| Dependencias      | Mockeadas (BD, Redis, RabbitMQ)   | Reales, vía `docker-compose.test.yml` |
-| Cuántos           | **2942 tests / 212 suites**       | 124 tests / 37 suites                 |
-| En CI             | Job `test`                        | Job `integration`                     |
-| Comando           | `npm test`                        | `npm run test:int` (por servicio)     |
+No hay tests end-to-end (navegador → gateway → servicios → base de datos) ni de
+carga.
 
-Cobertura actual, medida sobre los unitarios:
-
-| Métrica    | Actual  | Gate mínimo |
-| ---------- | ------- | ----------- |
-| Statements | 92,29 % | 92          |
-| Branches   | 80,88 % | 80          |
-| Functions  | 83,30 % | 80          |
-| Lines      | 93,66 % | 93          |
-
-El gate está en `coverageThreshold` de `jest.config.js` (raíz) y **falla el CI si
-la cobertura baja**. Los valores están fijados por debajo de la medición real
-para que una variación de décimas no rompa el pipeline, pero el margen es fino:
-en branches son ocho centésimas, así que un fichero nuevo sin cubrir rompe la
-compilación.
+Todo lo que se type-chequea contra `@beautyspot/*` necesita los paquetes
+compilados: los tipos se resuelven por `node_modules → dist/index.d.ts`. En un
+clon nuevo, o tras tocar un paquete compartido, `npm run build` antes de
+`npm test` o `npm run test:int`; si no, fallan con `TS2307`.
 
 ---
 
 ## Tests unitarios
 
-### Ejecutar
-
 ```bash
-npm test                 # los 13 proyectos de Jest
+npm test                 # todos los proyectos de jest.config.js
 npm run test:watch
-npm run test:coverage    # con cobertura y gate
+npm run test:coverage    # con cobertura y umbral
 ```
 
-La configuración de la raíz (`jest.config.js`) agrupa 13 proyectos: el frontend,
-4 paquetes compartidos (`shared-utils`, `shared-constants`, `database`,
-`nest-common`) y los 8 servicios.
+El `jest.config.js` de la raíz agrupa 14 proyectos: el frontend, cuatro paquetes
+(`shared-utils`, `shared-constants`, `database`, `nest-common`), los ocho
+servicios y `tools/dlq`. `shared-types` y `event-types` no tienen tests: son
+declaraciones de tipos y constantes, y un cambio en ellos lo detectan
+`npm run type-check` y los tests de quien los importa.
 
-### Ejecutar los de un solo servicio
+### Uno solo
 
-Sólo `apps/frontend` declara `displayName` (`"frontend"`), así que desde la raíz
-funciona `npx jest --selectProjects frontend` pero no hay equivalente para los
-servicios ni para los paquetes. Para esos hay que entrar en la carpeta:
+Solo el frontend (`frontend`) y `tools/dlq` (`dlq`) declaran `displayName`, así
+que desde la raíz funciona `npx jest --selectProjects frontend`. Para un servicio
+o un paquete hay que entrar en su carpeta:
 
 ```bash
 cd services/booking-service
 npx jest appointments.service       # por nombre de fichero
 npx jest -t "nombre del test"       # por nombre de test
-npx jest --coverage --collectCoverageFrom="src/modules/proxy/*.ts"
 ```
 
 ### Convenciones
@@ -65,48 +53,40 @@ npx jest --coverage --collectCoverageFrom="src/modules/proxy/*.ts"
   `moduleNameMapper` que resuelve `@beautyspot/*` a `packages/*/src`.
 - `src/test/setup.ts` de cada servicio aplica los mocks comunes (BD, Redis,
   RabbitMQ) vía `setupFilesAfterEnv`.
-- La regla `@typescript-eslint/no-explicit-any` es **error** en código de
-  producción y está **desactivada en los ficheros de test**: los mocks usan `any`
-  de forma legítima.
+- `no-explicit-any` está desactivada en los ficheros de test.
 
-### Qué cubrir con un unitario
+### Cobertura
 
-Lógica de negocio, ramas de decisión, validaciones, transformaciones y manejo de
-errores. Todo lo que se pueda comprobar sin infraestructura.
+`coverageThreshold` en el `jest.config.js` de la raíz fija los mínimos globales
+(statements 92, lines 93, functions 80, branches 80); `npm run test:coverage` y
+el job `test` fallan si se baja de ellos. Están justo por debajo de la medición,
+así que un fichero nuevo sin cubrir puede romper el CI.
 
-### Un test que vigila una regla, no un comportamiento
+Qué cuenta lo decide el `collectCoverageFrom` de cada proyecto: en el frontend
+solo `src/lib/**`; en los servicios todo `src` salvo DTOs, entidades,
+interfaces, migraciones, `data-source.ts`, `main.ts` y `common/**`.
 
-`packages/database/src/entities/aislamiento-de-tenant.spec.ts` no prueba código:
-lee el de los servicios. Recorre cada consulta sobre una tabla con `businessId` y
-exige que el método la filtre por negocio, o que esté en su lista de excepciones
-con el motivo escrito. El aislamiento entre negocios es lógico (ADR-002) y
-TypeORM 0.3 no tiene filtros globales, así que sin esto una consulta nueva que se
-olvide del filtro devuelve datos de otro negocio sin que nada falle.
+Antes de escribir un test para una rama sin cubrir, comprueba que sea alcanzable:
+un `try/catch` que envuelve código que no puede lanzar se borra, no se prueba.
 
-Si al añadir una consulta el test se queja, hay dos salidas: filtrar por negocio
-—casi siempre lo correcto— o, si de verdad es una consulta entre negocios (por
-clave primaria con comprobación posterior, por columna única de la plataforma, o
-una ruta interna), añadirla a `SIN_NEGOCIO_A_PROPOSITO` explicando por qué puede.
+### Un test que vigila una regla
 
-### Aviso: ramas inalcanzables
+`packages/database/src/entities/aislamiento-de-tenant.spec.ts` lee el código de
+los servicios: recorre cada consulta sobre una tabla con `businessId` y exige que
+filtre por negocio o que figure en `SIN_NEGOCIO_A_PROPOSITO` con su motivo. El
+aislamiento entre negocios es lógico (ADR-002) y TypeORM no tiene filtros
+globales, así que sin esto una consulta que olvide el filtro devolvería datos de
+otro negocio sin que nada fallara. Si el test se queja de una consulta nueva, lo
+normal es filtrar por negocio; solo si de verdad cruza negocios (clave primaria
+con comprobación posterior, columna única de la plataforma, ruta interna) se
+añade a la lista explicando por qué.
 
-Al subir la cobertura de branches se encontraron **44 ramas imposibles de cubrir**:
-`try/catch` que envolvían cuerpos que sólo desestructuraban y logueaban, con la
-única línea capaz de lanzar (`logger.log(event.payload.X)`) **fuera** del `try`.
+### Esperas en el frontend
 
-La solución correcta fue eliminar ese código muerto, no escribir tests imposibles.
-Antes de invertir esfuerzo en una rama sin cubrir, comprobar si es alcanzable.
-
-### Aviso: el segundo de `findBy*` se queda corto bajo cobertura
-
-`findByText` y compañía esperan **1 segundo** por defecto. Basta para un test
-suelto, pero `npm run test:coverage` corre los 13 proyectos instrumentados a la
-vez, y ahí una aserción que dependa de un envío asíncrono puede no llegar. El
-síntoma engaña: el test pasa en aislamiento, pasa con `--selectProjects` y solo
-falla en la pasada completa.
-
-Si una espera depende de una petición o de un ciclo de estado, dale margen
-explícito en vez de confiar en el valor por defecto:
+`findByText` y similares esperan 1 s por defecto. Con `npm run test:coverage`
+corriendo todos los proyectos instrumentados a la vez, una aserción que dependa
+de una petición puede no llegar a tiempo: pasa sola y falla en la pasada
+completa. Dale margen explícito:
 
 ```ts
 await screen.findByText(/…/, undefined, { timeout: 5000 });
@@ -116,22 +96,24 @@ await screen.findByText(/…/, undefined, { timeout: 5000 });
 
 ## Tests de integración
 
-Comprueban lo que un unitario **no puede**, porque sólo existe en la base de datos:
-restricciones, índices, transacciones y condiciones de carrera.
+Comprueban lo que solo existe en la base de datos o en el broker: restricciones,
+índices, transacciones, concurrencia y el recorrido real de los eventos. Los
+repositorios simulados devuelven lo que se les pasó, así que nada de eso se ve en
+un unitario.
 
 ### Ejecutar
 
-Requieren infraestructura levantada, y es un compose **distinto** del de desarrollo:
+Usan un compose propio, separado del de desarrollo: Postgres 16 en **5434**,
+Redis 7.4 en **6380** y RabbitMQ 4.4.2 en **5673** (consola en 15673). Los
+`.env.test` de cada servicio ya apuntan ahí.
 
 ```bash
 docker compose -f docker-compose.test.yml up -d --wait
-
 npm run test:int --workspace @beautyspot/payment-service
-
 docker compose -f docker-compose.test.yml down -v
 ```
 
-Los 8 servicios de una pasada (es lo que hace el CI):
+Los ocho servicios seguidos, como hace el CI:
 
 ```bash
 for s in api-gateway auth-service core-service booking-service \
@@ -140,40 +122,20 @@ for s in api-gateway auth-service core-service booking-service \
 done
 ```
 
-### Qué hay hoy
+### Qué hay
 
-Los 8 servicios tienen el harness y un _smoke test_ de conexión:
+Están en `src/test/` de cada servicio. Por tipo:
 
-- 7 servicios con base de datos: `db-connection.int-test.ts`.
-- `api-gateway` no tiene base propia, así que el suyo es contra **Redis**
-  (`redis-connection.int-test.ts`), del que depende para rate limiting, caché de
-  tenants y sesiones revocadas.
-
-Los 7 con base de datos tienen además `schema-migrations.int-test.ts`, que
-levanta el esquema **sólo con las migraciones** sobre una base en blanco y exige
-que `createSchemaBuilder().log()` no devuelva ninguna sentencia pendiente. Es lo
-que impide que una entidad cambie sin su migración: en desarrollo `synchronize`
-lo taparía y el fallo aparecería en producción. También es lo que obliga a
-nombrar los índices igual en la entidad y en la migración.
-
-Encima de eso hay suites que prueban una garantía concreta:
-
-| Servicio  | Fichero                                 | Qué demuestra                                                             |
-| --------- | --------------------------------------- | ------------------------------------------------------------------------- |
-| payment   | `cash-session-single-open.int-test.ts`  | El índice único parcial impide dos cajas abiertas por negocio             |
-| payment   | `outbox-atomicidad.int-test.ts`         | El cambio y su evento se confirman en la misma transacción                |
-| payment   | `numeracion-facturas.int-test.ts`       | La serie por negocio no choca con la unicidad global del número           |
-| payment   | `cobro-de-la-cita.int-test.ts`          | No se puede cobrar dos veces la misma cita, y las líneas llegan a disco   |
-| payment   | `arqueo-de-caja.int-test.ts`            | El cierre Z desglosa por método pero sólo descuadra contra el efectivo    |
-| payment   | `canje-de-puntos.int-test.ts`           | El descuento de puntos se confirma con el cobro o no ocurre               |
-| booking   | `doble-reserva-concurrente.int-test.ts` | Dos reservas simultáneas de la misma franja no crean dos citas            |
-| booking   | `cruce-de-medianoche.int-test.ts`       | La cita de anoche ocupa la madrugada, y el cierre de madrugada se reserva |
-| core      | `cumpleanos.int-test.ts`                | La felicitación se emite una sola vez por año                             |
-| analytics | `idempotencia-eventos.int-test.ts`      | Un evento repetido no vuelve a incrementar las métricas                   |
-
-Todas comparten el mismo motivo: **los repositorios simulados devuelven lo que se
-les pasó**, así que nada de lo de arriba —transacciones, índices, concurrencia,
-que un dato llegue a disco— se puede observar con un unitario.
+| Tipo                     | Ficheros                                                                                                                                   | Qué demuestran                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conexión                 | `db-connection`, `redis-connection` (gateway)                                                                                              | Que el harness llega a la infraestructura                                                                                                                       |
+| Esquema                  | `schema-migrations` (los siete con base)                                                                                                   | Que las migraciones sobre una base en blanco dejan el esquema de las entidades sin sentencias pendientes; sin esto `synchronize` taparía una migración olvidada |
+| Aislamiento              | `aislamiento-http` (core, booking, payment, marketplace)                                                                                   | Por HTTP, el dueño de un negocio no alcanza ningún recurso de otro                                                                                              |
+| Invariantes en la base   | p. ej. `cash-session-single-open`, `cobro-repetido`, `numeracion-facturas`, `preferencias-unicas`, `catalogos-acotados`                    | Los índices únicos parciales y los `CHECK` rechazan lo que deben                                                                                                |
+| Concurrencia             | p. ej. `doble-reserva-concurrente`, `transiciones-concurrentes`, `devoluciones-concurrentes`, `resenas-concurrentes`, `edicion-simultanea` | Dos peticiones simultáneas no rompen la regla                                                                                                                   |
+| Outbox y bus             | `outbox-atomicidad`, `reintento-del-outbox`, `evento-sin-cola`, `idempotencia-eventos`, `recorrido-del-bus`                                | El evento se confirma con el cambio, se reintenta, no se duplica, y llega del outbox al consumidor por la cola real                                             |
+| Rate limiting            | `rate-limit` (gateway)                                                                                                                     | El limitador contra Redis real                                                                                                                                  |
+| Reglas con fecha o datos | p. ej. `cruce-de-medianoche`, `cumpleanos`, `purga-de-caducados`, `busqueda-sin-tildes`                                                    | Comportamiento que depende de SQL real                                                                                                                          |
 
 ### Cómo escribir uno
 
@@ -190,7 +152,7 @@ describe("Integración: ...", () => {
       entities: [
         /* las entidades del servicio */
       ],
-      synchronize: true, // crea el esquema desde las entidades
+      synchronize: true,
     });
     await dataSource.initialize();
   });
@@ -199,81 +161,57 @@ describe("Integración: ...", () => {
     if (dataSource?.isInitialized) await dataSource.destroy();
   });
 
-  // La base es COMPARTIDA entre ficheros del mismo servicio: limpiar siempre.
+  // La base es compartida entre ficheros del mismo servicio: limpiar siempre.
   beforeEach(async () => {
     await dataSource.query('TRUNCATE TABLE "mi_tabla" CASCADE');
   });
 });
 ```
 
-Reglas que hay que respetar:
+Reglas:
 
-1. **`TRUNCATE` en `beforeEach`.** Todos los ficheros de un servicio comparten una
-   sola base de datos.
-2. **Nombrar el fichero `*.int-test.ts`.** El `testRegex` de los unitarios es
-   `.spec.ts$`, así que un `.int-test.ts` no se cuela en `npm test` ni en la
-   cobertura.
-3. **Clientes que fallen rápido.** Un cliente que reintenta para siempre deja el
-   proceso de Jest vivo. Con `ioredis` hace falta `lazyConnect`,
-   `retryStrategy: () => null` y `enableOfflineQueue: false`; si no, el job de CI se
-   colgaría hasta el límite de 6 horas en vez de fallar.
-4. **Si importas de un paquete compartido, hay que compilarlo antes.** El
-   `moduleNameMapper` resuelve `@beautyspot/*` a los fuentes sólo en ejecución;
-   ts-jest también type-chequea, y los **tipos** se resuelven por
-   `node_modules → dist/index.d.ts`. Sin `npm run build` de los paquetes, el test
-   falla con `TS2307`.
+1. **`TRUNCATE` en `beforeEach`**: todos los ficheros de un servicio comparten una
+   base.
+2. **Nombre `*.int-test.ts`**: el `testRegex` de los unitarios es `.spec.ts$`, así
+   que no se cuela en `npm test` ni en la cobertura.
+3. **Clientes que fallen rápido**: uno que reintenta para siempre deja Jest vivo.
+   Con `ioredis`, `lazyConnect`, `retryStrategy: () => null` y
+   `enableOfflineQueue: false`.
+4. **Paquetes compilados** (ver arriba).
 
-### Configuración del harness
+### El harness
 
 `jest.integration.config.js` hereda del `jest.config.js` del servicio y cambia:
 
-| Opción               | Valor                           | Por qué                                                                                                                                                                             |
-| -------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `testRegex`          | `.*\.int-test\.ts$`             | Sólo los de integración                                                                                                                                                             |
-| `setupFiles`         | `src/test/integration-setup.ts` | Carga `.env.test`, **sin** los mocks de los unitarios                                                                                                                               |
-| `setupFilesAfterEnv` | `[]`                            | Anula el `setup.ts` que mockea la infraestructura                                                                                                                                   |
-| `testTimeout`        | 30000                           | Las conexiones reales tardan más                                                                                                                                                    |
-| `forceExit`          | `true`                          | Red de seguridad contra handles filtrados                                                                                                                                           |
-| `maxWorkers`         | **1**                           | Obligatorio: en paralelo, dos ficheros con `synchronize` chocan creando el esquema (`duplicate key ... pg_type_typname_nsp_index`) y el `TRUNCATE` de uno borra las tablas del otro |
-| `bail`               | **1**                           | Para al primer fichero que falle                                                                                                                                                    |
+| Opción               | Valor                           | Por qué                                                                                                        |
+| -------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `testRegex`          | `.*\.int-test\.ts$`             | Solo los de integración                                                                                        |
+| `setupFiles`         | `src/test/integration-setup.ts` | Carga `.env.test` sin pisar lo que ya trae el entorno                                                          |
+| `setupFilesAfterEnv` | `[]`                            | Anula el `setup.ts` que simula la infraestructura                                                              |
+| `testTimeout`        | 30000                           | Las conexiones reales tardan más                                                                               |
+| `forceExit`          | `true`                          | Red de seguridad contra handles abiertos; si sale _"Force exiting Jest"_, investigar con `--detectOpenHandles` |
+| `maxWorkers`         | **1**                           | En paralelo, dos `synchronize` chocan creando el esquema y el `TRUNCATE` de uno borra las tablas del otro      |
+| `bail`               | **1**                           | Para al primer fichero que falle                                                                               |
 
-> `forceExit: true` puede estar tapando handles sin cerrar. Si en el log aparece
-> _"Force exiting Jest"_, conviene investigarlo con `--detectOpenHandles`.
-
----
-
-## Parar al primer fallo
-
-Hay tres niveles, y los tres cortan:
-
-| Nivel                              | Mecanismo                             |
-| ---------------------------------- | ------------------------------------- |
-| Ficheros dentro de un servicio     | `bail: 1` en el config de integración |
-| Recorrido de los 8 servicios en CI | `set -e` en el paso del workflow      |
-| Matriz de imágenes Docker          | `fail-fast: true`                     |
+En el CI, el bucle de los ocho servicios corre con `set -euo pipefail`, así que
+también se detiene en el primer servicio que falle.
 
 ---
 
 ## Qué no está cubierto
 
-Con honestidad, para que nadie asuma más de lo que hay:
-
-- **No hay tests end-to-end.** Nada ejercita el flujo completo navegador → gateway →
-  servicios → base de datos.
-- **Los smoke tests de integración sólo comprueban la conexión.** Salvo las dos
-  suites de payment-service, el resto no valida comportamiento.
-- **No hay tests de contrato entre servicios.** Los 35 eventos de RabbitMQ se tipan
-  con `@beautyspot/event-types`, pero nada verifica que emisor y receptor coincidan
-  en tiempo de ejecución. Ya apareció un fallo de este tipo: dos listeners leían
-  `event.payload.role` en `auth.user.registered`, campo que el emisor nunca envía.
-- **No hay tests de carga ni de rendimiento.**
-
-Los siguientes candidatos con más valor: solapes de citas y disponibilidad en
-`booking-service`, y unicidad de email y membresías en `auth-service`.
+- **Tests end-to-end** y de carga: no existen.
+- **Contratos del bus en general.** Productor y consumidor comparten tipos y
+  routing keys de `@beautyspot/event-types`, pero solo `recorrido-del-bus`
+  (analytics) ejercita el camino completo outbox → RabbitMQ → consumidor; para
+  el resto, que el payload que se emite sea el que el consumidor lee no lo
+  comprueba nada en ejecución.
+- **El frontend fuera de `src/lib/`**: páginas y componentes tienen tests, pero
+  no cuentan para la cobertura.
 
 ---
 
 ## Ver también
 
-- [CI-CD.md](CI-CD.md) — cómo se ejecuta todo esto en GitHub Actions
+- [CI-CD.md](CI-CD.md) — cómo se ejecuta en GitHub Actions
 - [SETUP.md](SETUP.md) — entorno de desarrollo
