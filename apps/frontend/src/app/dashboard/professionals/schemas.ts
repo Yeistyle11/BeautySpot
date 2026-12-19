@@ -13,6 +13,7 @@ export const professionalSchema = z.object({
   rating: z.number(),
   totalReviews: z.number(),
   active: z.boolean(),
+  updatedAt: z.string(),
 });
 export type Professional = z.infer<typeof professionalSchema>;
 
@@ -179,7 +180,12 @@ export type ProfessionalForm = typeof emptyForm;
 export function toProfessionalPayload(
   form: ProfessionalForm,
   categories: Category[],
-  includeActive = false
+  includeActive = false,
+  /**
+   * Versión con la que se abrió el formulario: el servidor responde 409 si
+   * otra persona guardó la ficha después.
+   */
+  updatedAt?: string
 ) {
   const categoryName = form.categoryId
     ? categories.find((c) => c.id === form.categoryId)?.name || form.category
@@ -198,5 +204,6 @@ export function toProfessionalPayload(
     // Sin foto se manda null: así también se quita la que tenía.
     photo: form.photo || null,
     ...(includeActive ? { active: form.active === "true" } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
   };
 }

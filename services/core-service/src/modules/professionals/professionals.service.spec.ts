@@ -279,6 +279,44 @@ describe("ProfessionalsService", () => {
       );
       expect(result.specialties).toEqual(["Haircut", "Beard", "Color"]);
     });
+
+    it("responde 409 y no escribe si otra persona guardó después", async () => {
+      mockRepo.findOne.mockResolvedValue({
+        ...mockProfessional,
+        updatedAt: new Date("2026-12-19T10:05:00Z"),
+      } as any);
+
+      await expect(
+        service.update(
+          "prof-123",
+          "business-123",
+          { name: "Jane Doe" },
+          new Date("2026-12-19T10:00:00Z")
+        )
+      ).rejects.toThrow(ConflictException);
+      expect(mockRepo.update).not.toHaveBeenCalled();
+    });
+
+    it("bloquea la fila y escribe si la versión coincide", async () => {
+      const version = new Date("2026-12-19T10:00:00Z");
+      mockRepo.findOne.mockResolvedValue({
+        ...mockProfessional,
+        updatedAt: version,
+      } as any);
+      mockRepo.update.mockResolvedValue({ affected: 1 } as any);
+
+      await service.update(
+        "prof-123",
+        "business-123",
+        { name: "Jane Doe" },
+        version
+      );
+
+      expect(mockRepo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ lock: { mode: "pessimistic_write" } })
+      );
+      expect(mockRepo.update).toHaveBeenCalled();
+    });
   });
 
   describe("assignService", () => {

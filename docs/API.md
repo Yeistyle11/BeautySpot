@@ -429,18 +429,22 @@ por clave en `business_config`.
 
 Roles a nivel de clase: **OWNER, ADMIN, SUPER_ADMIN**.
 
-| Método | Ruta                       | Descripción                           |
-| ------ | -------------------------- | ------------------------------------- |
-| POST   | `/`                        | Crea profesional                      |
-| GET    | `/`                        | Lista profesionales                   |
-| GET    | `/:id`                     | Detalle                               |
-| PATCH  | `/:id`                     | Actualiza                             |
-| DELETE | `/:id`                     | Elimina                               |
-| POST   | `/:id/services`            | Asigna un servicio o cambia su tarifa |
-| GET    | `/:id/services`            | Servicios que presta                  |
-| DELETE | `/:id/services/:serviceId` | Quita un servicio                     |
-| PATCH  | `/:id/link-user`           | Vincula una cuenta de usuario         |
-| PATCH  | `/:id/unlink-user`         | Desvincula la cuenta                  |
+| Método | Ruta                       | Descripción                                |
+| ------ | -------------------------- | ------------------------------------------ |
+| POST   | `/`                        | Crea profesional                           |
+| GET    | `/`                        | Lista profesionales                        |
+| GET    | `/:id`                     | Detalle                                    |
+| PATCH  | `/:id`                     | Actualiza; admite `updatedAt` para cotejar |
+| DELETE | `/:id`                     | Elimina                                    |
+| POST   | `/:id/services`            | Asigna un servicio o cambia su tarifa      |
+| GET    | `/:id/services`            | Servicios que presta                       |
+| DELETE | `/:id/services/:serviceId` | Quita un servicio                          |
+| PATCH  | `/:id/link-user`           | Vincula una cuenta de usuario              |
+| PATCH  | `/:id/unlink-user`         | Desvincula la cuenta                       |
+
+El `PATCH /:id` admite `updatedAt`, la versión con la que se abrió el
+formulario: si la ficha cambió después, responde **409** con código
+`EDICION_SIMULTANEA` en vez de pisar lo que otra persona guardó.
 
 `POST /:id/services` es idempotente: sobre un servicio ya asignado cambia su
 tarifa en vez de fallar contra el único (profesional, servicio). `customPrice` y

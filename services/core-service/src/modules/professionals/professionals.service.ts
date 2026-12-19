@@ -12,6 +12,7 @@ import {
   asegurarImagenPropia,
   esViolacionDeUnicidad,
   imagenesQueSobran,
+  rechazarSiOtroGuardoAntes,
 } from "@beautyspot/nest-common";
 import {
   EventNames,
@@ -98,12 +99,14 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
 
   /**
    * Actualiza la ficha de un profesional, la publica por el outbox y borra del
-   * almacén la foto que deja de usarse.
+   * almacén la foto que deja de usarse. Con `updatedAtEsperado`, responde 409
+   * si otra persona la guardó después de esa versión.
    */
   async update(
     id: string,
     businessId: string,
-    data: Partial<Professional>
+    data: Partial<Professional>,
+    updatedAtEsperado?: Date
   ): Promise<Professional> {
     const previo = await this.findById(id, businessId);
     await this.validarCategoria(data.categoryId, businessId);
@@ -111,6 +114,15 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
 
     const actualizado = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Professional);
+      if (updatedAtEsperado) {
+        // El bloqueo sostiene la fila entre el cotejo y la escritura.
+        const actual = await repo.findOne({
+          where: { id, businessId },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (!actual) throw new NotFoundException("Profesional no encontrado");
+        rechazarSiOtroGuardoAntes(actual.updatedAt, updatedAtEsperado);
+      }
       await repo.update({ id, businessId }, data as never);
       const guardado = await repo.findOne({ where: { id, businessId } });
       if (!guardado) throw new NotFoundException("Profesional no encontrado");
