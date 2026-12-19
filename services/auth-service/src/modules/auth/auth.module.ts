@@ -12,6 +12,8 @@ import { EmailVerification } from "../../entities/email-verification.entity";
 import { AuditLog } from "../../entities/audit-log.entity";
 import { EventBusModule } from "@beautyspot/nest-common";
 
+import { PurgaDeCaducadosWorker } from "./purga-de-caducados.worker";
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -38,7 +40,12 @@ import { EventBusModule } from "@beautyspot/nest-common";
     EventBusModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, RefreshTokenStore, BloqueosDeAccesoService],
+  providers: [
+    AuthService,
+    RefreshTokenStore,
+    BloqueosDeAccesoService,
+    PurgaDeCaducadosWorker,
+  ],
   exports: [AuthService, JwtModule],
 })
 /** Cablea el controlador, servicio y estrategia JWT de autenticación. */

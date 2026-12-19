@@ -990,6 +990,18 @@ Con `NODE_ENV=production`, `packages/database` cambia automáticamente:
 > 10 s como mucho: la versión anterior sigue sirviendo mientras se migra. Si
 > salta, la migración se revierte entera y basta con repetir el comando.
 
+### Purgas periódicas
+
+Cada seis horas, en lotes para no bloquear la tabla:
+
+| Servicio         | Tabla                                    | Se borra                                                     | Se desactiva con                       |
+| ---------------- | ---------------------------------------- | ------------------------------------------------------------ | -------------------------------------- |
+| Los que consumen | `processed_events`                       | Marcas de más de 30 días (`PROCESSED_EVENTS_RETENTION_DAYS`) | `PROCESSED_EVENTS_PURGE_ENABLED=false` |
+| auth             | `email_verifications`, `password_resets` | Enlaces caducados hace más de 7 días                         | `AUTH_PURGE_ENABLED=false`             |
+| auth             | `bloqueos_de_acceso`                     | Sin bloqueo vigente ni intentos en 30 días                   | `AUTH_PURGE_ENABLED=false`             |
+
+`notifications` y `audit_logs` no se purgan: crecen con el uso.
+
 > El certificado se verifica salvo `DATABASE_SSL_REJECT_UNAUTHORIZED=false`, y
 > contra la CA de `DATABASE_CA_CERT` si se indica, que es lo que necesita una base
 > gestionada con CA propia. El Postgres del compose no habla TLS y se conecta con
