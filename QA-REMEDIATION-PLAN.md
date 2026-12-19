@@ -2039,64 +2039,68 @@ por decisión del usuario; la razón está en «Decisiones tomadas».
 | BS-181 | Media   | G19   | Docs         | Documentos 🟢 que contradicen el código                        | XS       | ✅     |
 | BS-182 | Media   | G19   | Arquitectura | Acoplamiento síncrono en ciclo (core↔booking, core↔auth)       | M        | ⏸️     |
 | BS-183 | Baja    | G19   | Frontend     | Descarga de PDF, `window.open`, `key={index}`, settings        | S        | ✅     |
+| BS-184 | Media   | G14   | Caja         | Recepción abre la caja pero el panel no le deja cerrarla       | XS       | ✅     |
+| BS-185 | Media   | G17   | Operación    | `main` no exige el check `ci`: se puede fusionar en rojo       | XS       | ✅     |
 
 ## Decisiones tomadas
 
-| Tema   | Decisión                                                                                                                              |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Ronda  | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden                                                               |
-| Ramas  | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):`                                                              |
-| BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos         |
-| BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                             |
-| BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                                     |
-| BS-124 | Los eventos sin consumidor dejan de publicarse y salen del catálogo; uno nuevo entra junto con quien lo consume                       |
-| BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                           |
-| BS-128 | Estado `PARTIALLY_REFUNDED` (no tabla de reembolsos): `refund_amount` acumula; motivo, fecha y autor son los de la última devolución  |
-| BS-128 | Un cobro devuelto en parte se factura por lo que se quedó el negocio                                                                  |
-| BS-125 | El cambio de estado de una cita que otro acaba de cambiar responde 409, no 400                                                        |
-| BS-145 | Un PROFESSIONAL ve toda la agenda pero solo opera sus citas (las que atiende o donde tiene una línea); con las demás, 403             |
-| BS-145 | El PROFESSIONAL busca citas solo por el nombre del cliente, nunca por correo ni teléfono                                              |
-| BS-143 | Activar y desactivar desde el staff toca la membresía; la cuenta global solo la edita su titular si trabaja en más de un negocio      |
-| BS-171 | Sin autoheal: reiniciar un contenedor `unhealthy` exige montar `docker.sock`; lo avisa la vigilancia y lo decide una persona          |
-| BS-168 | La vuelta atrás es a las imágenes de la versión anterior, que se quedan en el servidor; las migraciones no se revierten               |
-| BS-172 | typeorm se queda en 0.3: sus avisos (glob, minimatch) solo afectan a rutas de la configuración, no a datos del usuario                |
-| BS-174 | Infraestructura fijada a parche (Postgres 16.16, Redis 7.4.12, RabbitMQ 3.13.7); RabbitMQ 4 se hace con Docker a mano                 |
-| BS-133 | El respaldo se usa pero no se cachea; huso, política y horario siguen fallando en abierto mientras core no responda                   |
-| BS-136 | Cierre de caja sin nombres y ficha sin cumpleaños se aceptan: lo primero se resuelve al leer, lo segundo en la siguiente reserva      |
-| BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                            |
-| BS-152 | Los profesionales anteriores reciben perfil en su primera edición en core, no con un relleno masivo                                   |
-| BS-152 | La baja oculta el perfil (`active`) sin borrar lo que el negocio configuró; si vuelve, reaparece como estaba                          |
-| BS-163 | La devolución resta ingresos en el día del cobro y no descuenta la venta; el ingreso por profesional no se toca                       |
-| BS-159 | `lock_timeout` 10 s en app y migraciones; `idle_in_transaction_session_timeout` 60 s solo en producción                               |
-| BS-175 | Agenda y bloqueos por profesional aceptan un id ajeno: booking no sabe de quién es y solo lee y escribe en el negocio de quien llama  |
-| BS-175 | Votar útil y denunciar una reseña publicada son de cualquier usuario, también de otro negocio                                         |
-| BS-175 | Borrar un recurso ajeno responde 404, como leerlo, y no 200 con cero filas tocadas                                                    |
-| BS-179 | Un error con código propio se lanza en el sobre `{ error: { code, message } }`, el único que el filtro respeta                        |
-| BS-139 | Deadline propagado (`x-deadline`) en vez de bajar los timeouts: cada llamada interna espera lo que quede, y booking no escribe sin él |
-| BS-140 | El gateway autentica de forma opcional; qué ruta es pública lo decide cada servicio con `@Public()`, sin lista en el gateway          |
-| BS-140 | Un token caducado o no válido no da 401 en el gateway: sigue anónima, y así login y renovación funcionan con la cookie vieja          |
-| BS-131 | La reserva de puntos vive en core por intento de cobro (`solicitudId`), con estado; el evento del cobro la confirma                   |
-| BS-131 | La compensación duradera es un barrido en core: a los 15 min pregunta a payment; sin respuesta no devuelve nada                       |
-| BS-132 | Las migraciones de los CHECK se detienen si hay filas que los incumplen: los datos de dinero no se corrigen a ciegas                  |
-| BS-148 | El bloqueo por fallos es por cuenta+IP (5) con un tope de cuenta entera (50), y avisa al titular; sin CAPTCHA ni servicio externo     |
-| BS-149 | La contraseña se elige al confirmar el correo; la del alta no sobrevive a la confirmación                                             |
-| BS-149 | El alta de staff no lleva contraseña: la persona la elige desde un enlace de 72 h que también confirma su correo                      |
-| BS-155 | Invitar a quien fue dado de baja reactiva su membresía con el rol nuevo, otra vez pendiente de aceptar                                |
-| BS-156 | La media de negocio y profesional sigue contando las reseñas ocultas; se calcula en el mismo UPDATE que la escribe                    |
-| BS-156 | `reviews.client_id` es el `userId` del autor: la fusión de fichas no toca las reseñas y su consumidor se retira                       |
-| BS-161 | La membresía del dueño se pide a auth después de confirmar el negocio, y auth la asegura también al consumir `core.business.created`  |
-| BS-162 | Una migración de índice único deduplica sola si hay una fila que manda (la última preferencia) y se detiene si son cobros             |
-| BS-162 | Métricas por profesional: periodo de hasta 366 días, todas las filas, en vez de cortar en 100                                         |
-| BS-162 | Purgas de auth: enlaces caducados a los 7 días y bloqueos sin actividad a los 30                                                      |
-| BS-153 | Reservar, reagendar y bloquear toman un advisory lock por profesional en vez de SERIALIZABLE sobre el día del negocio                 |
-| BS-154 | Los bloqueos se vuelven a comprobar dentro de la transacción de la reserva, con la agenda tomada                                      |
-| BS-162 | Avisos: los leídos se borran a los 90 días y cualquiera al año; auditoría a los 365 días; los tres plazos por entorno                 |
-| BS-120 | `mandatory`: un evento sin cola es un fallo que reintenta el outbox y acaba en DEAD, en vez de darse por publicado                    |
-| BS-180 | Se separan los contratos internos de booking; payments y clients se quedan enteros: son una sola entidad con su ciclo de vida         |
-| BS-183 | La clave de cada tramo de horario vive en el panel y no se envía; settings comparte un manejador de guardado y no se parte más        |
-| BS-182 | Se acepta: las dos llamadas de core a booking fallan con un error claro, y replicar quién atendió a quién cuesta más que lo que evita |
-| BS-174 | RabbitMQ 4.4.2: las colas clásicas se pasan al formato 2 antes del salto, o la 4.x las arranca vacías                                 |
-| BS-172 | Las imágenes se publican en GHCR solo desde un tag que pasó la CI entera; construir en el servidor sigue siendo posible               |
+| Tema   | Decisión                                                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Ronda  | Primero auditar; el usuario elige qué grupos se corrigen y en qué orden                                                                |
+| Ramas  | Un grupo por rama `fix/<tema>` (o `chore/` para G17), con su `docs(qa):`                                                               |
+| BS-115 | El consumidor que falla aparca el evento en una cola de espera: reintento cada 60 s, 5 veces, y después a la cola de fallidos          |
+| BS-116 | El reintento de publicación es del outbox; `emit` ya no publica en la DLQ                                                              |
+| BS-119 | `tools/dlq` reprocesa a la cola del consumidor que rechazó; la alerta es `--comprobar` en un cron                                      |
+| BS-124 | Los eventos sin consumidor dejan de publicarse y salen del catálogo; uno nuevo entra junto con quien lo consume                        |
+| BS-138 | 401/403/408/429 de otro servicio siguen siendo 503: hablan de la llamada entre servicios, no de la petición                            |
+| BS-128 | Estado `PARTIALLY_REFUNDED` (no tabla de reembolsos): `refund_amount` acumula; motivo, fecha y autor son los de la última devolución   |
+| BS-128 | Un cobro devuelto en parte se factura por lo que se quedó el negocio                                                                   |
+| BS-125 | El cambio de estado de una cita que otro acaba de cambiar responde 409, no 400                                                         |
+| BS-145 | Un PROFESSIONAL ve toda la agenda pero solo opera sus citas (las que atiende o donde tiene una línea); con las demás, 403              |
+| BS-145 | El PROFESSIONAL busca citas solo por el nombre del cliente, nunca por correo ni teléfono                                               |
+| BS-143 | Activar y desactivar desde el staff toca la membresía; la cuenta global solo la edita su titular si trabaja en más de un negocio       |
+| BS-171 | Sin autoheal: reiniciar un contenedor `unhealthy` exige montar `docker.sock`; lo avisa la vigilancia y lo decide una persona           |
+| BS-168 | La vuelta atrás es a las imágenes de la versión anterior, que se quedan en el servidor; las migraciones no se revierten                |
+| BS-172 | typeorm se queda en 0.3: sus avisos (glob, minimatch) solo afectan a rutas de la configuración, no a datos del usuario                 |
+| BS-174 | Infraestructura fijada a parche (Postgres 16.16, Redis 7.4.12, RabbitMQ 3.13.7); RabbitMQ 4 se hace con Docker a mano                  |
+| BS-133 | El respaldo se usa pero no se cachea; huso, política y horario siguen fallando en abierto mientras core no responda                    |
+| BS-136 | Cierre de caja sin nombres y ficha sin cumpleaños se aceptan: lo primero se resuelve al leer, lo segundo en la siguiente reserva       |
+| BS-172 | Dependabot sin el ecosistema Docker: la versión de Node está fijada a la vez en `.nvmrc` y en las imágenes                             |
+| BS-152 | Los profesionales anteriores reciben perfil en su primera edición en core, no con un relleno masivo                                    |
+| BS-152 | La baja oculta el perfil (`active`) sin borrar lo que el negocio configuró; si vuelve, reaparece como estaba                           |
+| BS-163 | La devolución resta ingresos en el día del cobro y no descuenta la venta; el ingreso por profesional no se toca                        |
+| BS-159 | `lock_timeout` 10 s en app y migraciones; `idle_in_transaction_session_timeout` 60 s solo en producción                                |
+| BS-175 | Agenda y bloqueos por profesional aceptan un id ajeno: booking no sabe de quién es y solo lee y escribe en el negocio de quien llama   |
+| BS-175 | Votar útil y denunciar una reseña publicada son de cualquier usuario, también de otro negocio                                          |
+| BS-175 | Borrar un recurso ajeno responde 404, como leerlo, y no 200 con cero filas tocadas                                                     |
+| BS-179 | Un error con código propio se lanza en el sobre `{ error: { code, message } }`, el único que el filtro respeta                         |
+| BS-139 | Deadline propagado (`x-deadline`) en vez de bajar los timeouts: cada llamada interna espera lo que quede, y booking no escribe sin él  |
+| BS-140 | El gateway autentica de forma opcional; qué ruta es pública lo decide cada servicio con `@Public()`, sin lista en el gateway           |
+| BS-140 | Un token caducado o no válido no da 401 en el gateway: sigue anónima, y así login y renovación funcionan con la cookie vieja           |
+| BS-131 | La reserva de puntos vive en core por intento de cobro (`solicitudId`), con estado; el evento del cobro la confirma                    |
+| BS-131 | La compensación duradera es un barrido en core: a los 15 min pregunta a payment; sin respuesta no devuelve nada                        |
+| BS-132 | Las migraciones de los CHECK se detienen si hay filas que los incumplen: los datos de dinero no se corrigen a ciegas                   |
+| BS-148 | El bloqueo por fallos es por cuenta+IP (5) con un tope de cuenta entera (50), y avisa al titular; sin CAPTCHA ni servicio externo      |
+| BS-149 | La contraseña se elige al confirmar el correo; la del alta no sobrevive a la confirmación                                              |
+| BS-149 | El alta de staff no lleva contraseña: la persona la elige desde un enlace de 72 h que también confirma su correo                       |
+| BS-155 | Invitar a quien fue dado de baja reactiva su membresía con el rol nuevo, otra vez pendiente de aceptar                                 |
+| BS-156 | La media de negocio y profesional sigue contando las reseñas ocultas; se calcula en el mismo UPDATE que la escribe                     |
+| BS-156 | `reviews.client_id` es el `userId` del autor: la fusión de fichas no toca las reseñas y su consumidor se retira                        |
+| BS-161 | La membresía del dueño se pide a auth después de confirmar el negocio, y auth la asegura también al consumir `core.business.created`   |
+| BS-162 | Una migración de índice único deduplica sola si hay una fila que manda (la última preferencia) y se detiene si son cobros              |
+| BS-162 | Métricas por profesional: periodo de hasta 366 días, todas las filas, en vez de cortar en 100                                          |
+| BS-162 | Purgas de auth: enlaces caducados a los 7 días y bloqueos sin actividad a los 30                                                       |
+| BS-153 | Reservar, reagendar y bloquear toman un advisory lock por profesional en vez de SERIALIZABLE sobre el día del negocio                  |
+| BS-154 | Los bloqueos se vuelven a comprobar dentro de la transacción de la reserva, con la agenda tomada                                       |
+| BS-162 | Avisos: los leídos se borran a los 90 días y cualquiera al año; auditoría a los 365 días; los tres plazos por entorno                  |
+| BS-120 | `mandatory`: un evento sin cola es un fallo que reintenta el outbox y acaba en DEAD, en vez de darse por publicado                     |
+| BS-180 | Se separan los contratos internos de booking; payments y clients se quedan enteros: son una sola entidad con su ciclo de vida          |
+| BS-183 | La clave de cada tramo de horario vive en el panel y no se envía; settings comparte un manejador de guardado y no se parte más         |
+| BS-182 | Se acepta: las dos llamadas de core a booking fallan con un error claro, y replicar quién atendió a quién cuesta más que lo que evita  |
+| BS-174 | RabbitMQ 4.4.2: las colas clásicas se pasan al formato 2 antes del salto, o la 4.x las arranca vacías                                  |
+| BS-172 | Las imágenes se publican en GHCR solo desde un tag que pasó la CI entera; construir en el servidor sigue siendo posible                |
+| BS-184 | Cierra la caja quien la abre (OWNER, ADMIN, RECEPTIONIST), como ya permitía el backend; la diferencia del arqueo queda en el historial |
+| BS-185 | `ci` obligatorio en `main`, publicado por GitHub Actions; el dueño conserva el bypass (`enforce_admins` desactivado)                   |
 
 ## Pendiente de decidir
 
@@ -2502,3 +2506,14 @@ password }` y la contraseña elegida sustituye a la del alta; el token se
   profesional; booking llama a core para casi todo. Las dos llamadas de core
   fallan cerradas y con un error claro. Romperlo pediría replicar en core, por
   eventos, quién ha atendido a quién, con una carga inicial desde booking.
+
+### Revisión de la documentación (BS-184, BS-185) ✅
+
+Salieron al revisar los documentos contra el código.
+
+- **Caja (BS-184):** `cash_register_close` del panel incluye RECEPTIONIST,
+  como el `@Roles` del controlador. Con una sola caja abierta por sede, una que
+  recepción no podía cerrar bloqueaba la apertura del día siguiente. Un test de
+  `permissions` exige que abrir y cerrar tengan los mismos roles.
+- **CI (BS-185):** la protección de `main` exige el check `ci` (app GitHub
+  Actions); se conservan el bloqueo de force-push y de borrado.
