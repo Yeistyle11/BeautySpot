@@ -2007,14 +2007,14 @@ Grupos por causa raíz:
 | BS-152 | Alta    | G15   | Marketplace  | Los perfiles de profesional no se crean en producción          | M        | ✅     |
 | BS-153 | Media   | G15   | Agenda       | La reserva serializable choca entre profesionales              | M        | ⬜     |
 | BS-154 | Media   | G15   | Agenda       | Bloqueos y reservas no se excluyen                             | M        | ⬜     |
-| BS-155 | Media   | G15   | Sesión       | Re-invitar a un miembro dado de baja da 500                    | S        | ⬜     |
-| BS-156 | Media   | G15   | Marketplace  | Reseñas: votos no atómicos, huérfanos, rating perdido          | S        | ⬜     |
+| BS-155 | Media   | G15   | Sesión       | Re-invitar a un miembro dado de baja da 500                    | S        | ✅     |
+| BS-156 | Media   | G15   | Marketplace  | Reseñas: votos no atómicos, huérfanos, rating perdido          | S        | ✅     |
 | BS-157 | Media   | G15   | Común        | Paginación sin desempate estable                               | XS       | ✅     |
 | BS-158 | Media   | G15   | Común        | Índices que faltan para las consultas reales                   | S        | ✅     |
 | BS-159 | Media   | G15   | Común        | Migraciones de producción con `statement_timeout` de 30 s      | XS       | ✅     |
 | BS-160 | Media   | G15   | Común        | El log de TypeORM imprime parámetros (tokens, hashes)          | S        | ✅     |
-| BS-161 | Media   | G15   | Negocio      | Alta de negocio llama a auth dentro de la transacción          | M        | ⬜     |
-| BS-162 | Baja    | G15   | Varios       | Preferencias sin unicidad, `take: 100`, purgas, 409 perdido    | S        | ⬜     |
+| BS-161 | Media   | G15   | Negocio      | Alta de negocio llama a auth dentro de la transacción          | M        | ✅     |
+| BS-162 | Baja    | G15   | Varios       | Preferencias sin unicidad, `take: 100`, purgas, 409 perdido    | S        | 🟨     |
 | BS-163 | Alta    | G16   | Analytics    | Reembolsos y reprogramaciones no llegan a los KPI              | M        | ✅     |
 | BS-164 | Crítica | G17   | Operación    | Sin backups automáticos, externos ni probados                  | M        | ✅     |
 | BS-165 | Alta    | G17   | Operación    | Redis sin AOF: perderlo revoca todas las sesiones              | XS       | ✅     |
@@ -2078,10 +2078,19 @@ Grupos por causa raíz:
 | BS-148 | El bloqueo por fallos es por cuenta+IP (5) con un tope de cuenta entera (50), y avisa al titular; sin CAPTCHA ni servicio externo     |
 | BS-149 | La contraseña se elige al confirmar el correo; la del alta no sobrevive a la confirmación                                             |
 | BS-149 | El alta de staff no lleva contraseña: la persona la elige desde un enlace de 72 h que también confirma su correo                      |
+| BS-155 | Invitar a quien fue dado de baja reactiva su membresía con el rol nuevo, otra vez pendiente de aceptar                                |
+| BS-156 | La media de negocio y profesional sigue contando las reseñas ocultas; se calcula en el mismo UPDATE que la escribe                    |
+| BS-156 | `reviews.client_id` es el `userId` del autor: la fusión de fichas no toca las reseñas y su consumidor se retira                       |
+| BS-161 | La membresía del dueño se pide a auth después de confirmar el negocio, y auth la asegura también al consumir `core.business.created`  |
+| BS-162 | Una migración de índice único deduplica sola si hay una fila que manda (la última preferencia) y se detiene si son cobros             |
+| BS-162 | Métricas por profesional: periodo de hasta 366 días, todas las filas, en vez de cortar en 100                                         |
+| BS-162 | Purgas de auth: enlaces caducados a los 7 días y bloqueos sin actividad a los 30                                                      |
 
 ## Pendiente de decidir
 
 - **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.
+- **BS-162 (resto):** cuánto se conservan `notifications` (¿las leídas?) y
+  `audit_logs`; hoy no se purgan.
 - **BS-172 (resto):** desplegar la imagen que validó CI exige un registro
   (GHCR): CI publica las 9 imágenes por versión y el VPS las descarga en vez
   de construirlas. Pide un token de lectura en el servidor.
@@ -2190,8 +2199,49 @@ Grupos por causa raíz:
 - **Analytics (BS-163):** las devoluciones restan de los ingresos del día del
   cobro (el payload lleva ese día) y las citas reagendadas pasan del día viejo
   al nuevo.
-- **Pendientes del grupo:** BS-153/154 (por decidir), BS-155, BS-156, BS-161 y
-  BS-162.
+- **Pendientes del grupo:** BS-153/154 (por decidir) y la retención de
+  `notifications` y `audit_logs` (BS-162).
+
+### G15 · Consistencia, resto (BS-155, BS-156, BS-161, BS-162 🟨)
+
+- **Re-invitar (BS-155):** `MembershipsService.create` busca la membresía del
+  usuario en el negocio con bloqueo, activa o no: si está dada de baja la
+  reactiva con el rol nuevo; si ya es miembro activo, 403; si otra alta
+  simultánea gana el único, 409.
+- **Reseñas (BS-156):**
+  - El voto de «útil» se inserta con `ON CONFLICT DO NOTHING` y solo suma
+    quien lo inserta; quitarlo resta solo si borra el voto. Todo en una
+    transacción, y votar una reseña que no existe da 404 sin dejar el voto.
+  - `remove` borra votos y denuncias con la reseña.
+  - `updateRating` de negocio y profesional es un único
+    `UPDATE … FROM (SELECT AVG, COUNT)`.
+  - Fuera `handleClientMerged` de marketplace; DEPLOY.md indica borrar la
+    cola `marketplace.core.client.merged`.
+- **Alta de negocio (BS-161):** `createWithOwner` confirma negocio, siembra y
+  evento sin llamar a auth; después pide la membresía OWNER y, si falla, lo
+  deja en el log. Auth la asegura (`MembershipsService.asegurar`, idempotente)
+  por `POST /internal/memberships` y al consumir `core.business.created`
+  (`AuthEventListeners`).
+- **Detalles (BS-162):**
+  - `notification_preferences`: índice único `uq_notification_preferences` y
+    guardado con `ON CONFLICT`; la migración `PreferenciaUnica` deja la última
+    escrita de cada grupo repetido.
+  - `DevolucionParcial` (payment) se detiene nombrando las citas que
+    quedarían con dos cobros vivos, en vez de fallar al crear el índice.
+  - `GET /analytics/metrics`: sin `take: 100`; periodo de hasta 366 días.
+  - `PATCH /core/professionals/:id` admite `updatedAt` y responde 409
+    `EDICION_SIMULTANEA`; el formulario del panel lo manda y ofrece recargar.
+  - Los avisos de notification ya se escribían con el `manager` de `once`.
+  - Fuera los índices simples de (negocio, correo) y (negocio, teléfono) de
+    `clients`: los únicos parciales sirven la búsqueda (comprobado con
+    EXPLAIN).
+  - `PurgaDeCaducadosWorker` (auth) borra cada 6 h los enlaces caducados hace
+    más de 7 días y los bloqueos sin actividad en 30.
+  - Falta la retención de `notifications` y `audit_logs` (pendiente de
+    decidir).
+- **Integración:** `resenas-concurrentes` (marketplace),
+  `preferencias-unicas` (notification), `migracion-devolucion-parcial`
+  (payment), `purga-de-caducados` y `dueno-del-negocio` (auth).
 
 ### G12 · Degradación (BS-133, BS-134, BS-136) ✅
 
@@ -2337,9 +2387,8 @@ password }` y la contraseña elegida sustituye a la del alta; el token se
   negocio activo. Topes en `notes` (1000), `guestName` y `serviceName` (200).
   La imagen de servicio pasa por `asegurarImagenPropia` y el avatar por
   `@EsImagenSubida`. Los compose publican los puertos en `127.0.0.1`.
-- **Sin ejecutar:** las pruebas de integración (Docker apagado):
-  `schema-migrations` de auth con `bloqueos_de_acceso` y la nueva
-  `bloqueos-de-acceso` de auth.
+- **Integración:** `schema-migrations` de auth con `bloqueos_de_acceso` y
+  `bloqueos-de-acceso` pasan.
 
 ### G11 · Dinero (BS-131, BS-132) ✅
 
@@ -2360,8 +2409,8 @@ password }` y la contraseña elegida sustituye a la del alta; el token se
 - **CHECK (BS-132):** `CHK_payments_importes`, `CHK_clients_loyalty_points` y
   `CHK_reviews_rating`, en la entidad y en la migración. `insertarFila`
   rellena los numéricos con 1.
-- **Sin ejecutar:** las pruebas de integración (Docker apagado): las tres
-  `schema-migrations`, `canje-de-puntos` de core (nueva) y de payment.
+- **Integración:** las tres `schema-migrations` y `canje-de-puntos` de core y
+  de payment pasan.
 
 ### G13 · Gateway y llamadas internas (BS-139…BS-142) ✅
 
@@ -2385,8 +2434,8 @@ password }` y la contraseña elegida sustituye a la del alta; el token se
   auth, core, booking, marketplace y payment) y el relay lo publica como
   `correlationId`, también en las propiedades AMQP.
   `ContextoDeEventoInterceptor` ejecuta cada handler de evento con ese id.
-- **Sin ejecutar:** las pruebas de integración (Docker apagado); en
-  particular, la migración nueva con `schema-migrations`.
+- **Integración:** pasan, también `schema-migrations` con la migración
+  nueva.
 
 ### G13 · Breaker del gateway (BS-137, BS-138) ✅
 
