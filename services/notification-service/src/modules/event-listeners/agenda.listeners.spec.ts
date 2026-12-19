@@ -11,7 +11,6 @@ import {
 describe("AgendaListeners", () => {
   let listeners: AgendaListeners;
   let mockEmailService: jest.Mocked<EmailService>;
-  let mockAmqpConnection: { publish: jest.Mock };
   let mockDataEnricher: jest.Mocked<DataEnricherService>;
   let mockNotifications: { create: jest.Mock };
   let mockHttp: jest.Mocked<InternalHttpClient>;
@@ -77,7 +76,6 @@ describe("AgendaListeners", () => {
     const entorno = await crearEntornoDeListeners();
     listeners = entorno.modulo.get(AgendaListeners);
     mockEmailService = entorno.emails;
-    mockAmqpConnection = entorno.amqp as unknown as { publish: jest.Mock };
     mockDataEnricher = entorno.enricher;
     mockNotifications = entorno.notificaciones;
     mockHttp = entorno.http;
@@ -185,15 +183,6 @@ describe("AgendaListeners", () => {
           clientName: "Juan Cliente",
           professionalName: "Ana Pro",
           businessName: "EliteBarbers",
-        })
-      );
-      expect(mockAmqpConnection.publish).toHaveBeenCalledWith(
-        "beautyspot.events",
-        "notification.email.queued",
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            to: "juan@example.com",
-          }),
         })
       );
     });

@@ -1,5 +1,4 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { AmqpConnection } from "@golevelup/nestjs-rabbitmq";
 import { ConfigService } from "@nestjs/config";
 import {
   ProcessedEventsStore,
@@ -31,7 +30,6 @@ export const DATOS_ENRIQUECIDOS = {
 export interface EntornoDeListeners {
   modulo: TestingModule;
   emails: jest.Mocked<EmailService>;
-  amqp: jest.Mocked<AmqpConnection>;
   enricher: jest.Mocked<DataEnricherService>;
   notificaciones: { create: jest.Mock };
   http: jest.Mocked<InternalHttpClient>;
@@ -94,10 +92,6 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
       .mockResolvedValue({ jobId: "job-132", subject: "Asunto" }),
   } as unknown as jest.Mocked<EmailService>;
 
-  const amqp = {
-    publish: jest.fn().mockResolvedValue(undefined),
-  } as unknown as jest.Mocked<AmqpConnection>;
-
   const config = {
     get: jest.fn((clave: string) =>
       clave === "APP_URL" ? "http://localhost:8080" : undefined
@@ -150,7 +144,6 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
       CobrosListeners,
       ClienteListeners,
       { provide: EmailService, useValue: emails },
-      { provide: AmqpConnection, useValue: amqp },
       { provide: ConfigService, useValue: config },
       { provide: DataEnricherService, useValue: enricher },
       { provide: NotificationsService, useValue: notificaciones },
@@ -176,5 +169,5 @@ export async function crearEntornoDeListeners(): Promise<EntornoDeListeners> {
     ],
   }).compile();
 
-  return { modulo, emails, amqp, enricher, notificaciones, http, preferencias };
+  return { modulo, emails, enricher, notificaciones, http, preferencias };
 }

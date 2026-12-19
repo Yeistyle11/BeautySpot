@@ -10,15 +10,13 @@ import {
   NotFoundException,
   ForbiddenException,
 } from "@nestjs/common";
-import { TokenVersionStore, OutboxService } from "@beautyspot/nest-common";
-import { EventNames } from "@beautyspot/event-types";
+import { TokenVersionStore } from "@beautyspot/nest-common";
 
 describe("MembershipsService", () => {
   let service: MembershipsService;
   let mockRepo: jest.Mocked<any>;
   let mockAuditRepo: jest.Mocked<any>;
   let mockTokenVersionStore: jest.Mocked<TokenVersionStore>;
-  let mockOutbox: jest.Mocked<OutboxService>;
 
   const actor: MembershipActor = {
     userId: "admin-123",
@@ -76,7 +74,6 @@ describe("MembershipsService", () => {
       getVersion: jest.fn().mockResolvedValue(0),
       bumpVersion: jest.fn().mockResolvedValue(1),
     } as any;
-    mockOutbox = { enqueue: jest.fn().mockResolvedValue(undefined) } as any;
 
     const module = await Test.createTestingModule({
       providers: [
@@ -85,7 +82,6 @@ describe("MembershipsService", () => {
         { provide: getRepositoryToken(AuditLog), useValue: mockAuditRepo },
         { provide: DataSource, useValue: mockDataSource },
         { provide: TokenVersionStore, useValue: mockTokenVersionStore },
-        { provide: OutboxService, useValue: mockOutbox },
       ],
     }).compile();
 
@@ -105,7 +101,6 @@ describe("MembershipsService", () => {
 
       await expect(service.asegurar(dueno)).resolves.toBe(mockMembership);
       expect(mockRepo.save).not.toHaveBeenCalled();
-      expect(mockOutbox.enqueue).not.toHaveBeenCalled();
     });
 
     it("la crea aceptada si no existe", async () => {
@@ -158,13 +153,6 @@ describe("MembershipsService", () => {
       const result = await service.create(data, actor);
 
       expect(result).toEqual(mockMembership);
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
-          aggregateType: "memberships",
-        })
-      );
       expect(mockRepo.findOne).toHaveBeenCalledWith({
         where: { userId: data.userId, businessId: data.businessId },
         lock: { mode: "pessimistic_write" },
@@ -235,13 +223,6 @@ describe("MembershipsService", () => {
         acceptedAt: null,
         invitedBy: "admin-123",
       });
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
-          aggregateId: "mem-123",
-        })
-      );
     });
 
     it("responde 409 si otra alta simultánea ganó la unicidad", async () => {

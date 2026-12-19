@@ -34,7 +34,6 @@ describe("Integración: devoluciones a la vez del mismo cobro", () => {
     caja = new CashRegisterService(
       dataSource.getRepository(CashSessionEntity),
       dataSource,
-      new OutboxService(),
       { pedirONulo: jest.fn().mockResolvedValue(null) } as never
     );
     pagos = new PaymentsService(

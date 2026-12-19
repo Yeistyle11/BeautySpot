@@ -5,13 +5,11 @@ import { crearEntornoDeListeners } from "./listeners.fixtures";
 
 describe("AvisosService", () => {
   let avisos: AvisosService;
-  let amqp: { publish: jest.Mock };
   let notificaciones: { create: jest.Mock };
 
   beforeEach(async () => {
     const entorno = await crearEntornoDeListeners();
     avisos = entorno.modulo.get(AvisosService);
-    amqp = entorno.amqp as unknown as { publish: jest.Mock };
     notificaciones = entorno.notificaciones;
   });
 
@@ -33,14 +31,6 @@ describe("AvisosService", () => {
         )
       ).resolves.toBeUndefined();
     });
-  });
-
-  it("la traza del correo encolado no tumba el evento si no se publica", async () => {
-    amqp.publish.mockRejectedValue(new Error("canal cerrado"));
-
-    await expect(
-      avisos.emitEmailQueuedEvent("job-1", "a@b.co", "plantilla", "Asunto")
-    ).resolves.toBeUndefined();
   });
 
   it("escribe la notificación con el manager que se le pasa", async () => {

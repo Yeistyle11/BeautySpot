@@ -79,39 +79,29 @@ export class CobrosListeners {
               businessId
             );
 
-          const { jobId, subject } = await this.emailService.queueInvoice(
-            clientEmail,
-            {
-              clientName,
-              invoiceNumber: number.toString(),
-              // El evento no trae la fecha de emisión: es la del envío.
-              invoiceDate: new Date().toISOString().split("T")[0],
-              amount: total,
-              subtotal,
-              tax,
-              businessName: businessData.businessName,
-              businessAddress: businessData.businessAddress,
-              businessPhone: businessData.businessPhone,
-              services: (items ?? []).map((i) => ({
-                name:
-                  i.quantity > 1
-                    ? `${i.description} × ${i.quantity}`
-                    : i.description,
-                price: i.total,
-              })),
-              conCuenta: !!clientUserId,
-              // Con ellos el correo pide a payment el PDF y lo adjunta.
-              invoiceId,
-              businessId,
-            }
-          );
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            clientEmail,
-            "invoice-generated",
-            subject
-          );
+          await this.emailService.queueInvoice(clientEmail, {
+            clientName,
+            invoiceNumber: number.toString(),
+            // El evento no trae la fecha de emisión: es la del envío.
+            invoiceDate: new Date().toISOString().split("T")[0],
+            amount: total,
+            subtotal,
+            tax,
+            businessName: businessData.businessName,
+            businessAddress: businessData.businessAddress,
+            businessPhone: businessData.businessPhone,
+            services: (items ?? []).map((i) => ({
+              name:
+                i.quantity > 1
+                  ? `${i.description} × ${i.quantity}`
+                  : i.description,
+              price: i.total,
+            })),
+            conCuenta: !!clientUserId,
+            // Con ellos el correo pide a payment el PDF y lo adjunta.
+            invoiceId,
+            businessId,
+          });
         }
       );
     } catch (error) {
@@ -155,34 +145,24 @@ export class CobrosListeners {
             await this.avisos.intentarCorreo(
               "recibo",
               async () => {
-                const { jobId, subject } = await this.emailService.queueInvoice(
-                  clientEmail,
-                  {
-                    clientName,
-                    esRecibo: true,
-                    invoiceNumber: `REC-${paymentId.slice(0, 8).toUpperCase()}`,
-                    amount,
-                    // El dia del cobro que trae el evento, ya en el huso del
-                    // negocio; el del servidor solo si el evento no lo dice.
-                    invoiceDate: date ?? new Date().toISOString().split("T")[0],
-                    businessName: businessData.businessName,
-                    businessAddress: businessData.businessAddress,
-                    businessPhone: businessData.businessPhone,
-                    conCuenta: !!clientUserId,
-                    // Un cobro suelto no tiene cita detrás, y entonces lo
-                    // único cierto que se puede imprimir es el importe.
-                    services: services?.length
-                      ? services.map((s) => ({ name: s.name, price: s.price }))
-                      : [{ name: "Servicio", price: amount }],
-                  }
-                );
-
-                await this.avisos.emitEmailQueuedEvent(
-                  jobId,
-                  clientEmail,
-                  "invoice-generated",
-                  subject
-                );
+                await this.emailService.queueInvoice(clientEmail, {
+                  clientName,
+                  esRecibo: true,
+                  invoiceNumber: `REC-${paymentId.slice(0, 8).toUpperCase()}`,
+                  amount,
+                  // El dia del cobro que trae el evento, ya en el huso del
+                  // negocio; el del servidor solo si el evento no lo dice.
+                  invoiceDate: date ?? new Date().toISOString().split("T")[0],
+                  businessName: businessData.businessName,
+                  businessAddress: businessData.businessAddress,
+                  businessPhone: businessData.businessPhone,
+                  conCuenta: !!clientUserId,
+                  // Un cobro suelto no tiene cita detrás, y entonces lo
+                  // único cierto que se puede imprimir es el importe.
+                  services: services?.length
+                    ? services.map((s) => ({ name: s.name, price: s.price }))
+                    : [{ name: "Servicio", price: amount }],
+                });
               },
               {
                 userId: clientUserId,

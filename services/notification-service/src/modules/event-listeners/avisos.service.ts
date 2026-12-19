@@ -1,14 +1,11 @@
-import { randomUUID } from "crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import type { EntityManager } from "typeorm";
-import { AmqpConnection } from "@golevelup/nestjs-rabbitmq";
 import { InternalHttpClient } from "@beautyspot/nest-common";
 import {
   NotificationChannel,
   NotificationType,
   Role,
 } from "@beautyspot/shared-types";
-import { EVENTS_EXCHANGE, EventNames } from "@beautyspot/event-types";
 import { NotificationsService } from "../notifications/notifications.service";
 import { NotificationPreferencesService } from "../notification-preferences/notification-preferences.service";
 import { CorreoSinDestinatario } from "../emails/email.service";
@@ -17,53 +14,18 @@ import { CorreoSinDestinatario } from "../emails/email.service";
 const ROLES_DE_GESTION: string[] = [Role.OWNER, Role.ADMIN, Role.RECEPTIONIST];
 
 /**
- * Como se avisa: consulta la preferencia, escribe la notificacion, encola el
- * correo y publica la traza. A quien avisar lo deciden los listeners.
+ * Como se avisa: consulta la preferencia, escribe la notificacion y encola el
+ * correo. A quien avisar lo deciden los listeners.
  */
 @Injectable()
 export class AvisosService {
   private readonly logger = new Logger(AvisosService.name);
 
   constructor(
-    private readonly amqpConnection: AmqpConnection,
     private readonly notifications: NotificationsService,
     private readonly http: InternalHttpClient,
     private readonly preferencias: NotificationPreferencesService
   ) {}
-
-  /**
-   * Publica en RabbitMQ el evento de correo encolado, para trazabilidad. Su
-   * fallo solo se registra: el correo ya está en la cola y reintentar el
-   * evento lo mandaría dos veces.
-   */
-  async emitEmailQueuedEvent(
-    jobId: string,
-    to: string,
-    template: string,
-    subject: string
-  ): Promise<void> {
-    try {
-      await this.amqpConnection.publish(
-        EVENTS_EXCHANGE,
-        EventNames.NOTIFICATION_EMAIL_QUEUED,
-        {
-          // El sobre va a mano: este servicio solo trae el RabbitMQ de los
-          // consumidores.
-          eventId: randomUUID(),
-          eventType: EventNames.NOTIFICATION_EMAIL_QUEUED,
-          timestamp: new Date(),
-          correlationId: jobId,
-          payload: { jobId, to, template, subject },
-        }
-      );
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Error desconocido";
-      this.logger.warn(
-        `No se publicó la traza del correo ${jobId}: ${message}`
-      );
-    }
-  }
 
   /**
    * Deja al cliente una notificación dentro de la aplicación, junto al correo;

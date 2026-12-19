@@ -32,8 +32,7 @@ describe("Integración: membresía del dueño de un negocio nuevo", () => {
       dataSource.getRepository(Membership),
       dataSource.getRepository(AuditLog),
       dataSource,
-      { bumpVersion: async () => 1 } as never,
-      { enqueue: async () => undefined } as never
+      { bumpVersion: async () => 1 } as never
     );
     listeners = new AuthEventListeners(memberships);
   }, 60000);

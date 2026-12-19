@@ -405,18 +405,6 @@ describe("AuthService", () => {
         entity: "users",
         entityId: mockUser.id,
       });
-      // Por el outbox y no por el bus: asi el aviso no se pierde cuando
-      // RabbitMQ no responde, y el login no depende de que responda.
-      expect(mockOutboxService.enqueue).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          eventType: EventNames.AUTH_USER_LOGGED_IN,
-          payload: expect.objectContaining({
-            userId: mockUser.id,
-            email: mockUser.email,
-          }),
-        })
-      );
       expect(mockJwtService.sign).toHaveBeenCalledTimes(2);
       expect(result.user).not.toHaveProperty("password");
     });

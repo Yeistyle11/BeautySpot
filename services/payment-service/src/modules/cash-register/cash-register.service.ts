@@ -21,13 +21,11 @@ import {
 } from "./dto/cash-register.dto";
 import {
   esViolacionDeUnicidad,
-  OutboxService,
   InternalHttpClient,
 } from "@beautyspot/nest-common";
 import { PaymentEntity } from "../payments/payment.entity";
 import { paginate, PaginateParams } from "@beautyspot/database";
 import { IPaginatedResponse } from "@beautyspot/shared-types";
-import { EventNames } from "@beautyspot/event-types";
 import { redondearAPesos } from "@beautyspot/shared-utils";
 
 /**
@@ -41,7 +39,6 @@ export class CashRegisterService {
     private readonly sessionRepo: Repository<CashSessionEntity>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
-    private readonly outbox: OutboxService,
     private readonly http: InternalHttpClient
   ) {}
 
@@ -106,9 +103,7 @@ export class CashRegisterService {
         where: { cashSessionId: sessionId },
       });
 
-      const { totalIn, totalOut, porMetodo, efectivo } = this.arquear(
-        session.movements
-      );
+      const { efectivo } = this.arquear(session.movements);
 
       // Solo el efectivo, que es lo que hay en el cajón.
       const expectedTotal = redondearAPesos(
@@ -134,30 +129,6 @@ export class CashRegisterService {
       if (dto.notes) session.notes = dto.notes;
 
       const closedSession = await sessionRepo.save(session);
-
-      await this.outbox.enqueue(manager, {
-        eventType: EventNames.PAYMENT_CASH_SESSION_CLOSED,
-        aggregateType: "cash_session",
-        aggregateId: sessionId,
-        payload: {
-          sessionId,
-          businessId,
-          branchId: session.branchId,
-          openedBy: session.openedBy,
-          closedBy,
-          openingAmount: Number(session.openingAmount),
-          closingAmount: Number(dto.closingAmount),
-          totalIn,
-          totalOut,
-          movementCount: session.movements.length,
-          porMetodo,
-          expectedTotal,
-          difference: session.difference,
-          openedAt: session.openedAt,
-          closedAt: session.closedAt,
-          notes: dto.notes,
-        },
-      });
 
       return closedSession;
     });

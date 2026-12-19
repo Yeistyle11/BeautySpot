@@ -11,10 +11,8 @@ import { AuditLog } from "../../entities/audit-log.entity";
 import { Role } from "@beautyspot/shared-types";
 import {
   TokenVersionStore,
-  OutboxService,
   esViolacionDeUnicidad,
 } from "@beautyspot/nest-common";
-import { EventNames } from "@beautyspot/event-types";
 import { SafeUser, toSafeUser } from "../users/dto/user-response.dto";
 import { puedeAsignarRol } from "./dto/membership.dto";
 
@@ -42,8 +40,7 @@ export class MembershipsService {
     @InjectRepository(AuditLog)
     private readonly auditLogRepository: Repository<AuditLog>,
     private readonly dataSource: DataSource,
-    private readonly tokenVersionStore: TokenVersionStore,
-    private readonly outboxService: OutboxService
+    private readonly tokenVersionStore: TokenVersionStore
   ) {}
 
   /**
@@ -167,19 +164,6 @@ export class MembershipsService {
       );
     }
 
-    await this.outboxService.enqueue(manager, {
-      eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
-      aggregateType: "memberships",
-      aggregateId: saved.id,
-      payload: {
-        membershipId: saved.id,
-        userId: data.userId,
-        businessId: data.businessId,
-        role: data.role,
-        invitedBy: data.invitedBy,
-      },
-    });
-
     return saved;
   }
 
@@ -259,18 +243,6 @@ export class MembershipsService {
         },
         manager
       );
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_MEMBERSHIP_ROLE_CHANGED,
-        aggregateType: "memberships",
-        aggregateId: membershipId,
-        payload: {
-          membershipId,
-          userId: membership.userId,
-          businessId: membership.businessId,
-          previousRole,
-          newRole,
-        },
-      });
 
       await this.tokenVersionStore.bumpVersion(membership.userId);
       return updated;

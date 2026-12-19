@@ -283,23 +283,7 @@ export class AuthService {
   }> {
     const user = await this.validateUser(dto.email, dto.password, ip);
 
-    // La traza y el aviso salen por el outbox, en la misma escritura.
-    await this.dataSource.transaction(async (manager) => {
-      await this.logAction(
-        user.id,
-        "USER_LOGGED_IN",
-        "users",
-        user.id,
-        manager
-      );
-
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_USER_LOGGED_IN,
-        aggregateType: "users",
-        aggregateId: user.id,
-        payload: { userId: user.id, email: user.email },
-      });
-    });
+    await this.logAction(user.id, "USER_LOGGED_IN", "users", user.id);
 
     const { accessToken, refreshToken } = await this.generateTokens(user);
     return { user: toSafeUser(user), accessToken, refreshToken };

@@ -1,5 +1,5 @@
 import { DataSource, Repository } from "typeorm";
-import { OutboxMessageEntity, OutboxService } from "@beautyspot/nest-common";
+import { OutboxService } from "@beautyspot/nest-common";
 import { PaymentMethod } from "@beautyspot/shared-types";
 import { entities } from "../orm-entities";
 import { PaymentEntity } from "../modules/payments/payment.entity";
@@ -66,7 +66,6 @@ describe("Integración: el arqueo de caja cuadra", () => {
     caja = new CashRegisterService(
       sesiones,
       dataSource,
-      outbox,
       // El nombre del cliente es un dato de apoyo del listado: sin core, los
       // movimientos salen igual, solo que sin nombre.
       { pedirONulo: jest.fn().mockResolvedValue(null) } as never
@@ -173,25 +172,19 @@ describe("Integración: el arqueo de caja cuadra", () => {
     expect(viva?.closedAt).toBeNull();
   });
 
-  it("el cierre publica el arqueo por el outbox", async () => {
+  it("el cierre cuadra el cajón solo con el efectivo", async () => {
     const sesion = await abrir();
     await cobrar(30000, PaymentMethod.CASH);
     await cobrar(50000, PaymentMethod.CARD);
 
     await cerrar(sesion.id, FONDO + 30000);
 
-    const [evento] = await dataSource
-      .getRepository(OutboxMessageEntity)
-      .find({ where: { aggregateId: sesion.id } });
-
-    expect(evento.payload).toMatchObject({
-      // Lo esperado en el cajón sale solo del efectivo; el desglose por método
-      // va aparte, para el cierre Z.
-      expectedTotal: FONDO + 30000,
-      difference: 0,
-      totalIn: 80000,
-      movementCount: 2,
-    });
+    const cerrada = await dataSource
+      .getRepository(CashSessionEntity)
+      .findOneByOrFail({ id: sesion.id });
+    expect(Number(cerrada.expectedTotal)).toBe(FONDO + 30000);
+    expect(Number(cerrada.difference)).toBe(0);
+    expect(cerrada.closedAt).not.toBeNull();
   });
 
   it("no deja cerrar dos veces la misma caja", async () => {

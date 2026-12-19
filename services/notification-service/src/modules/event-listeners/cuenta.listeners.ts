@@ -45,16 +45,9 @@ export class CuentaListeners {
         "notification:bienvenida",
         async () => {
           const { email, name } = event.payload;
-          const { jobId, subject } = await this.emailService.queueWelcomeEmail(
-            email,
-            { clientName: name }
-          );
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "welcome-email",
-            subject
-          );
+          await this.emailService.queueWelcomeEmail(email, {
+            clientName: name,
+          });
         }
       );
     } catch (error) {
@@ -75,24 +68,15 @@ export class CuentaListeners {
         async () => {
           const negocio =
             await this.dataEnricher.enrichBusinessData(businessId);
-          const { jobId, subject } =
-            await this.emailService.queueBienvenidaEquipo(email, {
-              clientName: name,
-              businessName: negocio.businessName,
-              enlaceContrasena: `${this.appUrl()}/reset-password?token=${encodeURIComponent(token)}`,
-              expiryHours: Math.max(
-                1,
-                Math.round(
-                  (new Date(expiresAt).getTime() - Date.now()) / 3600000
-                )
-              ),
-            });
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "bienvenida-equipo",
-            subject
-          );
+          await this.emailService.queueBienvenidaEquipo(email, {
+            clientName: name,
+            businessName: negocio.businessName,
+            enlaceContrasena: `${this.appUrl()}/reset-password?token=${encodeURIComponent(token)}`,
+            expiryHours: Math.max(
+              1,
+              Math.round((new Date(expiresAt).getTime() - Date.now()) / 3600000)
+            ),
+          });
         }
       );
     } catch (error) {
@@ -120,17 +104,10 @@ export class CuentaListeners {
           // Sin a quién escribir no hay correo; el negocio ya está creado.
           if (!dueno?.email) return;
 
-          const { jobId, subject } =
-            await this.emailService.queueBienvenidaNegocio(dueno.email, {
-              clientName: dueno.name,
-              businessName: name,
-            });
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            dueno.email,
-            "bienvenida-negocio",
-            subject
-          );
+          await this.emailService.queueBienvenidaNegocio(dueno.email, {
+            clientName: dueno.name,
+            businessName: name,
+          });
         }
       );
     } catch (error) {
@@ -158,18 +135,10 @@ export class CuentaListeners {
         event,
         "notification:alta repetida",
         async () => {
-          const { jobId, subject } =
-            await this.emailService.queueRegistroDuplicado(email, {
-              clientName: name,
-              recoveryLink: `${this.appUrl()}/forgot-password`,
-            });
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "registro-duplicado",
-            subject
-          );
+          await this.emailService.queueRegistroDuplicado(email, {
+            clientName: name,
+            recoveryLink: `${this.appUrl()}/forgot-password`,
+          });
         }
       );
     } catch (error) {
@@ -197,19 +166,11 @@ export class CuentaListeners {
             1,
             Math.ceil((new Date(hasta).getTime() - Date.now()) / 60000)
           );
-          const { jobId, subject } =
-            await this.emailService.queueCuentaBloqueada(email, {
-              clientName: name,
-              minutos,
-              desdeTodas: motivo === "cuenta",
-            });
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "cuenta-bloqueada",
-            subject
-          );
+          await this.emailService.queueCuentaBloqueada(email, {
+            clientName: name,
+            minutos,
+            desdeTodas: motivo === "cuenta",
+          });
         }
       );
     } catch (error) {
@@ -235,21 +196,11 @@ export class CuentaListeners {
         async () => {
           const resetLink = `${this.appUrl()}/reset-password?token=${resetToken}`;
 
-          const { jobId, subject } = await this.emailService.queuePasswordReset(
-            email,
-            {
-              clientName: name,
-              resetLink,
-              expiryHours: this.horasHasta(expiresAt),
-            }
-          );
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "password-reset",
-            subject
-          );
+          await this.emailService.queuePasswordReset(email, {
+            clientName: name,
+            resetLink,
+            expiryHours: this.horasHasta(expiresAt),
+          });
         }
       );
     } catch (error) {
@@ -277,19 +228,11 @@ export class CuentaListeners {
         async () => {
           const verificationLink = `${this.appUrl()}/verify-email?token=${verificationToken}`;
 
-          const { jobId, subject } =
-            await this.emailService.queueEmailVerification(email, {
-              clientName: name,
-              verificationLink,
-              expiryHours: this.horasHasta(expiresAt),
-            });
-
-          await this.avisos.emitEmailQueuedEvent(
-            jobId,
-            email,
-            "email-verification",
-            subject
-          );
+          await this.emailService.queueEmailVerification(email, {
+            clientName: name,
+            verificationLink,
+            expiryHours: this.horasHasta(expiresAt),
+          });
         }
       );
     } catch (error) {

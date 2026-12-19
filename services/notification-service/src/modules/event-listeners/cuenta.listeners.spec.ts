@@ -6,7 +6,6 @@ import { crearEntornoDeListeners } from "./listeners.fixtures";
 describe("CuentaListeners", () => {
   let listeners: CuentaListeners;
   let mockEmailService: jest.Mocked<EmailService>;
-  let mockAmqpConnection: { publish: jest.Mock };
   let mockDataEnricher: jest.Mocked<DataEnricherService>;
 
   const mockUserRegisteredEvent = {
@@ -64,7 +63,6 @@ describe("CuentaListeners", () => {
     const entorno = await crearEntornoDeListeners();
     listeners = entorno.modulo.get(CuentaListeners);
     mockEmailService = entorno.emails;
-    mockAmqpConnection = entorno.amqp as unknown as { publish: jest.Mock };
     mockDataEnricher = entorno.enricher;
   });
 
@@ -150,18 +148,6 @@ describe("CuentaListeners", () => {
         "newuser@example.com",
         { clientName: "New User" }
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalledWith(
-        "beautyspot.events",
-        "notification.email.queued",
-        expect.objectContaining({
-          eventType: "notification.email.queued",
-          payload: expect.objectContaining({
-            jobId: "job-123",
-            to: "newuser@example.com",
-            template: "welcome-email",
-          }),
-        })
-      );
     });
 
     it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
@@ -172,8 +158,6 @@ describe("CuentaListeners", () => {
       await expect(
         listeners.handleUserRegistered(mockUserRegisteredEvent)
       ).rejects.toThrow();
-
-      expect(mockAmqpConnection.publish).not.toHaveBeenCalled();
     });
   });
 
@@ -189,7 +173,6 @@ describe("CuentaListeners", () => {
           expiryHours: expect.any(Number),
         })
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalled();
     });
 
     it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
@@ -216,7 +199,6 @@ describe("CuentaListeners", () => {
           expiryHours: expect.any(Number),
         })
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalled();
     });
 
     it("debería propagar el error para que el mensaje llegue a la cola de fallidos", async () => {
@@ -241,7 +223,6 @@ describe("CuentaListeners", () => {
           recoveryLink: "http://localhost:8080/forgot-password",
         }
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalled();
     });
 
     it("no manda ningún enlace que abra la cuenta", async () => {
@@ -274,7 +255,6 @@ describe("CuentaListeners", () => {
         "duena@example.com",
         { clientName: "Dueña de la cuenta", minutos: 15, desdeTodas: false }
       );
-      expect(mockAmqpConnection.publish).toHaveBeenCalled();
     });
 
     it("distingue el bloqueo de la cuenta entera", async () => {

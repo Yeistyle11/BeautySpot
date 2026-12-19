@@ -398,28 +398,24 @@ el negocio, pero vive en la base de auth, junto a `users`.
 
 Los nombres canonicos viven en `packages/event-types/src/index.ts` (`EventNames`),
 compartidos por productores y consumidores para que nadie escriba la cadena a
-mano. Son **39 nombres declarados** con el patron `{servicio}.{agregado}.{accion}`,
-de los que hoy circulan 36.
+mano. Son **29 nombres** con el patron `{servicio}.{agregado}.{accion}`, y todos
+tienen al menos un consumidor.
 
 | Routing key                         | Publica          | Consume                       |
 | ----------------------------------- | ---------------- | ----------------------------- |
 | `auth.user.registered`              | Auth             | Notification                  |
+| `auth.user.profile-updated`         | Auth             | Core                          |
 | `auth.registro.duplicado`           | Auth             | Notification                  |
 | `auth.cuenta.bloqueada`             | Auth             | Notification                  |
 | `auth.staff.alta`                   | Auth             | Notification                  |
-| `auth.user.logged-in`               | Auth             | —                             |
 | `auth.password-reset.requested`     | Auth             | Notification                  |
 | `auth.email-verification.requested` | Auth             | Notification                  |
-| `auth.membership.created`           | Auth             | —                             |
-| `auth.membership.role-changed`      | Auth             | —                             |
 | `core.business.created`             | Core             | Auth, Notification            |
 | `core.business.updated`             | Core             | Marketplace, Booking          |
 | `core.business-hours.updated`       | Core             | Booking                       |
 | `core.business-config.updated`      | Core             | Booking                       |
 | `core.professional.created`         | Core             | Booking, Marketplace          |
 | `core.professional.updated`         | Core             | Marketplace                   |
-| `core.service.created`              | nadie            | —                             |
-| `core.service.updated`              | nadie            | —                             |
 | `core.client.created`               | Core             | Analytics                     |
 | `core.client.birthday`              | Core (sondeo)    | Notification                  |
 | `core.client.merged`                | Core             | Booking, Payment, Analytics   |
@@ -435,25 +431,12 @@ de los que hoy circulan 36.
 | `payment.invoice.generated`         | Payment          | Notification                  |
 | `payment.points.redeemed`           | Payment          | Core                          |
 | `payment.refund.processed`          | Payment          | Analytics                     |
-| `payment.cash.session.closed`       | Payment          | —                             |
 | `marketplace.review.created`        | Marketplace      | Notification, Analytics       |
-| `marketplace.review.updated`        | nadie            | —                             |
-| `notification.email.queued`         | Notification     | —                             |
-| `notification.email.sent`           | nadie            | —                             |
-| `notification.email.failed`         | nadie            | —                             |
 
-Dos columnas que conviene leer con cuidado:
-
-- **«Consume» a guion** significa que hoy nadie se suscribe. El evento se publica
-  igualmente: el contrato ya esta y añadir el consumidor no obliga a tocar al
-  productor.
-- **«Publica: nadie»** significa que el nombre esta declarado en `EventNames`
-  pero **ningun servicio lo emite**. Son huecos reservados, no flujos: no hay que
-  contar con ellos al diseñar nada.
-
-`notification.email.queued` se publica directamente con `AmqpConnection`, sin
-pasar por el Outbox ni por `EventBusService`: es traza, no un cambio de negocio
-que deba confirmarse con una transaccion.
+Publicar con `mandatory` hace que un evento sin cola enlazada sea un fallo:
+el broker lo devuelve, `EventBusService.emit` lanza y el outbox lo reintenta
+hasta que el consumidor declare su cola, o lo marca `DEAD`. Por eso el catálogo
+no tiene eventos sin consumidor: uno nuevo se añade junto con quien lo consume.
 
 Los dos marcados **sondeo** no nacen de una peticion: `RemindersWorker` y
 `CumpleanosWorker` los emiten desde un `setInterval`, marcando en la propia fila

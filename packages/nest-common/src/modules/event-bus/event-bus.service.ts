@@ -7,7 +7,7 @@ import {
   DEAD_LETTER_QUEUE,
 } from "@beautyspot/event-types";
 import { randomUUID } from "node:crypto";
-import type { ChannelModel, ConfirmChannel } from "amqplib";
+import type { ChannelModel, ConfirmChannel, Message } from "amqplib";
 
 /** Lo que tarda como mucho el broker en confirmar una publicación. */
 const ESPERA_DE_CONFIRMACION_MS = 10_000;
@@ -28,8 +28,9 @@ export interface OpcionesDeEmision {
 
 /**
  * Publica eventos de dominio en RabbitMQ y no da uno por publicado hasta que el
- * broker lo confirma. Si no hay confirmación, `emit` lanza: los reintentos y el
- * descarte los decide quien publica (el outbox), que es la fuente de verdad.
+ * broker lo confirma y lo ha dejado en alguna cola. Si no hay confirmación, o
+ * ninguna cola recibe el evento, `emit` lanza: los reintentos y el descarte
+ * los decide quien publica (el outbox), que es la fuente de verdad.
  */
 @Injectable()
 export class EventBusService implements OnModuleDestroy {
@@ -38,6 +39,11 @@ export class EventBusService implements OnModuleDestroy {
   private channel: ConfirmChannel | null = null;
   private conectando: Promise<void> | null = null;
   private cerrando = false;
+  /**
+   * Eventos que el broker devolvió por no tener cola enlazada. La devolución
+   * llega antes que la confirmación del mismo mensaje, que es quien la lee.
+   */
+  private readonly devueltos = new Set<string>();
 
   constructor(private readonly configService: ConfigService) {
     void this.asegurarConexion();
@@ -77,6 +83,10 @@ export class EventBusService implements OnModuleDestroy {
         this.logger.error(`Canal de RabbitMQ: ${error.message}`)
       );
       channel.on("close", () => this.olvidarConexion("canal"));
+      channel.on("return", (devuelto: Message) => {
+        const id = devuelto.properties.messageId as string | undefined;
+        if (id) this.devueltos.add(id);
+      });
 
       await this.declararTopologia(channel);
 
@@ -100,6 +110,7 @@ export class EventBusService implements OnModuleDestroy {
     const connection = this.connection;
     this.channel = null;
     this.connection = null;
+    this.devueltos.clear();
     // Reconectar abre una conexión nueva: la de un canal caído se cierra para
     // no dejarla viva y huérfana.
     if (que === "canal" && connection) {
@@ -126,8 +137,9 @@ export class EventBusService implements OnModuleDestroy {
 
   /**
    * Publica un evento en el exchange de dominio y espera la confirmación del
-   * broker. Lanza si no hay canal, si el broker lo rechaza o si no confirma a
-   * tiempo. `eventId` debe repetirse en cada reintento del mismo evento.
+   * broker. Lanza si no hay canal, si el broker lo rechaza, si no confirma a
+   * tiempo o si ninguna cola lo recibe (el consumidor aún no la ha declarado).
+   * `eventId` debe repetirse en cada reintento del mismo evento.
    */
   async emit<T>(
     eventType: string,
@@ -181,13 +193,24 @@ export class EventBusService implements OnModuleDestroy {
             messageId: message.eventId,
             // También en las propiedades AMQP.
             correlationId: message.correlationId,
+            // Sin cola enlazada el exchange lo descartaría; así lo devuelve.
+            mandatory: true,
           },
           (error: unknown) => {
             clearTimeout(plazo);
+            const devuelto = this.devueltos.delete(message.eventId);
             if (error) {
               reject(
                 new Error(
                   `RabbitMQ rechazó ${eventType}: ${this.describeError(error).message}`
+                )
+              );
+              return;
+            }
+            if (devuelto) {
+              reject(
+                new Error(
+                  `Ninguna cola recibe ${eventType}: su consumidor no la ha declarado`
                 )
               );
               return;

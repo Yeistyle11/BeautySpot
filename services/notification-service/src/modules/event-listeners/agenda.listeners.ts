@@ -140,17 +140,9 @@ export class AgendaListeners {
           await this.avisos.intentarCorreo(
             "cita nueva",
             async () => {
-              const { jobId, subject } =
-                await this.emailService.queueAppointmentCreated(
-                  data.clientEmail,
-                  datosDeCita(event.payload, data)
-                );
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
+              await this.emailService.queueAppointmentCreated(
                 data.clientEmail,
-                "appointment-created",
-                subject
+                datosDeCita(event.payload, data)
               );
             },
             {
@@ -262,22 +254,14 @@ export class AgendaListeners {
                 "APP_URL",
                 "http://localhost:8080"
               );
-              const { jobId, subject } =
-                await this.emailService.queueReviewRequest(data.clientEmail, {
-                  clientName: data.clientName,
-                  businessName: data.businessName,
-                  businessAddress: data.businessAddress,
-                  businessPhone: data.businessPhone,
-                  professionalName: data.professionalName,
-                  reviewLink: `${appUrl}/dashboard/client/appointments/${appointmentId}/review`,
-                });
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
-                data.clientEmail,
-                "review-request",
-                subject
-              );
+              await this.emailService.queueReviewRequest(data.clientEmail, {
+                clientName: data.clientName,
+                businessName: data.businessName,
+                businessAddress: data.businessAddress,
+                businessPhone: data.businessPhone,
+                professionalName: data.professionalName,
+                reviewLink: `${appUrl}/dashboard/client/appointments/${appointmentId}/review`,
+              });
             },
             {
               userId: data.clientUserId,
@@ -334,17 +318,9 @@ export class AgendaListeners {
           await this.avisos.intentarCorreo(
             "confirmación",
             async () => {
-              const { jobId, subject } =
-                await this.emailService.queueAppointmentConfirmation(
-                  data.clientEmail,
-                  datosDeCita(event.payload, data)
-                );
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
+              await this.emailService.queueAppointmentConfirmation(
                 data.clientEmail,
-                "appointment-confirmed",
-                subject
+                datosDeCita(event.payload, data)
               );
             },
             {
@@ -419,17 +395,9 @@ export class AgendaListeners {
           await this.avisos.intentarCorreo(
             "cancelación",
             async () => {
-              const { jobId, subject } =
-                await this.emailService.queueAppointmentCancelled(
-                  data.clientEmail,
-                  { ...datosDeCita(event.payload, data), reason: motivo }
-                );
-
-              await this.avisos.emitEmailQueuedEvent(
-                jobId,
+              await this.emailService.queueAppointmentCancelled(
                 data.clientEmail,
-                "appointment-cancelled",
-                subject
+                { ...datosDeCita(event.payload, data), reason: motivo }
               );
             },
             {
@@ -474,30 +442,14 @@ export class AgendaListeners {
 
           const cita = datosDeCita(event.payload, data);
           if (reminderType === "24h") {
-            const { jobId, subject } =
-              await this.emailService.queueAppointmentReminder24h(
-                data.clientEmail,
-                cita
-              );
-
-            await this.avisos.emitEmailQueuedEvent(
-              jobId,
+            await this.emailService.queueAppointmentReminder24h(
               data.clientEmail,
-              "appointment-reminder-24h",
-              subject
+              cita
             );
           } else {
-            const { jobId, subject } =
-              await this.emailService.queueAppointmentReminder1h(
-                data.clientEmail,
-                cita
-              );
-
-            await this.avisos.emitEmailQueuedEvent(
-              jobId,
+            await this.emailService.queueAppointmentReminder1h(
               data.clientEmail,
-              "appointment-reminder-1h",
-              subject
+              cita
             );
           }
 

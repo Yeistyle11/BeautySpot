@@ -200,6 +200,36 @@ describe("EventBusService", () => {
       expect(cuerpo.correlationId).toEqual(expect.any(String));
     });
 
+    // BS-120: sin `mandatory`, un evento sin cola desaparecía y el outbox lo
+    // daba por publicado.
+    it("lanza si ninguna cola recibe el evento", async () => {
+      const canal = new CanalFalso();
+      // Como RabbitMQ: la devolución llega antes que la confirmación.
+      canal.confirmar = (cb) =>
+        setImmediate(() => {
+          const [, , , opciones] = canal.publish.mock.calls.at(-1)!;
+          canal.emit("return", {
+            properties: {
+              messageId: (opciones as { messageId: string }).messageId,
+            },
+          });
+          cb(null);
+        });
+      brokerCon(canal);
+      service = new EventBusService(config());
+
+      await expect(
+        service.emit("x.y", {}, { eventId: "evt-1" })
+      ).rejects.toThrow("Ninguna cola recibe x.y");
+      expect(canal.publish.mock.calls[0][3]).toMatchObject({ mandatory: true });
+
+      // La devolución se consume: el reintento con cola ya enlazada entra.
+      canal.confirmar = (cb) => setImmediate(() => cb(null));
+      await expect(
+        service.emit("x.y", {}, { eventId: "evt-1" })
+      ).resolves.toBeUndefined();
+    });
+
     it("lanza si el broker rechaza el mensaje", async () => {
       const canal = new CanalFalso();
       canal.confirmar = (cb) => setImmediate(() => cb(new Error("nack")));

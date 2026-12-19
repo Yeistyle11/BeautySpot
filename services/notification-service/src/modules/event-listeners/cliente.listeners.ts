@@ -94,20 +94,12 @@ export class ClienteListeners {
           // El correo va al final: si algo falla antes, el reintento no lo
           // manda dos veces.
           if (email) {
-            const { jobId, subject } =
-              await this.emailService.queueBirthdayGreeting(email, {
-                clientName: name,
-                businessName: businessData.businessName,
-                businessAddress: businessData.businessAddress,
-                businessPhone: businessData.businessPhone,
-              });
-
-            await this.avisos.emitEmailQueuedEvent(
-              jobId,
-              email,
-              "birthday-greeting",
-              subject
-            );
+            await this.emailService.queueBirthdayGreeting(email, {
+              clientName: name,
+              businessName: businessData.businessName,
+              businessAddress: businessData.businessAddress,
+              businessPhone: businessData.businessPhone,
+            });
           }
         }
       );

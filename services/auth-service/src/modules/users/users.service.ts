@@ -285,18 +285,6 @@ export class UsersService {
 
       await this.authService.emitirAltaDeStaff(manager, user, businessId);
 
-      await this.outboxService.enqueue(manager, {
-        eventType: EventNames.AUTH_MEMBERSHIP_CREATED,
-        aggregateType: "memberships",
-        aggregateId: membership.id,
-        payload: {
-          membershipId: membership.id,
-          userId: user.id,
-          businessId,
-          role: membership.role,
-        },
-      });
-
       return {
         ...toSafeUser(user),
         membershipId: membership.id,

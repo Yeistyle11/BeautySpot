@@ -1036,7 +1036,11 @@ Se está llamando con la forma `{servicio}-service`. Hay que usar el nombre cort
 **Los eventos no llegan entre servicios**
 Revisar la tabla `outbox_messages` del emisor: si hay filas en `PENDING` con
 `attempts` creciendo y `last_error` relleno, el problema es la conexión a RabbitMQ.
-Si están en `DEAD`, agotaron los reintentos.
+Si están en `DEAD`, agotaron los reintentos. Un `last_error` que empieza por
+`Ninguna cola recibe` quiere decir que el servicio que consume ese evento no
+ha arrancado nunca contra este RabbitMQ, que es quien declara su cola: se
+arranca y se devuelven las filas a la cola del relay con
+`UPDATE outbox_messages SET status = 'PENDING', attempts = 0, next_attempt_at = NULL WHERE status = 'DEAD';`.
 
 **El correo no sale**
 `notification-service` necesita las `SMTP_*`. Con el buzón de Hostinger es

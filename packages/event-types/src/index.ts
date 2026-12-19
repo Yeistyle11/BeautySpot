@@ -34,15 +34,6 @@ export interface UserProfileUpdatedPayload {
 
 export type UserProfileUpdatedEvent = IBaseEvent<UserProfileUpdatedPayload>;
 
-export interface UserLoggedInPayload {
-  userId: string;
-  email: string;
-  ip?: string;
-  userAgent?: string;
-}
-
-export type UserLoggedInEvent = IBaseEvent<UserLoggedInPayload>;
-
 export interface PasswordResetRequestedPayload {
   userId: string;
   email: string;
@@ -107,27 +98,6 @@ export interface AltaDeStaffPayload {
 
 export type AltaDeStaffEvent = IBaseEvent<AltaDeStaffPayload>;
 
-export interface MembershipCreatedPayload {
-  membershipId: string;
-  userId: string;
-  businessId: string;
-  role: string;
-  invitedBy?: string;
-}
-
-export type MembershipCreatedEvent = IBaseEvent<MembershipCreatedPayload>;
-
-export interface MembershipRoleChangedPayload {
-  membershipId: string;
-  userId: string;
-  businessId: string;
-  previousRole: string;
-  newRole: string;
-}
-
-export type MembershipRoleChangedEvent =
-  IBaseEvent<MembershipRoleChangedPayload>;
-
 // ─── Eventos del core ──────────────────────────────────────────────
 
 export interface BusinessCreatedPayload {
@@ -190,17 +160,6 @@ export interface ProfessionalUpdatedPayload {
 }
 
 export type ProfessionalUpdatedEvent = IBaseEvent<ProfessionalUpdatedPayload>;
-
-export interface ServiceCreatedPayload {
-  serviceId: string;
-  businessId: string;
-  name: string;
-  price: number;
-  duration: number;
-  category: string;
-}
-
-export type ServiceCreatedEvent = IBaseEvent<ServiceCreatedPayload>;
 
 export interface ClientCreatedPayload {
   clientId: string;
@@ -401,25 +360,6 @@ export interface PointsRedeemedPayload {
 
 export type PointsRedeemedEvent = IBaseEvent<PointsRedeemedPayload>;
 
-export interface CashSessionClosedPayload {
-  sessionId: string;
-  businessId: string;
-  branchId: string;
-  openedBy: string;
-  closedBy: string;
-  openingAmount: number;
-  closingAmount: number;
-  totalIn: number;
-  totalOut: number;
-  movementCount: number;
-  expectedTotal: number;
-  openedAt: Date;
-  closedAt: Date;
-  notes?: string;
-}
-
-export type CashSessionClosedEvent = IBaseEvent<CashSessionClosedPayload>;
-
 /** Línea de una factura, tal y como se imprime en el correo. */
 export interface LineaDeFactura {
   description: string;
@@ -455,35 +395,6 @@ export interface ReviewCreatedPayload {
 }
 
 export type ReviewCreatedEvent = IBaseEvent<ReviewCreatedPayload>;
-
-// ─── Eventos de notificaciones ───────────────────────────────────────
-
-export interface EmailQueuedPayload {
-  jobId: string;
-  to: string;
-  template: string;
-  subject: string;
-}
-
-export type EmailQueuedEvent = IBaseEvent<EmailQueuedPayload>;
-
-export interface EmailSentPayload {
-  messageId: string;
-  to: string;
-  template: string;
-  subject: string;
-}
-
-export type EmailSentEvent = IBaseEvent<EmailSentPayload>;
-
-export interface EmailFailedPayload {
-  jobId: string;
-  to: string;
-  template: string;
-  error: string;
-}
-
-export type EmailFailedEvent = IBaseEvent<EmailFailedPayload>;
 
 // ─── Nombres de los eventos ─────────────────────────────────────
 
@@ -529,11 +440,8 @@ export const EventNames = {
   AUTH_REGISTRO_DUPLICADO: "auth.registro.duplicado",
   AUTH_CUENTA_BLOQUEADA: "auth.cuenta.bloqueada",
   AUTH_STAFF_ALTA: "auth.staff.alta",
-  AUTH_USER_LOGGED_IN: "auth.user.logged-in",
   AUTH_PASSWORD_RESET_REQUESTED: "auth.password-reset.requested",
   AUTH_EMAIL_VERIFICATION_REQUESTED: "auth.email-verification.requested",
-  AUTH_MEMBERSHIP_CREATED: "auth.membership.created",
-  AUTH_MEMBERSHIP_ROLE_CHANGED: "auth.membership.role-changed",
 
   CORE_BUSINESS_CREATED: "core.business.created",
   CORE_BUSINESS_UPDATED: "core.business.updated",
@@ -541,8 +449,6 @@ export const EventNames = {
   CORE_BUSINESS_CONFIG_UPDATED: "core.business-config.updated",
   CORE_PROFESSIONAL_CREATED: "core.professional.created",
   CORE_PROFESSIONAL_UPDATED: "core.professional.updated",
-  CORE_SERVICE_CREATED: "core.service.created",
-  CORE_SERVICE_UPDATED: "core.service.updated",
   CORE_CLIENT_CREATED: "core.client.created",
   CORE_CLIENT_BIRTHDAY: "core.client.birthday",
   CORE_CLIENT_MERGED: "core.client.merged",
@@ -560,14 +466,8 @@ export const EventNames = {
   PAYMENT_POINTS_REDEEMED: "payment.points.redeemed",
   PAYMENT_PAYMENT_CORRECTED: "payment.payment.corrected",
   PAYMENT_REFUND_PROCESSED: "payment.refund.processed",
-  PAYMENT_CASH_SESSION_CLOSED: "payment.cash.session.closed",
 
   MARKETPLACE_REVIEW_CREATED: "marketplace.review.created",
-  MARKETPLACE_REVIEW_UPDATED: "marketplace.review.updated",
-
-  NOTIFICATION_EMAIL_QUEUED: "notification.email.queued",
-  NOTIFICATION_EMAIL_SENT: "notification.email.sent",
-  NOTIFICATION_EMAIL_FAILED: "notification.email.failed",
 } as const;
 
 /**
