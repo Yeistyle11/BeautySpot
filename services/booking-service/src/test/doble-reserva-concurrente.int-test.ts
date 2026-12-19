@@ -295,8 +295,8 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
     expect(await dataSource.getRepository(Appointment).count()).toBe(1);
   });
 
-  // BS-153: con SERIALIZABLE sobre todas las citas del día, las reservas de
-  // profesionales distintos se abortaban entre sí y alguna acababa en 500.
+  // Reservas simultáneas de profesionales distintos no se esperan ni se
+  // abortan entre sí: todas entran.
   it("reservas simultáneas con profesionales distintos prosperan todas", async () => {
     const resultados = await Promise.allSettled(
       [PROFESIONAL, ...OTROS_PROFESIONALES].map((professionalId) =>
@@ -314,8 +314,8 @@ describe("Integración: no se puede reservar dos veces el mismo hueco", () => {
     expect(await dataSource.getRepository(Appointment).count()).toBe(6);
   });
 
-  // BS-154: el bloqueo y la reserva comprobaban cada uno lo del otro fuera de
-  // su transacción, y podían guardarse los dos.
+  // Un bloqueo y una reserva simultáneos sobre la misma franja: solo uno de
+  // los dos se guarda.
   it("un bloqueo y una reserva simultáneos de la misma franja no entran los dos", async () => {
     for (let vuelta = 0; vuelta < 8; vuelta++) {
       await dataSource.query(

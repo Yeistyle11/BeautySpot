@@ -6,8 +6,8 @@ const ANA = { id: "pro-1", name: "Ana Restrepo" } as Professional;
 const LUNES = 1;
 
 describe("ScheduleDialog", () => {
-  // BS-183: con `key={index}`, al quitar el tramo del medio React reutilizaba
-  // sus campos para el siguiente y el foco saltaba de tramo.
+  // Con `key={index}`, al quitar el tramo del medio React reutiliza sus campos
+  // para el siguiente y el foco salta de tramo.
   it("al quitar un tramo del medio, los demás conservan sus campos", () => {
     const tramos: DayHours = [
       nuevoTramo("08:00", "10:00"),

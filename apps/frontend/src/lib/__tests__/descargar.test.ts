@@ -44,8 +44,8 @@ describe("descargarPdf", () => {
     expect(enlace.download).toBe("factura-A-00001.pdf");
   });
 
-  // BS-183: revocar la URL en el acto y con el enlace fuera del documento
-  // cancelaba la descarga en Safari y Firefox.
+  // Safari y Firefox cancelan la descarga si la URL se revoca en el acto o si
+  // el enlace no está en el documento.
   it("hace clic con el enlace en el documento y revoca la URL después", async () => {
     jest.useFakeTimers();
     fetchMock.mockResolvedValue(respuesta(200, "application/pdf"));

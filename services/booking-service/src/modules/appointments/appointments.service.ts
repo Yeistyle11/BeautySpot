@@ -348,8 +348,8 @@ export class AppointmentsService {
       );
     }
 
-    // Pre-check rapido (UX): fast-fail en slots obviamente invalidos fuera
-    // de transaccion. El check autoritativo corre dentro, con las agendas tomadas.
+    // Descarte rápido, fuera de la transacción, de una franja fuera de horario.
+    // La comprobación que cuenta es la de dentro, con las agendas tomadas.
     const dayOfWeek = diaDeLaSemana(data.date);
     const available = await this.disponibilidad.franjaDentroDelHorario(
       businessId,
@@ -373,9 +373,6 @@ export class AppointmentsService {
     // No guarda la cita si la petición ya venció.
     exigirTiempoRestante();
 
-    // Con las agendas de sus profesionales tomadas, se repiten la comprobación
-    // de solapes y la de bloqueos: nadie puede reservar ni bloquear a esos
-    // profesionales hasta que esta transacción termine.
     const appointment = await this.dataSource.transaction(async (manager) => {
       await tomarAgendas(
         manager,
@@ -794,8 +791,6 @@ export class AppointmentsService {
 
     exigirTiempoRestante();
 
-    // Con las agendas tomadas se repiten las comprobaciones de solapes, sin
-    // contar la propia cita, y de bloqueos.
     await this.dataSource.transaction(async (manager) => {
       await tomarAgendas(
         manager,

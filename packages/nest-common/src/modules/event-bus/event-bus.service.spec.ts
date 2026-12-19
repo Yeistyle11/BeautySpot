@@ -200,8 +200,8 @@ describe("EventBusService", () => {
       expect(cuerpo.correlationId).toEqual(expect.any(String));
     });
 
-    // BS-120: sin `mandatory`, un evento sin cola desaparecía y el outbox lo
-    // daba por publicado.
+    // Sin cola enlazada, el exchange descartaría el evento y el outbox lo daría
+    // por publicado.
     it("lanza si ninguna cola recibe el evento", async () => {
       const canal = new CanalFalso();
       // Como RabbitMQ: la devolución llega antes que la confirmación.

@@ -28,7 +28,7 @@ describe("ReordenarCatalogoDto", () => {
     ).resolves.toEqual([]);
   });
 
-  // Sin DTO, un cuerpo sin `items` llegaba al servicio y acababa en 500.
+  // Un cuerpo mal formado se rechaza aquí con 400 y no llega al servicio.
   it.each([
     ["sin items", {}],
     ["items que no es una lista", { items: "a" }],
@@ -68,7 +68,7 @@ describe("paginacionDeCatalogo", () => {
     });
   });
 
-  // `parseInt("abc")` daba NaN y el OFFSET llegaba así a la consulta.
+  // Un valor que no es número da la página por defecto, nunca un OFFSET NaN.
   it("cae en la primera página si la que llega no es un número", () => {
     expect(paginacionDeCatalogo("abc", "xyz")).toMatchObject({
       page: 1,

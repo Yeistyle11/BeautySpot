@@ -186,8 +186,8 @@ describe("BusinessesService", () => {
       );
     });
 
-    // Pedirla dentro de la transacción dejaba una membresía apuntando a un
-    // negocio que no llegaba a confirmarse.
+    // Pedirla dentro de la transacción dejaría una membresía apuntando a un
+    // negocio que puede no llegar a confirmarse.
     it("createWithOwner pide la membresía con el negocio ya confirmado", async () => {
       mockRepository.findOne.mockResolvedValue(null);
       mockRepository.create.mockReturnValue(mockBusiness);

@@ -54,7 +54,7 @@ describe("Integración: migración DevolucionParcial ante cobros repetidos", () 
         });
         if (error) throw new Error(JSON.stringify(error));
       };
-      // Devuelto en parte, que antes quedaba REFUNDED, y vuelto a cobrar.
+      // Devuelto en parte (REFUNDED en el esquema sin migrar) y vuelto a cobrar.
       await cobro({ status: "REFUNDED", refund_amount: 20000 });
       await cobro({ status: "COMPLETED", refund_amount: 0 });
 

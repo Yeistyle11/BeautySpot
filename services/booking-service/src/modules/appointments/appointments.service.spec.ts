@@ -785,8 +785,7 @@ describe("AppointmentsService", () => {
       expect(mockDataSource.transaction).not.toHaveBeenCalled();
     });
 
-    // BS-153: SERIALIZABLE sobre todas las citas del día hacía chocar reservas
-    // de profesionales distintos; ahora solo espera quien reserva al mismo.
+    // El candado es por profesional: solo espera quien reserva al mismo.
     it("toma la agenda del profesional antes de comprobar solapes y bloqueos", async () => {
       const data = {
         professionalId: "prof-123",
@@ -811,7 +810,7 @@ describe("AppointmentsService", () => {
       expect(query.mock.invocationCallOrder[0]).toBeLessThan(
         find.mock.invocationCallOrder[0]
       );
-      // Los bloqueos se vuelven a leer dentro de la transacción (BS-154).
+      // Los bloqueos se vuelven a leer dentro de la transacción.
       expect(find).toHaveBeenCalledWith(BlockedSlot, expect.anything());
     });
 

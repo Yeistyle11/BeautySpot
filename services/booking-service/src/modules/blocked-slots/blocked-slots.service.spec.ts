@@ -278,8 +278,8 @@ describe("BlockedSlotsService", () => {
 
     // Un bloqueo encima de una cita viva la deja huérfana: sigue agendada en una
     // franja que la agenda ya da por cerrada.
-    // BS-154: sin la agenda tomada, una reserva podía entrar entre la
-    // comprobación de citas y el guardado del bloqueo.
+    // Con la agenda tomada, ninguna reserva entra entre la comprobación de citas
+    // y el guardado del bloqueo.
     it("toma la agenda del profesional antes de mirar sus citas", async () => {
       mockRepo.create.mockImplementation((b: any) => b);
       mockRepo.save.mockImplementation(async (b: any) => b);
