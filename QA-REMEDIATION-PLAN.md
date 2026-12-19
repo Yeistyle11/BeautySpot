@@ -2005,8 +2005,8 @@ Grupos por causa raíz:
 | BS-150 | Baja    | G14   | Varios       | Staff de otro negocio, campos sin tope, imágenes externas      | XS       | ✅     |
 | BS-151 | Alta    | G15   | Clientes     | Fusionar fichas con contactos complementarios da 500           | S        | ✅     |
 | BS-152 | Alta    | G15   | Marketplace  | Los perfiles de profesional no se crean en producción          | M        | ✅     |
-| BS-153 | Media   | G15   | Agenda       | La reserva serializable choca entre profesionales              | M        | ⬜     |
-| BS-154 | Media   | G15   | Agenda       | Bloqueos y reservas no se excluyen                             | M        | ⬜     |
+| BS-153 | Media   | G15   | Agenda       | La reserva serializable choca entre profesionales              | M        | ✅     |
+| BS-154 | Media   | G15   | Agenda       | Bloqueos y reservas no se excluyen                             | M        | ✅     |
 | BS-155 | Media   | G15   | Sesión       | Re-invitar a un miembro dado de baja da 500                    | S        | ✅     |
 | BS-156 | Media   | G15   | Marketplace  | Reseñas: votos no atómicos, huérfanos, rating perdido          | S        | ✅     |
 | BS-157 | Media   | G15   | Común        | Paginación sin desempate estable                               | XS       | ✅     |
@@ -2014,7 +2014,7 @@ Grupos por causa raíz:
 | BS-159 | Media   | G15   | Común        | Migraciones de producción con `statement_timeout` de 30 s      | XS       | ✅     |
 | BS-160 | Media   | G15   | Común        | El log de TypeORM imprime parámetros (tokens, hashes)          | S        | ✅     |
 | BS-161 | Media   | G15   | Negocio      | Alta de negocio llama a auth dentro de la transacción          | M        | ✅     |
-| BS-162 | Baja    | G15   | Varios       | Preferencias sin unicidad, `take: 100`, purgas, 409 perdido    | S        | 🟨     |
+| BS-162 | Baja    | G15   | Varios       | Preferencias sin unicidad, `take: 100`, purgas, 409 perdido    | S        | ✅     |
 | BS-163 | Alta    | G16   | Analytics    | Reembolsos y reprogramaciones no llegan a los KPI              | M        | ✅     |
 | BS-164 | Crítica | G17   | Operación    | Sin backups automáticos, externos ni probados                  | M        | ✅     |
 | BS-165 | Alta    | G17   | Operación    | Redis sin AOF: perderlo revoca todas las sesiones              | XS       | ✅     |
@@ -2085,12 +2085,12 @@ Grupos por causa raíz:
 | BS-162 | Una migración de índice único deduplica sola si hay una fila que manda (la última preferencia) y se detiene si son cobros             |
 | BS-162 | Métricas por profesional: periodo de hasta 366 días, todas las filas, en vez de cortar en 100                                         |
 | BS-162 | Purgas de auth: enlaces caducados a los 7 días y bloqueos sin actividad a los 30                                                      |
+| BS-153 | Reservar, reagendar y bloquear toman un advisory lock por profesional en vez de SERIALIZABLE sobre el día del negocio                 |
+| BS-154 | Los bloqueos se vuelven a comprobar dentro de la transacción de la reserva, con la agenda tomada                                      |
+| BS-162 | Avisos: los leídos se borran a los 90 días y cualquiera al año; auditoría a los 365 días; los tres plazos por entorno                 |
 
 ## Pendiente de decidir
 
-- **BS-153 / BS-154:** lectura acotada por profesional frente a advisory lock.
-- **BS-162 (resto):** cuánto se conservan `notifications` (¿las leídas?) y
-  `audit_logs`; hoy no se purgan.
 - **BS-172 (resto):** desplegar la imagen que validó CI exige un registro
   (GHCR): CI publica las 9 imágenes por versión y el VPS las descarga en vez
   de construirlas. Pide un token de lectura en el servidor.
@@ -2199,11 +2199,17 @@ Grupos por causa raíz:
 - **Analytics (BS-163):** las devoluciones restan de los ingresos del día del
   cobro (el payload lleva ese día) y las citas reagendadas pasan del día viejo
   al nuevo.
-- **Pendientes del grupo:** BS-153/154 (por decidir) y la retención de
-  `notifications` y `audit_logs` (BS-162).
+- **Pendientes del grupo:** ninguno; BS-153/154 y la retención de BS-162 se
+  cerraron en «G15 · Consistencia, resto».
 
-### G15 · Consistencia, resto (BS-155, BS-156, BS-161, BS-162 🟨)
+### G15 · Consistencia, resto (BS-153, BS-154, BS-155, BS-156, BS-161, BS-162)
 
+- **Agenda (BS-153, BS-154):** `tomarAgendas` toma con
+  `pg_advisory_xact_lock` la agenda de cada profesional implicado, en orden.
+  El alta y el reagendado de citas lo hacen en una transacción READ COMMITTED
+  (fuera SERIALIZABLE y su reintento) y, con la agenda tomada, repiten la
+  comprobación de solapes y la de bloqueos (`hayBloqueoEn`). El alta de
+  bloqueos toma la misma agenda antes de mirar las citas y guardar.
 - **Re-invitar (BS-155):** `MembershipsService.create` busca la membresía del
   usuario en el negocio con bloqueo, activa o no: si está dada de baja la
   reactiva con el rol nuevo; si ya es miembro activo, 403; si otra alta
@@ -2237,10 +2243,13 @@ Grupos por causa raíz:
     EXPLAIN).
   - `PurgaDeCaducadosWorker` (auth) borra cada 6 h los enlaces caducados hace
     más de 7 días y los bloqueos sin actividad en 30.
-  - Falta la retención de `notifications` y `audit_logs` (pendiente de
-    decidir).
-- **Integración:** `resenas-concurrentes` (marketplace),
-  `preferencias-unicas` (notification), `migracion-devolucion-parcial`
+  - La misma purga borra la auditoría de más de 365 días
+    (`AUDIT_LOGS_RETENTION_DAYS`); `PurgaDeNotificacionesWorker` borra cada
+    6 h los avisos leídos de más de 90 días y cualquiera de más de un año.
+    Las dos tablas tienen índice por fecha.
+- **Integración:** `doble-reserva-concurrente` (booking: seis profesionales
+  a la vez y bloqueo contra reserva), `resenas-concurrentes` (marketplace),
+  `preferencias-unicas` y `purga-de-notificaciones` (notification), `migracion-devolucion-parcial`
   (payment), `purga-de-caducados` y `dueno-del-negocio` (auth).
 
 ### G12 · Degradación (BS-133, BS-134, BS-136) ✅
