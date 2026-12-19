@@ -206,7 +206,9 @@ export class CanjesService {
       .andWhere("estado = :reservado", {
         reservado: EstadoDelCanje.RESERVADO,
       })
-      .returning(["client_id", "puntos"])
+      // TypeORM busca estos nombres entre las propiedades de la entidad; la
+      // fila vuelve con los nombres de columna.
+      .returning(["clientId", "puntos"])
       .execute();
 
     const fila = (resultado.raw as { client_id: string; puntos: number }[])[0];
