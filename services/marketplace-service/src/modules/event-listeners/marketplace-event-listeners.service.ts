@@ -4,14 +4,12 @@ import { Repository } from "typeorm";
 import { RabbitSubscribe } from "@golevelup/nestjs-rabbitmq";
 import {
   BusinessUpdatedEvent,
-  ClientMergedEvent,
   EventNames,
   ProfessionalCreatedEvent,
   ProfessionalUpdatedEvent,
 } from "@beautyspot/event-types";
 import { BusinessProfileEntity } from "../../entities/business-profile.entity";
 import { BusinessProfilesService } from "../business-profiles/business-profiles.service";
-import { ReviewEntity } from "../../entities/review.entity";
 import { ProfessionalProfilesService } from "../professional-profiles/professional-profiles.service";
 import { suscripcion } from "@beautyspot/nest-common";
 
@@ -43,8 +41,6 @@ export class MarketplaceEventListeners {
     @InjectRepository(BusinessProfileEntity)
     private readonly repo: Repository<BusinessProfileEntity>,
     private readonly profiles: BusinessProfilesService,
-    @InjectRepository(ReviewEntity)
-    private readonly reviewRepo: Repository<ReviewEntity>,
     private readonly professionals: ProfessionalProfilesService
   ) {}
 
@@ -104,24 +100,5 @@ export class MarketplaceEventListeners {
   ): Promise<void> {
     await this.professionals.sincronizar(event.payload);
     await this.profiles.invalidarCache(event.payload.businessId);
-  }
-
-  /**
-   * Dos fichas del mismo cliente pasaron a ser una: las resenas de la absorbida
-   * pasan a la ficha buena, que es donde el negocio mira el historial.
-   */
-  @RabbitSubscribe(suscripcion("marketplace", EventNames.CORE_CLIENT_MERGED))
-  async handleClientMerged(event: ClientMergedEvent): Promise<void> {
-    const { businessId, supervivienteId, absorbidoId } = event.payload;
-
-    // Reasignar es idempotente: una reentrega no encuentra ya nada que mover.
-    const { affected } = await this.reviewRepo.update(
-      { businessId, clientId: absorbidoId },
-      { clientId: supervivienteId }
-    );
-
-    this.logger.log(
-      `Fusion de clientes ${absorbidoId} -> ${supervivienteId}: ${affected ?? 0} las resenas reasignadas`
-    );
   }
 }

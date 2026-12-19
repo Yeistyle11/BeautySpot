@@ -523,8 +523,9 @@ fusionarlas dejaría a alguien viendo en su portal las citas de otro.
 
 Lo que cuelga de la absorbida en los demás servicios lo reasigna cada uno al
 consumir `core.client.merged`: las citas (booking), los cobros y las facturas
-(payment), las reseñas (marketplace) y el historial agregado (analytics, que
-además **suma** las dos filas porque tiene una por cliente y negocio).
+(payment) y el historial agregado (analytics, que además **suma** las dos filas
+porque tiene una por cliente y negocio). Las reseñas no se tocan: van ligadas a
+la cuenta de usuario que las escribió, no a la ficha.
 
 `GET /me` devuelve además `nivel` y `siguienteNivel`, resueltos en el servidor
 contra la escala de `business-config/fidelizacion`, que el cliente no puede leer.

@@ -797,6 +797,17 @@ Los servicios son _stateless_: se pueden reemplazar de uno en uno. El único ord
 que importa es que las migraciones se apliquen antes de arrancar la versión nueva;
 si no, el servicio se niega a arrancar y lo dice en su log.
 
+Una cola que ya no escucha ningún servicio sigue enlazada al exchange y acumula
+eventos sin fin. Después de actualizar, se borran las que el código ya no declara
+(hoy, `marketplace.core.client.merged`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec rabbitmq \
+  rabbitmqctl delete_queue marketplace.core.client.merged
+```
+
+Si la cola no existe, `rabbitmqctl` lo dice y no pasa nada.
+
 Las imágenes viejas ocupan disco. Cuando una versión lleva unos días estable, se
 borran las de dos versiones atrás:
 

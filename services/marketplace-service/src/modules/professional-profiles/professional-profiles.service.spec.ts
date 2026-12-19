@@ -311,60 +311,28 @@ describe("ProfessionalProfilesService", () => {
     });
   });
 
+  // Las cifras las comprueba la prueba de integración resenas-concurrentes.
   describe("updateRating", () => {
+    it("calcula y escribe en una sola sentencia", async () => {
+      (mockRepo.manager as any).query = jest.fn().mockResolvedValue([]);
+
+      await service.updateRating("prof-123");
+
+      const [sql, params] = (mockRepo.manager as any).query.mock.calls[0];
+      expect(sql).toMatch(/UPDATE "professional_profiles"/);
+      expect(params).toEqual(["prof-123"]);
+    });
+
     // La media del profesional cuenta lo mismo que la del negocio: ocultar una
     // resena no la mueve.
     it("cuenta también las reseñas ocultas", async () => {
-      mockRepo.findOne.mockResolvedValue(mockProfessionalProfile);
-      const qb = {
-        select: jest.fn().mockReturnThis(),
-        addSelect: jest.fn().mockReturnThis(),
-        from: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        getRawOne: jest.fn().mockResolvedValue({ avg: "2.5", count: "8" }),
-      } as any;
-      (mockRepo.manager.createQueryBuilder as any).mockReturnValue(qb);
+      (mockRepo.manager as any).query = jest.fn().mockResolvedValue([]);
 
       await service.updateRating("prof-123");
 
-      expect(qb.andWhere).not.toHaveBeenCalled();
-    });
-
-    it("debería actualizar el rating del profesional", async () => {
-      mockRepo.findOne.mockResolvedValue(mockProfessionalProfile);
-      mockRepo.update.mockResolvedValue({ affected: 1 } as any);
-
-      const mockQueryBuilder = {
-        select: jest.fn().mockReturnThis(),
-        addSelect: jest.fn().mockReturnThis(),
-        from: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        getRawOne: jest.fn().mockResolvedValue({ avg: "4.8", count: "50" }),
-      } as any;
-
-      (mockRepo.manager.createQueryBuilder as any).mockReturnValue(
-        mockQueryBuilder
+      expect((mockRepo.manager as any).query.mock.calls[0][0]).not.toMatch(
+        /status/
       );
-
-      await service.updateRating("prof-123");
-
-      expect(mockRepo.update).toHaveBeenCalledWith(
-        { professionalId: "prof-123" },
-        {
-          rating: 4.8,
-          totalReviews: 50,
-        }
-      );
-    });
-
-    it("no debería hacer nada si el perfil no existe", async () => {
-      mockRepo.findOne.mockResolvedValue(null);
-
-      await service.updateRating("non-existent");
-
-      expect(mockRepo.update).not.toHaveBeenCalled();
     });
   });
 });

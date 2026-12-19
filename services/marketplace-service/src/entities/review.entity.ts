@@ -26,6 +26,7 @@ export class ReviewEntity extends TenantEntity {
   @Column({ type: "uuid", name: "appointment_id", nullable: true })
   appointmentId!: string;
 
+  /** Usuario que escribió la reseña (su `userId`), no su ficha de cliente. */
   @Column({ type: "uuid", name: "client_id" })
   @Index()
   clientId!: string;

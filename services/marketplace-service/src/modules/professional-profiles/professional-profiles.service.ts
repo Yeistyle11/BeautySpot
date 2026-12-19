@@ -168,31 +168,17 @@ export class ProfessionalProfilesService {
     professionalId: string,
     manager?: EntityManager
   ): Promise<void> {
-    const repo = manager
-      ? manager.getRepository(ProfessionalProfileEntity)
-      : this.repo;
-
-    const profile = await repo.findOne({ where: { professionalId } });
-    if (!profile) return;
-
-    const querySource = manager || this.repo.manager;
-    const result = await querySource
-      .createQueryBuilder()
-      .select("AVG(r.rating)", "avg")
-      .addSelect("COUNT(r.id)", "count")
-      .from("reviews", "r")
-      .where("r.professional_id = :pid", { pid: professionalId })
-      .getRawOne();
-
-    if (result) {
-      await repo.update(
-        { professionalId },
-        {
-          rating: Math.round(parseFloat(result.avg || 0) * 100) / 100,
-          totalReviews: parseInt(result.count || 0, 10),
-        }
-      );
-    }
+    // Media y recuento se calculan en la misma sentencia que los escribe, así
+    // una reseña confirmada entre la lectura y la escritura no se pierde.
+    await (manager ?? this.repo.manager).query(
+      `UPDATE "professional_profiles" p
+          SET "rating" = COALESCE(ROUND(r.media, 2), 0),
+              "total_reviews" = r.total
+         FROM (SELECT AVG("rating") AS media, COUNT(*)::int AS total
+                 FROM "reviews" WHERE "professional_id" = $1) r
+        WHERE p."professional_id" = $1`,
+      [professionalId]
+    );
   }
 
   /** Genera un slug a partir del nombre, añadiendo un sufijo numérico si ya está en uso. */

@@ -462,26 +462,17 @@ export class BusinessProfilesService {
     businessId: string,
     manager?: EntityManager
   ): Promise<void> {
-    const repo = manager
-      ? manager.getRepository(BusinessProfileEntity)
-      : this.repo;
-    const querySource = manager || this.repo.manager;
-
-    const result = await querySource
-      .createQueryBuilder()
-      .select("AVG(r.rating)", "avg")
-      .addSelect("COUNT(r.id)", "count")
-      .from("reviews", "r")
-      .where("r.business_id = :bid", { bid: businessId })
-      .getRawOne();
-
-    const totalReviews = parseInt(result?.count || "0", 10);
-    const rating =
-      totalReviews > 0
-        ? Math.round(parseFloat(result?.avg || "0") * 100) / 100
-        : 0;
-
-    await repo.update({ businessId }, { rating, totalReviews });
+    // Media y recuento se calculan en la misma sentencia que los escribe, así
+    // una reseña confirmada entre la lectura y la escritura no se pierde.
+    await (manager ?? this.repo.manager).query(
+      `UPDATE "business_profiles" p
+          SET "rating" = COALESCE(ROUND(r.media, 2), 0),
+              "total_reviews" = r.total
+         FROM (SELECT AVG("rating") AS media, COUNT(*)::int AS total
+                 FROM "reviews" WHERE "business_id" = $1) r
+        WHERE p."business_id" = $1`,
+      [businessId]
+    );
   }
 
   /**

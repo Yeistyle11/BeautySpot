@@ -5,6 +5,7 @@ import { ReviewsService } from "./reviews.service";
 import { ReviewEntity, ReviewStatus } from "../../entities/review.entity";
 import { ReviewReportReason } from "../../entities/review-report.entity";
 import { ReviewHelpfulEntity } from "../../entities/review-helpful.entity";
+import { ReviewReportEntity } from "../../entities/review-report.entity";
 import {
   NotFoundException,
   BadRequestException,
@@ -20,7 +21,6 @@ import { EventNames } from "@beautyspot/event-types";
 describe("ReviewsService", () => {
   let service: ReviewsService;
   let mockRepo: jest.Mocked<Repository<ReviewEntity>>;
-  let mockHelpfulRepo: jest.Mocked<Repository<ReviewHelpfulEntity>>;
   let mockProfilesService: jest.Mocked<BusinessProfilesService>;
   let mockProfessionalService: jest.Mocked<ProfessionalProfilesService>;
   let mockOutbox: jest.Mocked<OutboxService>;
@@ -46,15 +46,6 @@ describe("ReviewsService", () => {
     generateId: () => undefined,
   } as any;
 
-  const mockHelpful: ReviewHelpfulEntity = {
-    id: "helpful-123",
-    reviewId: "review-123",
-    userId: "user-123",
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    generateId: () => undefined,
-  } as any;
-
   beforeEach(async () => {
     mockRepo = {
       create: jest.fn(),
@@ -68,18 +59,12 @@ describe("ReviewsService", () => {
       update: jest.fn(),
     } as any;
 
-    mockHelpfulRepo = {
-      findOne: jest.fn(),
-      save: jest.fn(),
-      create: jest.fn(),
-      remove: jest.fn(),
-    } as any;
-
     mockManagerRepo = {
       save: jest.fn(),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
       insert: jest.fn().mockResolvedValue({}),
       increment: jest.fn().mockResolvedValue({ affected: 1 }),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     mockManager = {
       getRepository: jest.fn().mockReturnValue(mockManagerRepo),
@@ -132,10 +117,6 @@ describe("ReviewsService", () => {
         {
           provide: getRepositoryToken(ReviewEntity),
           useValue: mockRepo,
-        },
-        {
-          provide: getRepositoryToken(ReviewHelpfulEntity),
-          useValue: mockHelpfulRepo,
         },
         { provide: DataSource, useValue: mockDataSource },
         {
@@ -941,6 +922,15 @@ describe("ReviewsService", () => {
 
       await service.remove("review-123", "user-123");
 
+      expect(mockManager.getRepository).toHaveBeenCalledWith(
+        ReviewHelpfulEntity
+      );
+      expect(mockManager.getRepository).toHaveBeenCalledWith(
+        ReviewReportEntity
+      );
+      expect(mockManagerRepo.delete).toHaveBeenCalledWith({
+        reviewId: "review-123",
+      });
       expect(mockManagerRepo.delete).toHaveBeenCalledWith({ id: "review-123" });
       expect(mockProfilesService.updateRating).toHaveBeenCalledWith(
         "business-123",
@@ -962,68 +952,74 @@ describe("ReviewsService", () => {
   });
 
   describe("markHelpful", () => {
-    it("debería marcar reseña como helpful", async () => {
-      mockHelpfulRepo.findOne.mockResolvedValue(null);
-      mockHelpfulRepo.create.mockReturnValue(mockHelpful);
-      mockHelpfulRepo.save.mockResolvedValue(mockHelpful);
-      mockRepo.increment.mockResolvedValue({ affected: 1 } as any);
+    const insertarVoto = (filas: unknown[]) => {
+      const qb: any = {
+        insert: () => qb,
+        into: () => qb,
+        values: jest.fn(() => qb),
+        orIgnore: () => qb,
+        returning: () => qb,
+        execute: jest.fn().mockResolvedValue({ raw: filas }),
+      };
+      mockManager.createQueryBuilder = jest.fn(() => qb);
+      return qb;
+    };
+
+    it("suma el voto que inserta", async () => {
+      const qb = insertarVoto([{ id: "voto-1" }]);
 
       await service.markHelpful("review-123", "user-123");
 
-      expect(mockHelpfulRepo.save).toHaveBeenCalledWith(mockHelpful);
-      expect(mockRepo.increment).toHaveBeenCalledWith(
+      expect(qb.values).toHaveBeenCalledWith(
+        expect.objectContaining({ reviewId: "review-123", userId: "user-123" })
+      );
+      expect(mockManagerRepo.increment).toHaveBeenCalledWith(
         { id: "review-123" },
         "helpfulCount",
         1
       );
     });
 
-    it("debería ser idempotente", async () => {
-      mockHelpfulRepo.findOne.mockResolvedValue(mockHelpful);
+    it("no suma si el voto ya estaba", async () => {
+      insertarVoto([]);
 
       await service.markHelpful("review-123", "user-123");
 
-      expect(mockHelpfulRepo.save).not.toHaveBeenCalled();
-      expect(mockRepo.increment).not.toHaveBeenCalled();
+      expect(mockManagerRepo.increment).not.toHaveBeenCalled();
+    });
+
+    it("404 si la reseña no existe, y el voto se deshace con la transacción", async () => {
+      insertarVoto([{ id: "voto-1" }]);
+      mockManagerRepo.increment.mockResolvedValue({ affected: 0 });
+
+      await expect(
+        service.markHelpful("no-existe", "user-123")
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
   describe("unmarkHelpful", () => {
-    it("debería quitar marca helpful", async () => {
-      mockHelpfulRepo.findOne.mockResolvedValue(mockHelpful);
-      mockHelpfulRepo.remove.mockResolvedValue(mockHelpful);
-      mockRepo.update.mockResolvedValue({ affected: 1 } as any);
+    it("resta el voto que borra, sin bajar de cero", async () => {
+      mockManagerRepo.delete.mockResolvedValue({ affected: 1 });
 
       await service.unmarkHelpful("review-123", "user-123");
 
-      expect(mockHelpfulRepo.remove).toHaveBeenCalledWith(mockHelpful);
-      expect(mockRepo.update).toHaveBeenCalledWith(
+      expect(mockManagerRepo.delete).toHaveBeenCalledWith({
+        reviewId: "review-123",
+        userId: "user-123",
+      });
+      expect(mockManagerRepo.update).toHaveBeenCalledWith(
         { id: "review-123", helpfulCount: MoreThan(0) },
         expect.anything()
       );
     });
 
-    // Restar sin mirar deja el recuento en negativo si se descuadra por
-    // cualquier motivo; la condicion viaja dentro del propio UPDATE.
-    it("no descuenta si el recuento ya está en cero", async () => {
-      mockHelpfulRepo.findOne.mockResolvedValue(mockHelpful);
-      mockHelpfulRepo.remove.mockResolvedValue(mockHelpful);
-      mockRepo.update.mockResolvedValue({ affected: 0 } as any);
+    it("no resta si el usuario no había votado", async () => {
+      mockManagerRepo.delete.mockResolvedValue({ affected: 0 });
 
       await service.unmarkHelpful("review-123", "user-123");
 
-      const [criterio] = mockRepo.update.mock.calls[0];
-      expect(criterio).toMatchObject({ helpfulCount: MoreThan(0) });
-      expect(mockRepo.decrement).not.toHaveBeenCalled();
-    });
-
-    it("no debería hacer nada si el usuario no marcó helpful", async () => {
-      mockHelpfulRepo.findOne.mockResolvedValue(null);
-
-      await service.unmarkHelpful("review-123", "user-123");
-
-      expect(mockHelpfulRepo.remove).not.toHaveBeenCalled();
-      expect(mockRepo.update).not.toHaveBeenCalled();
+      expect(mockManagerRepo.update).not.toHaveBeenCalled();
     });
   });
 
