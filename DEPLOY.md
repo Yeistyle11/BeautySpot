@@ -994,13 +994,17 @@ Con `NODE_ENV=production`, `packages/database` cambia automáticamente:
 
 Cada seis horas, en lotes para no bloquear la tabla:
 
-| Servicio         | Tabla                                    | Se borra                                                     | Se desactiva con                       |
-| ---------------- | ---------------------------------------- | ------------------------------------------------------------ | -------------------------------------- |
-| Los que consumen | `processed_events`                       | Marcas de más de 30 días (`PROCESSED_EVENTS_RETENTION_DAYS`) | `PROCESSED_EVENTS_PURGE_ENABLED=false` |
-| auth             | `email_verifications`, `password_resets` | Enlaces caducados hace más de 7 días                         | `AUTH_PURGE_ENABLED=false`             |
-| auth             | `bloqueos_de_acceso`                     | Sin bloqueo vigente ni intentos en 30 días                   | `AUTH_PURGE_ENABLED=false`             |
+| Servicio         | Tabla                                    | Se borra                                                                                                                   | Se desactiva con                       |
+| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Los que consumen | `processed_events`                       | Marcas de más de 30 días (`PROCESSED_EVENTS_RETENTION_DAYS`)                                                               | `PROCESSED_EVENTS_PURGE_ENABLED=false` |
+| auth             | `email_verifications`, `password_resets` | Enlaces caducados hace más de 7 días                                                                                       | `AUTH_PURGE_ENABLED=false`             |
+| auth             | `bloqueos_de_acceso`                     | Sin bloqueo vigente ni intentos en 30 días                                                                                 | `AUTH_PURGE_ENABLED=false`             |
+| auth             | `audit_logs`                             | Registros de más de 365 días (`AUDIT_LOGS_RETENTION_DAYS`)                                                                 | `AUTH_PURGE_ENABLED=false`             |
+| notification     | `notifications`                          | Leídas de más de 90 días (`NOTIFICATIONS_READ_RETENTION_DAYS`) y cualquiera de más de 365 (`NOTIFICATIONS_RETENTION_DAYS`) | `NOTIFICATIONS_PURGE_ENABLED=false`    |
 
-`notifications` y `audit_logs` no se purgan: crecen con el uso.
+Los días de retención que no son un entero positivo se ignoran y queda el valor
+por defecto. Quien deba guardar la auditoría más tiempo por obligación legal
+sube `AUDIT_LOGS_RETENTION_DAYS` antes del primer arranque.
 
 > El certificado se verifica salvo `DATABASE_SSL_REJECT_UNAUTHORIZED=false`, y
 > contra la CA de `DATABASE_CA_CERT` si se indica, que es lo que necesita una base

@@ -48,7 +48,7 @@ describe("Integración: purga de enlaces caducados y bloqueos inactivos", () => 
   beforeEach(async () => {
     await dataSource.query(
       `TRUNCATE TABLE "email_verifications", "password_resets",
-         "bloqueos_de_acceso", "users" CASCADE`
+         "bloqueos_de_acceso", "audit_logs", "users" CASCADE`
     );
     usuario = randomUUID();
     await fila("users", { id: usuario, email: `${usuario}@prueba.co` });
@@ -109,5 +109,23 @@ describe("Integración: purga de enlaces caducados y bloqueos inactivos", () => 
       )) as { ip: string }[]
     ).map((r) => r.ip);
     expect(ips).toEqual(["10.0.0.2", "10.0.0.3"]);
+  });
+
+  it("borra la auditoría de más de un año y deja la reciente", async () => {
+    const registro = (creado: Date) =>
+      fila("audit_logs", {
+        id: randomUUID(),
+        user_id: usuario,
+        action: "MEMBERSHIP_CREATED",
+        entity: "memberships",
+        created_at: creado,
+      });
+    await registro(haceDias(366));
+    await registro(haceDias(300));
+
+    const borradas = await worker.purgar();
+
+    expect(borradas.audit_logs).toBe(1);
+    expect(await quedan("audit_logs")).toBe(1);
   });
 });
