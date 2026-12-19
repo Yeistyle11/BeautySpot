@@ -142,7 +142,8 @@ Los ocho servicios exponen `GET /health` y los nueve Dockerfile declaran
 
 El endpoint es público por diseño: `@Public()` lo exime de `JwtAuthGuard` y de
 `BusinessScopeGuard`, `RolesGuard` lo deja pasar al no llevar `@Roles`, y
-`InternalSecretGuard` sólo protege `/internal`.
+`InternalSecretGuard` sólo protege `/internal` y lo marcado con `@Internal()`,
+como `/health/detalle`.
 
 ---
 
@@ -512,7 +513,9 @@ Las dependencias importan:
 2. **Migraciones** de cada servicio (ver [Ejecutar las migraciones](#ejecutar-las-migraciones)).
 3. **Los 7 microservicios**. Se pueden arrancar en paralelo: se comunican por
    RabbitMQ y toleran que el destinatario no esté listo, porque los publicadores
-   críticos usan el patrón Outbox.
+   críticos usan el patrón Outbox. Cada consumidor declara sus colas al
+   arrancar; hasta entonces el outbox reintenta durante algo más de un minuto
+   antes de dar el evento por `DEAD` (ver «Los eventos no llegan»).
 4. **api-gateway**, que necesita poder resolver las URLs de los servicios.
 5. **frontend**.
 
@@ -978,7 +981,7 @@ Con `NODE_ENV=production`, `packages/database` cambia automáticamente:
 | -------------------- | ------------------ | ----------------------------------------------- |
 | `synchronize`        | activado           | **desactivado**                                 |
 | SSL a Postgres       | desactivado        | activado, verificando el certificado            |
-| Pool de conexiones   | 10                 | 30 escritura / 50 lectura / 40 por defecto      |
+| Pool de conexiones   | 10                 | 15 en analytics, 10 en el resto (`DB_POOL_MAX`) |
 | `statement_timeout`  | sin límite         | 30 s                                            |
 | `query_timeout`      | sin límite         | 60 s                                            |
 | `lock_timeout`       | sin límite         | 10 s                                            |

@@ -82,8 +82,9 @@ una de ellas**:
    servicio responde 401.
    La revocacion por `tokenVersion` la comprueba cada microservicio (5.3).
 3. **Resolver el tenant**: saca el negocio del token y lo inyecta como
-   `x-business-id`. **El cliente no puede falsificarlo**, porque la cabecera se
-   construye a partir del token y no de la peticion entrante.
+   `x-business-id`. El cliente puede pedir uno concreto con esa misma cabecera,
+   pero solo se respeta si el token tiene membresia en el (6.2): **no puede
+   colarse en un negocio ajeno**.
 4. **Limitar el trafico**: `RateLimitGuard` sobre Redis, mas estricto en las
    rutas de autenticacion.
 5. **Cortar cuando un servicio cae**: cada reenvio va dentro de un circuit
@@ -344,8 +345,8 @@ BeautySpot utiliza **multi-tenancy logico** (base de datos compartida con aislam
 **Desde el token** (`ProxyService.negocioDeLaPeticion`), que es el unico camino.
 El JWT trae `businessId`
 y `businessIds`. Si el cliente pide un negocio concreto con `x-business-id`, se
-respeta **solo si tiene membresia en el**; si no, 403. Sin cabecera, se usa el
-suyo por defecto.
+respeta **solo si tiene membresia en el**; si no, 403. `SUPER_ADMIN` puede pedir
+cualquiera. Sin cabecera, se usa el suyo por defecto.
 
 Que el cliente pueda pedir un negocio no es un agujero, es un requisito: quien
 trabaja en dos sitios necesita decir en cual esta operando, y sin atender esa
@@ -497,15 +498,15 @@ integracion, en el **5434**.
 
 ### 8.2 Reglas de propiedad de datos
 
-| Servicio     | Es dueno de                                                      | De fuera consume                                                                                                                   |
-| ------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Auth         | `users`, `memberships`, tokens de correo y reset, `audit_logs`   | Nada                                                                                                                               |
-| Core         | El negocio y todo lo que cuelga: sedes, equipo, catalogo, fichas | Eventos de booking (cita atendida, no-show) y de payment (canje de puntos)                                                         |
-| Booking      | `appointments`, sus lineas, jornadas y bloqueos                  | `core.professional.created` y los cambios del negocio, que le invalidan la cache; catalogo, horario y huso por API interna         |
-| Payment      | `payments`, facturas, series y caja                              | Cita y cliente por API interna                                                                                                     |
-| Notification | `notifications` y preferencias                                   | Eventos de auth, booking, core, payment y marketplace                                                                              |
-| Marketplace  | Perfiles publicos, `reviews`, votos y denuncias                  | `core.business.updated` y `core.professional.created`/`updated`, que crean, actualizan y dan de baja los perfiles de profesionales |
-| Analytics    | Las cinco tablas de metricas                                     | Eventos de booking, core, payment y marketplace                                                                                    |
+| Servicio     | Es dueno de                                                      | De fuera consume                                                                                                                      |
+| ------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth         | `users`, `memberships`, tokens de correo y reset, `audit_logs`   | `core.business.created`, para asegurar la membresia del dueño                                                                         |
+| Core         | El negocio y todo lo que cuelga: sedes, equipo, catalogo, fichas | Eventos de booking (cita atendida, no-show), de payment (canje de puntos) y `auth.user.profile-updated`                               |
+| Booking      | `appointments`, sus lineas, jornadas y bloqueos                  | `core.professional.created`, los cambios del negocio (le invalidan la cache) y `core.client.merged`; catalogo, horario y huso por API |
+| Payment      | `payments`, facturas, series y caja                              | `core.client.merged`; cita y cliente por API interna                                                                                  |
+| Notification | `notifications` y preferencias                                   | Eventos de auth, booking, core, payment y marketplace                                                                                 |
+| Marketplace  | Perfiles publicos, `reviews`, votos y denuncias                  | `core.business.updated` y `core.professional.created`/`updated`, que crean, actualizan y dan de baja los perfiles de profesionales    |
+| Analytics    | Las cinco tablas de metricas                                     | Eventos de booking, core, payment y marketplace                                                                                       |
 
 ### 8.3 No compartir base de datos
 
@@ -607,7 +608,8 @@ suficiente para lo que hace —dejar de castigar a un servicio caído— y evita
 el corte dependa de Redis.
 
 Cuenta como fallo tanto el 5xx del backend como el timeout y el error de red. El
-gateway los traduce a 502, 504 y 503 respectivamente.
+5xx llega al cliente tal cual lo respondio el servicio; el timeout sale como 504
+y el error de red como 503.
 
 Lo que es culpa de la petición no cuenta como fallo. El 4xx del backend es una
 respuesta normal del servicio. Los rechazos del propio gateway (cabeceras, subida
