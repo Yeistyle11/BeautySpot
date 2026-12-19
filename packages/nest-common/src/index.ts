@@ -106,6 +106,12 @@ export {
 } from "./decorators/es-fecha-sola.decorator";
 export { CatalogoTenantService } from "./database/catalogo-tenant.service";
 export type { EntidadDeCatalogo } from "./database/catalogo-tenant.service";
+export {
+  MAXIMO_A_REORDENAR,
+  PosicionEnCatalogoDto,
+  ReordenarCatalogoDto,
+  paginacionDeCatalogo,
+} from "./database/catalogo.dto";
 export { TenantCrudService } from "./database/tenant-crud.service";
 export type { EntidadDeNegocio } from "./database/tenant-crud.service";
 export { rechazarSiOtroGuardoAntes } from "./database/edicion-simultanea";

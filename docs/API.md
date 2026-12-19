@@ -493,12 +493,18 @@ acabe de guardar. Sin él se escribe sin cotejar, como siempre.
 | ------ | -------------------------- | ----------------------------------------------------- |
 | POST   | `/`                        | OWNER, ADMIN, SUPER_ADMIN                             |
 | GET    | `/`                        | OWNER, ADMIN, SUPER_ADMIN, PROFESSIONAL, RECEPTIONIST |
-| GET    | `/:id`                     | OWNER, ADMIN, SUPER_ADMIN                             |
+| GET    | `/:id`                     | OWNER, ADMIN, SUPER_ADMIN, PROFESSIONAL, RECEPTIONIST |
 | PATCH  | `/:id`                     | OWNER, ADMIN, SUPER_ADMIN                             |
 | DELETE | `/:id`                     | OWNER, ADMIN, SUPER_ADMIN                             |
 | PATCH  | `/:id/toggle`              | OWNER, ADMIN, SUPER_ADMIN                             |
-| PATCH  | `/:id/professionals-count` | OWNER, ADMIN, SUPER_ADMIN                             |
+| GET    | `/:id/professionals-count` | OWNER, ADMIN, SUPER_ADMIN                             |
 | POST   | `/reorder`                 | OWNER, ADMIN, SUPER_ADMIN                             |
+
+Las dos categorías (de servicio y de profesional) se listan enteras sin
+`page`/`limit`; con alguno de los dos, paginadas como cualquier otro listado
+(página hasta 1000, límite hasta 100) y siempre en el orden del negocio.
+`POST /reorder` recibe `{ items: [{ id, sortOrder }] }`, hasta 500 elementos y
+sin ids repetidos; si alguno no es del negocio responde 404 y no reordena nada.
 
 ### Clientes — `/api/v1/core/clients`
 

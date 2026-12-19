@@ -19,8 +19,9 @@ export class ProfessionalService extends BaseEntity {
     nullable: true,
     name: "custom_price",
   })
-  customPrice!: number;
-  @Column({ nullable: true, name: "custom_duration" }) customDuration!: number;
+  customPrice!: number | null;
+  @Column({ type: "int", nullable: true, name: "custom_duration" })
+  customDuration!: number | null;
 
   @ManyToOne(() => Professional, { onDelete: "CASCADE" })
   @JoinColumn({ name: "professional_id" })

@@ -19,6 +19,7 @@ import {
   type ProfessionalUpdatedPayload,
 } from "@beautyspot/event-types";
 import { Repository, DataSource, EntityManager } from "typeorm";
+import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import { Professional } from "../../entities/professional.entity";
 import { CategoriesService } from "../categories/categories.service";
 import { ProfessionalService } from "../../entities/professional-service.entity";
@@ -123,7 +124,12 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
         if (!actual) throw new NotFoundException("Profesional no encontrado");
         rechazarSiOtroGuardoAntes(actual.updatedAt, updatedAtEsperado);
       }
-      await repo.update({ id, businessId }, data as never);
+      // `Partial<Professional>` incluye sus relaciones y métodos, que `update`
+      // no admite; lo que llega son solo columnas, validadas por el DTO.
+      await repo.update(
+        { id, businessId },
+        data as QueryDeepPartialEntity<Professional>
+      );
       const guardado = await repo.findOne({ where: { id, businessId } });
       if (!guardado) throw new NotFoundException("Profesional no encontrado");
 
@@ -194,8 +200,8 @@ export class ProfessionalsService extends TenantCrudService<Professional> {
     });
     const ps = this.psRepo.create({
       ...(existente ?? { professionalId, serviceId }),
-      customPrice: customPrice ?? (null as unknown as number),
-      customDuration: customDuration ?? (null as unknown as number),
+      customPrice: customPrice ?? null,
+      customDuration: customDuration ?? null,
     });
 
     return this.psRepo.save(ps).catch((error: unknown) => {
