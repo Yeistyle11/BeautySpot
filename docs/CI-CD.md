@@ -115,16 +115,16 @@ runs, así que exigirlos por nombre dejaría el check ausente y bloquearía el m
 
 ## Protección de `main`
 
-`main` tiene bloqueados el force-push y el borrado, y **no exige checks ni
-reviews** (`enforce_admins` desactivado): con un check requerido, el dueño del
-repositorio tendría que usar el _bypass_ en cada merge propio. El job `ci` es,
-por tanto, informativo. Para exigirlo:
+`main` exige el check `ci`, publicado por GitHub Actions: un PR no se fusiona
+hasta que ese job termina en verde. Además tiene bloqueados el force-push y el
+borrado, y no exige reviews. `enforce_admins` está desactivado, así que el dueño
+del repositorio puede fusionar con `ci` en rojo marcando el _bypass_; queda como
+decisión explícita, no por descuido.
+
+Para ver la configuración:
 
 ```bash
-curl -X PUT -H "Authorization: Bearer $TOKEN" \
-  -d '{"required_status_checks":{"strict":false,"contexts":["ci"]},
-       "enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null}' \
-  https://api.github.com/repos/Yeistyle11/BeautySpot/branches/main/protection
+gh api repos/Yeistyle11/BeautySpot/branches/main/protection
 ```
 
 ## Coste
