@@ -1965,6 +1965,9 @@ Grupos por causa raíz:
 
 ## Tablero
 
+Además de los estados de siempre, ⏸️ marca un hallazgo aceptado sin corregir
+por decisión del usuario; la razón está en «Decisiones tomadas».
+
 | ID     | Sev     | Grupo | Módulo       | Causa                                                          | Esfuerzo | Estado |
 | ------ | ------- | ----- | ------------ | -------------------------------------------------------------- | -------- | ------ |
 | BS-115 | Crítica | G10   | Eventos      | Consumidor que falla reencola en bucle; la DLX nunca se usa    | S        | ✅     |
@@ -2024,7 +2027,7 @@ Grupos por causa raíz:
 | BS-169 | Media   | G17   | Operación    | Contenedores como root y sin límites de recursos               | S        | ✅     |
 | BS-170 | Media   | G17   | Operación    | Nada impide arrancar sin migrar                                | S        | ✅     |
 | BS-171 | Media   | G17   | Operación    | El health del gateway da 200 degradado y sin Redis             | S        | ✅     |
-| BS-172 | Media   | G17   | Operación    | Build no reproducible; cadena de suministro sin vigilar        | M        | 🟨     |
+| BS-172 | Media   | G17   | Operación    | Build no reproducible; cadena de suministro sin vigilar        | M        | ✅     |
 | BS-173 | Media   | G17   | Operación    | Sin procedimiento de rotación de secretos                      | S        | ✅     |
 | BS-174 | Baja    | G17   | Operación    | Imágenes sin fijar, corte al desplegar, Caddyfile fuera        | XS       | ✅     |
 | BS-175 | Alta    | G18   | Tests        | Nadie prueba el aislamiento entre negocios con datos reales    | L        | ✅     |
@@ -2034,7 +2037,7 @@ Grupos por causa raíz:
 | BS-179 | Media   | G18   | Tests        | Asserts débiles y tests que dependen del reloj                 | S        | ✅     |
 | BS-180 | Media   | G19   | Código       | Servicios dios y controladores de categorías clonados          | M        | ✅     |
 | BS-181 | Media   | G19   | Docs         | Documentos 🟢 que contradicen el código                        | XS       | ✅     |
-| BS-182 | Media   | G19   | Arquitectura | Acoplamiento síncrono en ciclo (core↔booking, core↔auth)       | M        | ❓     |
+| BS-182 | Media   | G19   | Arquitectura | Acoplamiento síncrono en ciclo (core↔booking, core↔auth)       | M        | ⏸️     |
 | BS-183 | Baja    | G19   | Frontend     | Descarga de PDF, `window.open`, `key={index}`, settings        | S        | ✅     |
 
 ## Decisiones tomadas
@@ -2091,20 +2094,13 @@ Grupos por causa raíz:
 | BS-120 | `mandatory`: un evento sin cola es un fallo que reintenta el outbox y acaba en DEAD, en vez de darse por publicado                    |
 | BS-180 | Se separan los contratos internos de booking; payments y clients se quedan enteros: son una sola entidad con su ciclo de vida         |
 | BS-183 | La clave de cada tramo de horario vive en el panel y no se envía; settings comparte un manejador de guardado y no se parte más        |
+| BS-182 | Se acepta: las dos llamadas de core a booking fallan con un error claro, y replicar quién atendió a quién cuesta más que lo que evita |
+| BS-174 | RabbitMQ 4.4.2: las colas clásicas se pasan al formato 2 antes del salto, o la 4.x las arranca vacías                                 |
+| BS-172 | Las imágenes se publican en GHCR solo desde un tag que pasó la CI entera; construir en el servidor sigue siendo posible               |
 
 ## Pendiente de decidir
 
-- **BS-182:** core llama a booking para borrar un profesional (si tiene
-  historial) y para la lista de clientes de un profesional; booking llama a
-  core para casi todo. Las dos llamadas de core fallan cerradas y el resto en
-  abierto donde se puede. Romper el ciclo pide replicar en core, por eventos,
-  quién ha atendido a quién, con una carga inicial desde booking.
-- **BS-172 (resto):** desplegar la imagen que validó CI exige un registro
-  (GHCR): CI publica las 9 imágenes por versión y el VPS las descarga en vez
-  de construirlas. Pide un token de lectura en el servidor.
-- **BS-174 (resto):** subir RabbitMQ a 4.x. El procedimiento está en DEPLOY.md
-  §8; falta probarlo con Docker en desarrollo y elegir cuándo hacerlo en la
-  demo.
+Nada en esta campaña.
 
 ## Detalle
 
@@ -2291,7 +2287,7 @@ Grupos por causa raíz:
   - El cierre de caja sin nombres y la ficha sin cumpleaños se aceptan (ver
     decisiones).
 
-### G17 · Operación (BS-164…BS-171, BS-173, BS-174 ✅, BS-172 🟨)
+### G17 · Operación (BS-164…BS-174) ✅
 
 - **Copias (BS-164):** `infra/backup/backup.sh` vuelca las 7 bases con
   `pg_dump -Fc` y empaqueta `media_data`. Lo sube cifrado con restic a un
@@ -2354,7 +2350,10 @@ contents: read`; `npm audit --omit=dev --audit-level=critical` corre en
     ningún `require` cae fuera de producción, el standalone sirve AVIF y
     nodemailer entrega contra un SMTP de prueba. Las imágenes no se han
     construido: Docker estaba apagado, lo hará el job `docker-build` de CI.
-  - Queda desplegar la imagen que validó CI (ver «Pendiente de decidir»).
+  - Un tag `v*.*.*` pasa la CI entera y el job `publicar` sube las 9 imágenes
+    a GHCR. El compose de producción toma el prefijo de `IMAGENES`
+    (`beautyspot` para construir en el servidor). Sin probar contra GHCR:
+    hace falta empujar un tag.
 - **Secretos (BS-173):**
   - `JWT_SECRET`, `JWT_REFRESH_SECRET` e `INTERNAL_API_SECRET` aceptan un
     `<SECRETO>_ANTERIOR`: se firma con el actual y se acepta también el
@@ -2369,8 +2368,16 @@ contents: read`; `npm audit --omit=dev --audit-level=critical` corre en
   - `stop_grace_period` puesto, y el relay del outbox deja de reclamar al
     parar y espera al sondeo en curso, hasta 20 s.
   - La contraseña de Redis ya no va en el healthcheck.
-  - Postgres 16.16, Redis 7.4.12 y RabbitMQ 3.13.7, los mismos en los tres
+  - Postgres 16.16, Redis 7.4.12 y RabbitMQ 4.4.2, los mismos en los tres
     compose y en CI. DEPLOY.md §8 explica cómo subir de versión mayor.
+  - RabbitMQ 4 se ensayó sobre un volumen de la 3.13 con colas y mensajes: sin
+    pasar antes las colas clásicas al formato 2 (una política), la 4.x las
+    arranca vacías. Con la política conserva colas, argumentos y mensajes, y
+    los tests de integración de los ocho servicios pasan contra ella.
+  - El broker tiene `hostname` fijo, porque guarda sus datos en
+    `rabbit@<hostname>` y cada recreación del contenedor arrancaba un nodo
+    vacío. `infra/docker/rabbitmq/memoria.conf` le da sus 512 MB: calculaba el
+    umbral sobre la RAM de la máquina.
   - `infra/caddy/Caddyfile` versionado y DEPLOY.md §6 con la lista del
     servidor (cortafuegos, SSH con clave, parches automáticos).
 
@@ -2474,7 +2481,7 @@ password }` y la contraseña elegida sustituye a la del alta; el token se
   mensaje y el código de su sobre. Lo demás sigue siendo 503. El texto técnico
   (servicio, estado, ruta) queda en `message` para los logs.
 
-### G19 · Código y documentación (BS-180, BS-181, BS-183 ✅, BS-182 ❓)
+### G19 · Código y documentación (BS-180, BS-181, BS-183 ✅, BS-182 ⏸️)
 
 - **Categorías (BS-180):** las de servicio y de profesional paginan con
   `paginacionDeCatalogo` (página y límite acotados, sin `NaN`) y reordenan con
@@ -2490,4 +2497,8 @@ password }` y la contraseña elegida sustituye a la del alta; el token se
 - **Panel (BS-183):** la descarga de PDF hace clic con el enlace en el
   documento y revoca la URL al minuto; «Ver perfil público» con `noopener` y
   slug codificado; los tramos del horario llevan clave propia.
-- **Pendiente:** BS-182 (ver «Pendiente de decidir»).
+- **Acoplamiento (BS-182), aceptado:** core llama a booking para borrar un
+  profesional (si tiene historial) y para la lista de clientes de un
+  profesional; booking llama a core para casi todo. Las dos llamadas de core
+  fallan cerradas y con un error claro. Romperlo pediría replicar en core, por
+  eventos, quién ha atendido a quién, con una carga inicial desde booking.
