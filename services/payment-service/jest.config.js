@@ -5,10 +5,17 @@ module.exports = {
   rootDir: ".",
   testRegex: ".*\.spec\.ts$",
   transform: {
+    // Las dependencias de pdfkit (fontkit y compañía) solo se publican como
+    // ESM, que el cargador de Jest no admite: se pasan a CommonJS sin
+    // comprobar tipos.
+    "node_modules/.+\.js$": [
+      "ts-jest",
+      { tsconfig: { allowJs: true }, isolatedModules: true },
+    ],
     "^.+\.(t|j)s$": "ts-jest",
   },
   transformIgnorePatterns: [
-    "node_modules/(?!(uuid|glob|path-scurry|lru-cache|minipass|rimraf|brace-expansion|@nestjs|@nestjs|@golevelup|@beautyspot))",
+    "node_modules/(?!(uuid|glob|path-scurry|lru-cache|minipass|rimraf|brace-expansion|@nestjs|@nestjs|@golevelup|@beautyspot|fontkit|@noble/ciphers|brotli|dfa|restructure|unicode-properties|unicode-trie|linebreak|png-js))",
   ],
   collectCoverageFrom: [
     "src/**/*.(t|j)s",
@@ -35,6 +42,10 @@ module.exports = {
       "<rootDir>/../../packages/shared-constants/src",
     "^@beautyspot/nest-common$": "<rootDir>/../../packages/nest-common/src",
     "^@/(.*)$": "<rootDir>/$1",
+    // La variante de Node lee sus datos con import.meta, que no se puede pasar
+    // a CommonJS; la de navegador trae los mismos datos dentro del código.
+    "^#binary-trie$":
+      "<rootDir>/../../node_modules/unicode-properties/binaryTrie.browser.js",
   },
   setupFilesAfterEnv: ["<rootDir>/src/test/setup.ts"],
 };
