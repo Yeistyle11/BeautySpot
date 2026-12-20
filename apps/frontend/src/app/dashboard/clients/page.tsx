@@ -218,7 +218,7 @@ export default function ClientsPage() {
 
       <div className="mb-4">
         <div className="relative max-w-sm">
-          <Search className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             aria-label="Buscar cliente"
@@ -231,7 +231,7 @@ export default function ClientsPage() {
       </div>
 
       {isEmptySearch && (
-        <p className="text-muted-foreground py-8 text-center">
+        <p className="py-8 text-center text-muted-foreground">
           No se encontraron clientes para &quot;{search}&quot;
         </p>
       )}
@@ -317,7 +317,7 @@ export default function ClientsPage() {
             <div className="flex items-start justify-between">
               <div className="flex min-w-0 items-center gap-3 sm:gap-4">
                 <Avatar className="h-12 w-12 shrink-0 sm:h-16 sm:w-16">
-                  <AvatarFallback className="bg-info-soft text-info-soft-foreground text-2xl font-bold">
+                  <AvatarFallback className="bg-info-soft text-2xl font-bold text-info-soft-foreground">
                     {selectedClient.name.charAt(0)}
                   </AvatarFallback>
                 </Avatar>
@@ -327,7 +327,7 @@ export default function ClientsPage() {
                   </h3>
                   <div className="mt-1 space-y-0.5">
                     {selectedClient.email && (
-                      <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
+                      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                         <Mail className="h-3 w-3 shrink-0" />
                         <span className="break-all">
                           {selectedClient.email}
@@ -335,7 +335,7 @@ export default function ClientsPage() {
                       </p>
                     )}
                     {selectedClient.phone && (
-                      <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
+                      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                         <Phone className="h-3 w-3" />
                         {selectedClient.phone}
                       </p>
@@ -346,9 +346,9 @@ export default function ClientsPage() {
             </div>
 
             {selectedClient.loyaltyPoints > 0 && (
-              <div className="bg-warning-soft flex items-center gap-2 rounded-lg p-3">
-                <Award className="text-warning-soft-foreground h-5 w-5" />
-                <span className="text-warning-soft-foreground font-medium">
+              <div className="flex items-center gap-2 rounded-lg bg-warning-soft p-3">
+                <Award className="h-5 w-5 text-warning-soft-foreground" />
+                <span className="font-medium text-warning-soft-foreground">
                   {selectedClient.loyaltyPoints} puntos de fidelidad
                 </span>
               </div>
@@ -382,7 +382,7 @@ export default function ClientsPage() {
               {loadingDetail ? (
                 <LoadingState recurso="el historial" />
               ) : (clientAppointments ?? []).length === 0 ? (
-                <p className="text-muted-foreground text-sm">
+                <p className="text-sm text-muted-foreground">
                   No hay citas registradas
                 </p>
               ) : (
@@ -398,7 +398,7 @@ export default function ClientsPage() {
                             .map((s) => s.serviceName)
                             .join(", ")}
                         </p>
-                        <p className="text-muted-foreground text-xs">
+                        <p className="text-xs text-muted-foreground">
                           {formatDate(a.date)} · {formatTime(a.startTime)}
                         </p>
                       </div>

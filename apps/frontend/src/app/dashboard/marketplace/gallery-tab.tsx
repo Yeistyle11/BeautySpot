@@ -31,7 +31,7 @@ export function GalleryTab({
   const [aQuitar, setAQuitar] = useState<number | null>(null);
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-lg">
@@ -50,7 +50,7 @@ export function GalleryTab({
       </CardHeader>
       <CardContent>
         {gallery.length === 0 ? (
-          <div className="text-muted-foreground py-8 text-center">
+          <div className="py-8 text-center text-muted-foreground">
             <Camera className="mx-auto h-12 w-12 opacity-20" />
             <p className="mt-2">
               Agrega fotos para hacer tu perfil más atractivo
@@ -61,7 +61,7 @@ export function GalleryTab({
             {gallery.map((img, i) => (
               <div
                 key={`${img.url}-${i}`}
-                className="bg-muted group relative aspect-square overflow-hidden rounded-lg border"
+                className="group relative aspect-square overflow-hidden rounded-lg border bg-muted"
               >
                 {img.url ? (
                   <Image
@@ -74,7 +74,7 @@ export function GalleryTab({
                   />
                 ) : (
                   <div className="flex h-full items-center justify-center">
-                    <ImageIcon className="text-muted-foreground h-8 w-8 opacity-30" />
+                    <ImageIcon className="h-8 w-8 text-muted-foreground opacity-30" />
                   </div>
                 )}
                 {canEdit && (

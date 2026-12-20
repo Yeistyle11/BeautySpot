@@ -58,12 +58,12 @@ export function GuestDetailsStep({
     onGuestChange({ ...guest, ...patch });
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle>Tus datos</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="bg-muted space-y-1 rounded-lg p-3 text-sm">
+        <div className="space-y-1 rounded-lg bg-muted p-3 text-sm">
           <p>
             <span className="font-medium">Servicios:</span>{" "}
             {selectedServices.map((s) => s.name).join(", ")}
@@ -92,15 +92,15 @@ export function GuestDetailsStep({
         </div>
 
         {user ? (
-          <div className="bg-primary/5 flex items-center gap-3 rounded-lg border p-4">
-            <div className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+          <div className="flex items-center gap-3 rounded-lg border bg-primary/5 p-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
               <User className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <p className="break-words font-medium">
                 Reservando como {user.name}
               </p>
-              <p className="text-muted-foreground break-all text-sm">
+              <p className="break-all text-sm text-muted-foreground">
                 {user.email}
               </p>
             </div>
@@ -117,7 +117,7 @@ export function GuestDetailsStep({
             </Field>
             {/* Uno de los dos, no los dos: es la via por la que el negocio
                 confirma la cita y avisa si algo cambia. */}
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground">
               Déjanos al menos una forma de avisarte: correo o teléfono.
             </p>
             <Field label="Email">
@@ -140,7 +140,7 @@ export function GuestDetailsStep({
         )}
 
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}

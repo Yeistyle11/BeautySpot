@@ -71,7 +71,7 @@ export function GalleryLightbox({
               type="button"
               onClick={anterior}
               aria-label="Foto anterior"
-              className="focus-visible:ring-ring absolute left-2 z-10 rounded-full bg-black/40 p-2 text-white/80 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 sm:left-4"
+              className="absolute left-2 z-10 rounded-full bg-black/40 p-2 text-white/80 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:left-4"
             >
               <ChevronLeft className="h-8 w-8" />
             </button>
@@ -91,7 +91,7 @@ export function GalleryLightbox({
               type="button"
               onClick={siguiente}
               aria-label="Foto siguiente"
-              className="focus-visible:ring-ring absolute right-2 z-10 rounded-full bg-black/40 p-2 text-white/80 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 sm:right-4"
+              className="absolute right-2 z-10 rounded-full bg-black/40 p-2 text-white/80 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:right-4"
             >
               <ChevronRight className="h-8 w-8" />
             </button>
@@ -99,7 +99,7 @@ export function GalleryLightbox({
 
           <DialogPrimitive.Close
             aria-label="Cerrar galería"
-            className="focus-visible:ring-ring absolute right-4 top-4 rounded-full p-2 text-white/70 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2"
+            className="absolute right-4 top-4 rounded-full p-2 text-white/70 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-6 w-6" />
           </DialogPrimitive.Close>

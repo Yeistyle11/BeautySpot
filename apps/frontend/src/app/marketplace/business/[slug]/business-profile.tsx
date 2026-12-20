@@ -134,7 +134,7 @@ export default function BusinessProfile({
 
   if (!profile) {
     return (
-      <div className="text-muted-foreground flex min-h-screen flex-col items-center justify-center gap-4">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 text-muted-foreground">
         <Scissors className="h-16 w-16 opacity-20" />
         <p className="text-lg font-medium">Negocio no encontrado</p>
         <Link href="/marketplace" className="text-primary hover:underline">
@@ -164,10 +164,10 @@ export default function BusinessProfile({
   const websiteHref = hrefSeguro(profile.socialLinks?.website);
 
   return (
-    <div className="bg-background min-h-screen">
+    <div className="min-h-screen bg-background">
       {/* En movil el nombre ocupa mas lineas: la portada crece hacia abajo en
           vez de que el bloque suba y tape «Volver». */}
-      <div className="from-primary/30 to-primary/10 relative flex min-h-72 flex-col justify-end bg-gradient-to-br pt-16 sm:block sm:h-80 sm:min-h-0 sm:pt-0">
+      <div className="relative flex min-h-72 flex-col justify-end bg-gradient-to-br from-primary/30 to-primary/10 pt-16 sm:block sm:h-80 sm:min-h-0 sm:pt-0">
         {coverImg && (
           <Image
             src={coverImg}
@@ -210,10 +210,10 @@ export default function BusinessProfile({
                   width={80}
                   height={80}
                   unoptimized={imageUnoptimized(profile.logo)}
-                  className="shadow-flat h-16 w-16 shrink-0 rounded-2xl border-4 border-white object-cover sm:h-20 sm:w-20"
+                  className="h-16 w-16 shrink-0 rounded-2xl border-4 border-white object-cover shadow-flat sm:h-20 sm:w-20"
                 />
               ) : (
-                <div className="bg-primary text-primary-foreground shadow-flat flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-4 border-white text-2xl font-bold sm:h-20 sm:w-20 sm:text-3xl">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-4 border-white bg-primary text-2xl font-bold text-primary-foreground shadow-flat sm:h-20 sm:w-20 sm:text-3xl">
                   {profile.name.charAt(0)}
                 </div>
               )}
@@ -236,7 +236,7 @@ export default function BusinessProfile({
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/80">
                   {Number(profile.rating) > 0 && (
                     <span className="flex items-center gap-1">
-                      <Star className="fill-rating text-rating h-4 w-4" />
+                      <Star className="h-4 w-4 fill-rating text-rating" />
                       <span className="font-semibold text-white">
                         {Number(profile.rating).toFixed(1)}
                       </span>
@@ -260,7 +260,7 @@ export default function BusinessProfile({
               <Button
                 asChild
                 size="lg"
-                className="text-primary shadow-flat hidden bg-white hover:bg-white/90 sm:flex"
+                className="hidden bg-white text-primary shadow-flat hover:bg-white/90 sm:flex"
               >
                 <Link href={`/marketplace/business/${slug}/book`}>
                   <Calendar className="mr-2 h-4 w-4" />
@@ -371,7 +371,7 @@ export default function BusinessProfile({
                 href={instagramHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-muted hover:bg-muted/80 flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors"
+                className="flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm transition-colors hover:bg-muted/80"
               >
                 <Instagram className="h-4 w-4" />
                 Instagram
@@ -382,7 +382,7 @@ export default function BusinessProfile({
                 href={websiteHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-muted hover:bg-muted/80 flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors"
+                className="flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm transition-colors hover:bg-muted/80"
               >
                 <ExternalLink className="h-4 w-4" />
                 Sitio web
@@ -391,15 +391,15 @@ export default function BusinessProfile({
           </div>
         )}
 
-        <div className="from-primary to-primary/80 text-primary-foreground mb-8 rounded-2xl bg-gradient-to-r p-8 text-center">
+        <div className="mb-8 rounded-2xl bg-gradient-to-r from-primary to-primary/80 p-8 text-center text-primary-foreground">
           <h3 className="text-2xl font-bold">Listo para tu próxima cita?</h3>
-          <p className="text-primary-foreground/80 mt-2">
+          <p className="mt-2 text-primary-foreground/80">
             Agenda en segundos, sin necesidad de crear una cuenta
           </p>
           <Button
             asChild
             size="lg"
-            className="text-primary mt-4 bg-white hover:bg-white/90"
+            className="mt-4 bg-white text-primary hover:bg-white/90"
           >
             <Link href={`/marketplace/business/${slug}/book`}>
               <Calendar className="mr-2 h-4 w-4" />

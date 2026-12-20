@@ -50,13 +50,13 @@ export function ReviewsTab({
   const [aQuitar, setAQuitar] = useState<Review | null>(null);
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Reseñas ({reviews.length})</CardTitle>
       </CardHeader>
       <CardContent>
         {reviews.length === 0 ? (
-          <div className="text-muted-foreground py-8 text-center">
+          <div className="py-8 text-center text-muted-foreground">
             <Star className="mx-auto h-12 w-12 opacity-20" />
             <p className="mt-2">Aún no tienes reseñas</p>
           </div>
@@ -76,7 +76,7 @@ export function ReviewsTab({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <RatingStars rating={review.rating} />
-                      <span className="text-muted-foreground text-sm">
+                      <span className="text-sm text-muted-foreground">
                         {new Date(review.createdAt).toLocaleDateString("es-CO")}
                       </span>
                     </div>
@@ -118,8 +118,8 @@ export function ReviewsTab({
                   )}
 
                   {review.response && !editando ? (
-                    <div className="bg-muted/50 rounded-lg p-3">
-                      <p className="text-muted-foreground mb-1 text-xs font-medium">
+                    <div className="rounded-lg bg-muted/50 p-3">
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">
                         Tu respuesta:
                       </p>
                       <p className="text-sm">{review.response}</p>

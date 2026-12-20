@@ -63,7 +63,7 @@ export function ProfessionalsTable({
   const diferencia =
     ingresosDelPeriodo === undefined ? 0 : ingresosDelPeriodo - atendido;
   return (
-    <Card className="shadow-flat border-0 lg:col-span-2">
+    <Card className="border-0 shadow-flat lg:col-span-2">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <UserRound className="h-5 w-5" />
@@ -72,7 +72,7 @@ export function ProfessionalsTable({
       </CardHeader>
       <CardContent>
         {filas.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             Nadie atendió citas en el periodo.
           </p>
         ) : (
@@ -101,7 +101,7 @@ export function ProfessionalsTable({
           </TablaDeRegistros>
         )}
         {filas.length > 0 && Math.abs(diferencia) >= 1 && (
-          <p className="text-muted-foreground mt-3 text-sm">
+          <p className="mt-3 text-sm text-muted-foreground">
             El equipo suma {formatCurrency(atendido)} en citas atendidas y en el
             periodo se cobraron {formatCurrency(ingresosDelPeriodo ?? 0)}. La
             diferencia ({formatCurrency(Math.abs(diferencia))}) sale de cobros

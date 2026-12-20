@@ -6,10 +6,10 @@ import { SearchX } from "lucide-react";
 export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
-      <SearchX className="text-muted-foreground h-10 w-10" />
+      <SearchX className="h-10 w-10 text-muted-foreground" />
       <div>
         <h1 className="text-xl font-semibold">Página no encontrada</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
+        <p className="mt-1 text-sm text-muted-foreground">
           La página que buscas no existe o fue movida.
         </p>
       </div>

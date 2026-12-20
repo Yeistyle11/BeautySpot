@@ -40,8 +40,7 @@ export function rutasConParametros(
   for (const modulo of app.get(ModulesContainer).values()) {
     for (const envoltorio of modulo.controllers.values()) {
       const clase = envoltorio.metatype as
-        | (new (...a: unknown[]) => unknown)
-        | null;
+        (new (...a: unknown[]) => unknown) | null;
       if (!clase) continue;
       if (marcada(IS_INTERNAL_KEY, clase) || marcada(IS_PUBLIC_KEY, clase))
         continue;

@@ -73,15 +73,15 @@ export function ConfirmDialog({
           </p>
         )}
         {seConserva && (
-          <p className="text-muted-foreground text-sm">{seConserva}</p>
+          <p className="text-sm text-muted-foreground">{seConserva}</p>
         )}
         {children && (
-          <div className="text-muted-foreground text-sm">{children}</div>
+          <div className="text-sm text-muted-foreground">{children}</div>
         )}
         {error && (
           <p
             role="alert"
-            className="text-destructive bg-destructive/10 rounded-lg p-3 text-sm"
+            className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
           >
             {error}
           </p>

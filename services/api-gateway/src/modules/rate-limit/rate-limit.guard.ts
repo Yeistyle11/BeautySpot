@@ -286,8 +286,7 @@ export class RateLimitGuard implements CanActivate {
    */
   private identidadDelInvitado(request: Request): string | null {
     const body = request.body as
-      | { guestEmail?: unknown; guestPhone?: unknown }
-      | undefined;
+      { guestEmail?: unknown; guestPhone?: unknown } | undefined;
     if (!body) return null;
 
     if (typeof body.guestEmail === "string" && body.guestEmail.trim()) {

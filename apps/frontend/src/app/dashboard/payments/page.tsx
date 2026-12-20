@@ -329,7 +329,7 @@ export default function PaymentsPage() {
         </div>
         {/* En movil las dos fechas se reparten el ancho. */}
         <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-sm md:flex md:w-auto">
-          <Calendar className="text-muted-foreground hidden h-4 w-4 md:block" />
+          <Calendar className="hidden h-4 w-4 text-muted-foreground md:block" />
           <Input
             type="date"
             value={dateFrom}

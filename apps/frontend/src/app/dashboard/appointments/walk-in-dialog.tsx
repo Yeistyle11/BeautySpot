@@ -90,12 +90,12 @@ export function WalkInDialog({
     >
       <form id="walk-in" onSubmit={onSubmit} className="space-y-4">
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
 
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Queda como atendida, con sus puntos, y cuenta en los informes del día.
         </p>
 
@@ -159,8 +159,8 @@ export function WalkInDialog({
                   aria-pressed={elegido}
                   className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
                     elegido
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-input hover:border-primary"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-input bg-background text-muted-foreground hover:border-primary"
                   }`}
                 >
                   {s.name} — {formatCurrency(s.price)}
@@ -168,7 +168,7 @@ export function WalkInDialog({
               );
             })}
             {services.length === 0 && (
-              <p className="text-muted-foreground text-sm">
+              <p className="text-sm text-muted-foreground">
                 No hay servicios disponibles
               </p>
             )}
@@ -189,7 +189,7 @@ export function WalkInDialog({
               <p className="text-sm font-medium" id="walkin-cobrar">
                 Cobrar ahora
               </p>
-              <p className="text-muted-foreground text-xs">
+              <p className="text-xs text-muted-foreground">
                 {/* Cobrar sin cita deja el cobro desligado del servicio y del
                     profesional, que es de donde salen las métricas. */}
                 Deja el cobro ligado a lo que se hizo y a quién lo hizo.

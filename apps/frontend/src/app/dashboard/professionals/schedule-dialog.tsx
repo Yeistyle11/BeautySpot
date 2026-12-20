@@ -70,7 +70,7 @@ export function ScheduleDialog({
     >
       <div className="space-y-4">
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
@@ -139,7 +139,7 @@ export function ScheduleDialog({
                     </Button>
                   </div>
                 ) : (
-                  <span className="text-muted-foreground mt-1 text-sm">
+                  <span className="mt-1 text-sm text-muted-foreground">
                     No disponible
                   </span>
                 )}

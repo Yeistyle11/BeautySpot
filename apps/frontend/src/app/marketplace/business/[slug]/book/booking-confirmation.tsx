@@ -47,14 +47,14 @@ export function BookingConfirmation({
 }: BookingConfirmationProps) {
   return (
     <div className="mx-auto max-w-lg px-4 py-16 text-center">
-      <div className="bg-success-soft text-success-soft-foreground mx-auto flex h-20 w-20 items-center justify-center rounded-full">
+      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-success-soft text-success-soft-foreground">
         <CheckCircle className="h-10 w-10" />
       </div>
       <h1 className="mt-6 text-2xl font-bold">Tu cita ha sido reservada</h1>
-      <p className="text-muted-foreground mt-2 break-words">
+      <p className="mt-2 break-words text-muted-foreground">
         {avisoDeContacto(contacto)}
       </p>
-      <Card className="shadow-flat mt-6 border-0 text-left">
+      <Card className="mt-6 border-0 text-left shadow-flat">
         <CardContent className="space-y-2 p-6">
           <p className="text-sm">
             <span className="font-medium">Negocio:</span> {businessName}

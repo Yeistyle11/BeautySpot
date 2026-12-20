@@ -134,8 +134,8 @@ export default function NotificationsPage() {
                   registro. */}
               <CeldaDeTabla className="w-full md:w-auto">
                 <div className="flex items-start gap-3">
-                  <div className="bg-primary/10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
-                    <Bell className="text-primary h-4 w-4" aria-hidden />
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                    <Bell className="h-4 w-4 text-primary" aria-hidden />
                   </div>
                   <div className="min-w-0">
                     <p
@@ -146,10 +146,10 @@ export default function NotificationsPage() {
                     >
                       {n.title}
                     </p>
-                    <p className="text-muted-foreground mt-0.5 break-words text-sm">
+                    <p className="mt-0.5 break-words text-sm text-muted-foreground">
                       {n.message}
                     </p>
-                    <p className="text-muted-foreground mt-1 text-xs md:hidden">
+                    <p className="mt-1 text-xs text-muted-foreground md:hidden">
                       {formatDate(n.createdAt)}
                       {!n.read && " · Nuevo"}
                     </p>

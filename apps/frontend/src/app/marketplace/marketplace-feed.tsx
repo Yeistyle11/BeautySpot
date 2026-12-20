@@ -126,18 +126,18 @@ export default function MarketplaceFeed({
   }, [busquedaDiferida, universo]);
 
   return (
-    <div className="from-background to-muted/30 min-h-screen bg-gradient-to-b">
-      <div className="from-primary/10 via-background to-primary/5 relative overflow-hidden bg-gradient-to-br">
+    <div className="min-h-screen bg-gradient-to-b from-background to-muted/30">
+      <div className="relative overflow-hidden bg-gradient-to-br from-primary/10 via-background to-primary/5">
         <div className="mx-auto max-w-6xl px-4 py-8 pb-8 sm:py-16 sm:pb-10">
           <div className="text-center">
-            <div className="bg-primary/10 text-primary mb-4 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
               <Sparkles className="h-4 w-4" />
               Descubre tu próximo lugar favorito
             </div>
             <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
               Beauty<span className="text-primary">Spot</span>
             </h1>
-            <p className="text-muted-foreground mx-auto mt-3 max-w-lg text-base sm:text-lg">
+            <p className="mx-auto mt-3 max-w-lg text-base text-muted-foreground sm:text-lg">
               Explora los mejores centros de belleza, salones y spas. Encuentra,
               compara y agenda tu cita en segundos.
             </p>
@@ -145,12 +145,12 @@ export default function MarketplaceFeed({
 
           <div className="mx-auto mt-8 max-w-xl">
             <div className="relative">
-              <Search className="text-muted-foreground absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2" />
+              <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="search"
                 aria-label="Buscar negocios por nombre, ciudad o tipo"
                 placeholder="Buscar por nombre, ciudad o tipo..."
-                className="border-muted bg-background/80 shadow-flat h-12 pl-12 text-base backdrop-blur"
+                className="h-12 border-muted bg-background/80 pl-12 text-base shadow-flat backdrop-blur"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -163,7 +163,7 @@ export default function MarketplaceFeed({
               <button
                 onClick={() => escribirEnLaUrl(busquedaDiferida, null, true)}
                 aria-pressed={!activeCategory}
-                className={`focus-visible:ring-ring rounded-full px-4 py-2 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 [@media(pointer:coarse)]:min-h-11 ${
+                className={`rounded-full px-4 py-2 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 ${
                   !activeCategory
                     ? "bg-primary text-primary-foreground shadow-flat"
                     : "bg-muted/60 text-muted-foreground hover:bg-muted"
@@ -182,7 +182,7 @@ export default function MarketplaceFeed({
                     )
                   }
                   aria-pressed={activeCategory === cat.id}
-                  className={`focus-visible:ring-ring inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 [@media(pointer:coarse)]:min-h-11 ${
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 ${
                     activeCategory === cat.id
                       ? "bg-primary text-primary-foreground shadow-flat"
                       : "bg-muted/60 text-muted-foreground hover:bg-muted"
@@ -263,7 +263,7 @@ export default function MarketplaceFeed({
             accion={
               <Link
                 href="/registro"
-                className="text-primary text-sm font-medium underline-offset-4 hover:underline"
+                className="text-sm font-medium text-primary underline-offset-4 hover:underline"
               >
                 ¿Tienes un negocio? Publícalo
               </Link>
@@ -279,11 +279,11 @@ export default function MarketplaceFeed({
 function FeedSection({ section }: { section: FeedSectionData }) {
   const sectionIcon =
     section.id === "popular_nearby" ? (
-      <TrendingUp className="text-primary h-5 w-5" />
+      <TrendingUp className="h-5 w-5 text-primary" />
     ) : section.id === "top_rated" ? (
-      <Star className="text-primary h-5 w-5" />
+      <Star className="h-5 w-5 text-primary" />
     ) : (
-      <Clock className="text-primary h-5 w-5" />
+      <Clock className="h-5 w-5 text-primary" />
     );
 
   return (
@@ -320,8 +320,8 @@ function ProfileCard({ profile: p }: { profile: Profile }) {
 
   return (
     <Link href={`/marketplace/business/${p.slug}`} className="group block">
-      <Card className="shadow-flat hover:shadow-flat h-full overflow-hidden border-0 transition-all [contain-intrinsic-size:auto_320px] [content-visibility:auto] hover:-translate-y-0.5">
-        <div className="from-primary/20 to-primary/5 relative h-40 bg-gradient-to-br">
+      <Card className="h-full overflow-hidden border-0 shadow-flat transition-all [contain-intrinsic-size:auto_320px] [content-visibility:auto] hover:-translate-y-0.5 hover:shadow-flat">
+        <div className="relative h-40 bg-gradient-to-br from-primary/20 to-primary/5">
           {featuredImage ? (
             <Image
               src={featuredImage}
@@ -333,28 +333,28 @@ function ProfileCard({ profile: p }: { profile: Profile }) {
             />
           ) : (
             <div className="flex h-full items-center justify-center">
-              <Scissors className="text-primary/30 h-10 w-10" />
+              <Scissors className="h-10 w-10 text-primary/30" />
             </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
 
           {Number(p.rating) > 0 && (
-            <div className="shadow-flat absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-bold backdrop-blur">
-              <Star className="fill-rating text-rating h-3 w-3" />
+            <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-bold shadow-flat backdrop-blur">
+              <Star className="h-3 w-3 fill-rating text-rating" />
               {Number(p.rating).toFixed(1)}
             </div>
           )}
 
           {p.businessType && (
             <div className="absolute bottom-3 left-3">
-              <Badge className="text-foreground bg-white/90 backdrop-blur hover:bg-white/90">
+              <Badge className="bg-white/90 text-foreground backdrop-blur hover:bg-white/90">
                 {TYPE_LABELS[p.businessType] || p.businessType}
               </Badge>
             </div>
           )}
 
           {p.verified && (
-            <div className="bg-primary text-primary-foreground absolute left-3 top-3 rounded-full px-2 py-0.5 text-xs font-medium">
+            <div className="absolute left-3 top-3 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
               Verificado
             </div>
           )}
@@ -372,16 +372,16 @@ function ProfileCard({ profile: p }: { profile: Profile }) {
                 className="h-11 w-11 shrink-0 rounded-lg object-cover"
               />
             ) : (
-              <div className="bg-primary/10 text-primary flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg font-bold">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-lg font-bold text-primary">
                 {p.name.charAt(0)}
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <h3 className="group-hover:text-primary truncate font-semibold transition-colors">
+              <h3 className="truncate font-semibold transition-colors group-hover:text-primary">
                 {p.name}
               </h3>
               {p.tagline && (
-                <p className="text-muted-foreground truncate text-sm">
+                <p className="truncate text-sm text-muted-foreground">
                   {p.tagline}
                 </p>
               )}
@@ -389,12 +389,12 @@ function ProfileCard({ profile: p }: { profile: Profile }) {
           </div>
 
           {p.description && (
-            <p className="text-muted-foreground mt-2 line-clamp-2 text-sm">
+            <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
               {p.description}
             </p>
           )}
 
-          <div className="text-muted-foreground mt-3 flex items-center justify-between text-xs">
+          <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
             {p.city && (
               <span className="flex items-center gap-1">
                 <MapPin className="h-3 w-3" />

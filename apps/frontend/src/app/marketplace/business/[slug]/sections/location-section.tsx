@@ -27,26 +27,26 @@ function Ubicacion({ sede }: { sede: UbicacionEnPerfil }) {
 
   return (
     <div className="flex items-start gap-3">
-      <div className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         <MapPin className="h-5 w-5" />
       </div>
       <div>
         {sede.name && <p className="font-medium">{sede.name}</p>}
         <p
           className={
-            sede.name ? "text-muted-foreground text-sm" : "font-medium"
+            sede.name ? "text-sm text-muted-foreground" : "font-medium"
           }
         >
           {partes.join(", ")}
         </p>
         {sede.phone && (
-          <p className="text-muted-foreground text-sm">{sede.phone}</p>
+          <p className="text-sm text-muted-foreground">{sede.phone}</p>
         )}
         <a
           href={enlaceDelMapa(partes)}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary mt-2 inline-flex items-center gap-1 text-sm hover:underline"
+          className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline"
         >
           <ExternalLink className="h-3 w-3" />
           Ver en Google Maps
@@ -84,10 +84,10 @@ export function LocationSection({
   return (
     <section className="mb-12">
       <h2 className="mb-6 flex items-center gap-2 text-2xl font-bold">
-        <MapPin className="text-primary h-5 w-5" />
+        <MapPin className="h-5 w-5 text-primary" />
         {variasSedes ? `${title} · ${sedes.length} sedes` : title}
       </h2>
-      <Card className="shadow-flat border-0">
+      <Card className="border-0 shadow-flat">
         <CardContent className="space-y-5 p-5">
           {ubicaciones.map((sede) => (
             <Ubicacion key={sede.id} sede={sede} />

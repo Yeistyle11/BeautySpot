@@ -118,7 +118,7 @@ export function ZonaDeImagenes({
         onDrop={soltar}
         aria-busy={subiendo}
         className={cn(
-          "border-input text-muted-foreground hover:border-primary hover:bg-accent/40 peer-focus-visible:ring-ring flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-6 text-center text-sm transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
+          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-input p-6 text-center text-sm text-muted-foreground transition-colors hover:border-primary hover:bg-accent/40 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
           encima && "border-primary bg-accent/40",
           className
         )}
@@ -131,9 +131,9 @@ export function ZonaDeImagenes({
         ) : (
           (children ?? (
             <>
-              <ImagePlus className="text-primary h-8 w-8" aria-hidden />
+              <ImagePlus className="h-8 w-8 text-primary" aria-hidden />
               <span>
-                <span className="text-primary font-medium">
+                <span className="font-medium text-primary">
                   Elige {maximo > 1 ? "imágenes" : "una imagen"}
                 </span>{" "}
                 o arrástrala{maximo > 1 ? "s" : ""} aquí
@@ -193,7 +193,7 @@ export function CampoDeImagen({
         <div className="space-y-2">
           <div
             className={cn(
-              "bg-muted relative overflow-hidden rounded-lg border",
+              "relative overflow-hidden rounded-lg border bg-muted",
               PROPORCION[forma]
             )}
           >
@@ -208,7 +208,7 @@ export function CampoDeImagen({
           </div>
           <div className="flex flex-wrap gap-2">
             {zona(
-              <span className="text-foreground inline-flex items-center gap-2 font-medium">
+              <span className="inline-flex items-center gap-2 font-medium text-foreground">
                 <RefreshCw className="h-4 w-4" aria-hidden /> Cambiar
               </span>,
               "border-input h-9 flex-row border border-solid px-3 py-0 [@media(pointer:coarse)]:min-h-11"
@@ -235,12 +235,12 @@ export function CampoDeImagen({
         )
       )}
       {error && (
-        <p role="alert" className="text-destructive text-xs">
+        <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       )}
       {ayuda && (
-        <p id={ayudaId} className="text-muted-foreground text-xs">
+        <p id={ayudaId} className="text-xs text-muted-foreground">
           {ayuda}
         </p>
       )}

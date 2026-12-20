@@ -31,7 +31,7 @@ export function SelectServicesStep({
   onContinue,
 }: SelectServicesStepProps) {
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle>Selecciona los servicios</CardTitle>
       </CardHeader>
@@ -51,12 +51,12 @@ export function SelectServicesStep({
             >
               <div>
                 <p className="font-medium">{s.name}</p>
-                <p className="text-muted-foreground flex items-center gap-1 text-sm">
+                <p className="flex items-center gap-1 text-sm text-muted-foreground">
                   <Clock className="h-3 w-3" />
                   {formatDuracion(s.duration)}
                 </p>
               </div>
-              <span className="text-primary font-semibold">
+              <span className="font-semibold text-primary">
                 {/* El precio de este servicio cambia segun quien lo atienda:
                     hasta elegir profesional, es un «desde» y no una promesa. */}
                 {s.precioVariable ? "desde " : ""}
@@ -67,7 +67,7 @@ export function SelectServicesStep({
         </div>
         {/* Lo que se lleva, lo que dura y lo que cuesta. */}
         {selected.length > 0 && (
-          <div className="bg-muted mt-4 rounded-lg p-3 text-sm">
+          <div className="mt-4 rounded-lg bg-muted p-3 text-sm">
             <p>
               {conCantidad(selected.length, "servicio", "servicios")} ·{" "}
               {formatDuracion(totalDuration)} ·{" "}

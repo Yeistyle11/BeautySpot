@@ -45,11 +45,11 @@ export function DetalleDeCita({
     haComenzado(cita.date, cita.startTime);
 
   return (
-    <div className="bg-muted/30 mt-4 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="mt-4 flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <h4 className="break-words font-semibold">{cliente}</h4>
-        <p className="text-muted-foreground break-words text-sm">{servicios}</p>
-        <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 text-sm">
+        <p className="break-words text-sm text-muted-foreground">{servicios}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
           <span>
             {formatTime(cita.startTime)} - {formatTime(cita.endTime)}
           </span>

@@ -50,7 +50,7 @@ export function CambiarContrasena({ className }: { className?: string }) {
   };
 
   return (
-    <Card className={cn("shadow-flat border-0", className)}>
+    <Card className={cn("border-0 shadow-flat", className)}>
       <CardHeader>
         <CardTitle className="text-lg">Cambiar contraseña</CardTitle>
       </CardHeader>
@@ -90,8 +90,8 @@ export function CambiarContrasena({ className }: { className?: string }) {
             role="status"
             className={
               aviso.tipo === "error"
-                ? "text-destructive bg-destructive/10 rounded-lg p-3 text-sm"
-                : "bg-success-soft text-success-soft-foreground rounded-lg p-3 text-sm"
+                ? "rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
+                : "rounded-lg bg-success-soft p-3 text-sm text-success-soft-foreground"
             }
           >
             {aviso.mensaje}

@@ -24,7 +24,7 @@ function Section({
 }) {
   return (
     <div>
-      <h3 className="text-muted-foreground mb-3 text-xs font-semibold uppercase tracking-wider">
+      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {title}
       </h3>
       {children}
@@ -98,7 +98,7 @@ export function EditMemberDialog({
           {error && (
             <p
               role="alert"
-              className="text-destructive bg-destructive/10 rounded-lg p-3 text-sm"
+              className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
             >
               {error}
             </p>
@@ -132,7 +132,7 @@ export function EditMemberDialog({
           {member.role !== "OWNER" && (
             <Section title="Contraseña">
               <div className="space-y-3 rounded-lg border p-3">
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   Se enviará un enlace al correo del usuario para que
                   restablezca su contraseña. Tú no la defines.
                 </p>
@@ -164,7 +164,7 @@ export function EditMemberDialog({
                     {form.active ? "Cuenta activa" : "Cuenta inactiva"}
                   </Label>
                 </div>
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   {form.active
                     ? "El usuario puede iniciar sesión y usar la plataforma."
                     : "El usuario no podra iniciar sesión, pero su perfil profesional seguira activo en el equipo."}
@@ -176,20 +176,20 @@ export function EditMemberDialog({
           {member.role === "PROFESSIONAL" && (
             <Section title="Perfil profesional">
               {linkedPro ? (
-                <div className="border-success-soft bg-success-soft flex items-center gap-3 rounded-lg border p-3">
-                  <Link2 className="text-success h-4 w-4" />
+                <div className="flex items-center gap-3 rounded-lg border border-success-soft bg-success-soft p-3">
+                  <Link2 className="h-4 w-4 text-success" />
                   <div className="flex-1">
                     <p className="text-sm font-medium">
                       Vinculado a: {linkedPro.name || "Sin nombre"}
                     </p>
-                    <p className="text-muted-foreground text-xs">
+                    <p className="text-xs text-muted-foreground">
                       Este usuario esta asociado al perfil profesional
                     </p>
                   </div>
                   <label className="flex cursor-pointer items-center gap-2">
                     <input
                       type="checkbox"
-                      className="border-input rounded-sm"
+                      className="rounded-sm border-input"
                       checked={form.unlinkProfessional}
                       onChange={(e) =>
                         set({
@@ -198,7 +198,7 @@ export function EditMemberDialog({
                         })
                       }
                     />
-                    <span className="text-destructive text-xs font-medium">
+                    <span className="text-xs font-medium text-destructive">
                       Desvincular
                     </span>
                   </label>
@@ -224,7 +224,7 @@ export function EditMemberDialog({
                       onRecargarOpciones={onRecargarProfesionales}
                     />
                   ) : (
-                    <p className="text-muted-foreground text-xs">
+                    <p className="text-xs text-muted-foreground">
                       No hay profesionales disponibles para vincular.
                     </p>
                   )}

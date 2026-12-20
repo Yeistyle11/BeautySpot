@@ -234,7 +234,7 @@ export default function StaffPage() {
 
       <div className="mb-6">
         <div className="relative max-w-md">
-          <Search className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Buscar por nombre, email o teléfono..."
             className="pl-9"
@@ -265,7 +265,7 @@ export default function StaffPage() {
           }
         />
       ) : filtered.length === 0 ? (
-        <p className="text-muted-foreground py-8 text-center">
+        <p className="py-8 text-center text-muted-foreground">
           No se encontraron resultados para &quot;{search}&quot;
         </p>
       ) : (
@@ -273,7 +273,7 @@ export default function StaffPage() {
           <MemberTable
             members={teamMembers}
             title="Equipo del negocio"
-            icon={<Users className="text-primary h-4 w-4" />}
+            icon={<Users className="h-4 w-4 text-primary" />}
             dotColor="bg-primary"
             role={role}
             sortField={sortField}
@@ -285,7 +285,7 @@ export default function StaffPage() {
           <MemberTable
             members={clientMembers}
             title="Clientes"
-            icon={<UserCircle className="text-success h-4 w-4" />}
+            icon={<UserCircle className="h-4 w-4 text-success" />}
             dotColor="bg-success"
             role={role}
             sortField={sortField}

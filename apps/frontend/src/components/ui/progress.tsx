@@ -27,13 +27,13 @@ export function Progress({
       aria-valuemax={max}
       aria-label={label}
       className={cn(
-        "bg-secondary relative h-3 w-full overflow-hidden rounded-full",
+        "relative h-3 w-full overflow-hidden rounded-full bg-secondary",
         className
       )}
     >
       <div
         className={cn(
-          "bg-primary h-full rounded-full transition-all duration-500 ease-in-out",
+          "h-full rounded-full bg-primary transition-all duration-500 ease-in-out",
           indicatorClassName
         )}
         style={{ width: `${percentage}%` }}

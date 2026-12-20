@@ -29,10 +29,10 @@ export function BookingRulesTab({
   const horas = reservas.horasMinimasCancelacion;
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Reservas y cancelaciones</CardTitle>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           La antelación se le exige al cliente. El negocio puede cancelar
           siempre: un imprevisto no espera.
         </p>

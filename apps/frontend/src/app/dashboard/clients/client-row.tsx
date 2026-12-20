@@ -91,7 +91,7 @@ export const ClientRow = memo(function ClientRow({
             type="button"
             onClick={() => onVerFicha(client)}
             aria-label={`Ver la ficha de ${client.name}`}
-            className="focus-visible:ring-ring hover:text-primary rounded-sm text-left transition-colors focus-visible:outline-none focus-visible:ring-2"
+            className="rounded-sm text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {client.name}
           </button>
@@ -127,7 +127,7 @@ export const ClientRow = memo(function ClientRow({
       </CeldaDeTabla>
       <CeldaDeTabla alineacion="right" ocultaEnMovil>
         {client.loyaltyPoints > 0 ? (
-          <span className="text-warning inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 text-warning">
             <Award className="h-4 w-4" />
             {client.loyaltyPoints}
           </span>

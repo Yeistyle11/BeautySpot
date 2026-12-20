@@ -42,7 +42,7 @@ export function RangoDeHoras({
         className="min-w-0 flex-1 sm:h-8 sm:w-28 sm:flex-none"
         aria-label={etiquetaDesde}
       />
-      <span className="text-muted-foreground text-sm">a</span>
+      <span className="text-sm text-muted-foreground">a</span>
       <HoraDeCierre
         value={hasta}
         apertura={desde}

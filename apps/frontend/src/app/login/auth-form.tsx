@@ -113,7 +113,7 @@ function ConfirmacionPendiente({ email }: { email: string }) {
       {estado === "enviado" ? (
         <p
           role="status"
-          className="text-success bg-success-soft rounded-lg p-3"
+          className="rounded-lg bg-success-soft p-3 text-success"
         >
           Si la cuenta existe y sigue sin confirmar, te llegará otro enlace.
         </p>
@@ -130,7 +130,7 @@ function ConfirmacionPendiente({ email }: { email: string }) {
       )}
       <Link
         href="/login"
-        className="text-primary block font-medium hover:underline"
+        className="block font-medium text-primary hover:underline"
       >
         Ir a iniciar sesión
       </Link>
@@ -230,17 +230,17 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
   /** Mensaje de un campo, justo debajo de el. */
   const errorDe = (campo: Problema["campo"]) =>
     problema?.campo === campo ? (
-      <p id={`${campo}-error`} className="text-destructive text-xs">
+      <p id={`${campo}-error`} className="text-xs text-destructive">
         {problema.mensaje}
       </p>
     ) : null;
 
   return (
-    <main className="from-primary/5 via-background to-primary/10 flex min-h-screen items-center justify-center bg-gradient-to-br p-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/5 via-background to-primary/10 p-4">
       <div className="w-full max-w-md">
         <MarcaBeautySpot />
 
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardHeader className="pb-2 text-center">
             <CardTitle as="h2" className="text-xl">
               {registrado
@@ -265,7 +265,7 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
                 {searchParams.get("restablecida") && (
                   <p
                     role="status"
-                    className="text-success bg-success-soft mb-4 rounded-lg p-3 text-center text-sm"
+                    className="mb-4 rounded-lg bg-success-soft p-3 text-center text-sm text-success"
                   >
                     Tu contraseña se cambió. Ya puedes entrar con ella.
                   </p>
@@ -331,7 +331,7 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
                             : "Mostrar contraseña"
                         }
                         aria-pressed={showPassword}
-                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                        className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       >
                         {showPassword ? (
                           <EyeOff className="h-4 w-4" />
@@ -344,7 +344,7 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
                     {!esLogin && (
                       <p
                         id="pista-password"
-                        className="text-muted-foreground text-xs"
+                        className="text-xs text-muted-foreground"
                       >
                         {REQUISITOS_DE_CONTRASENA}
                       </p>
@@ -372,7 +372,7 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
                     <div className="text-right">
                       <Link
                         href="/forgot-password"
-                        className="text-primary inline-flex items-center text-sm hover:underline [@media(pointer:coarse)]:min-h-11"
+                        className="inline-flex items-center text-sm text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
                       >
                         ¿Olvidaste tu contraseña?
                       </Link>
@@ -408,7 +408,7 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
                     id={ERROR_ID}
                     role="alert"
                     aria-live="polite"
-                    className="text-destructive min-h-[1.25rem] text-center text-sm"
+                    className="min-h-[1.25rem] text-center text-sm text-destructive"
                   >
                     {error}
                   </p>
@@ -420,7 +420,7 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
                         : "Crear cuenta"}
                   </Button>
                 </form>
-                <div className="text-muted-foreground mt-4 text-center text-sm">
+                <div className="mt-4 text-center text-sm text-muted-foreground">
                   {esLogin ? "¿No tienes cuenta?" : "¿Ya tienes cuenta?"}{" "}
                   <Link
                     href={
@@ -428,7 +428,7 @@ export function AuthForm({ modo }: { modo: ModoAuth }) {
                         ? `/registro${destinoAlterno}`
                         : `/login${destinoAlterno}`
                     }
-                    className="text-primary inline-flex items-center font-medium hover:underline [@media(pointer:coarse)]:min-h-11"
+                    className="inline-flex items-center font-medium text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
                   >
                     {esLogin ? "Regístrate" : "Inicia sesión"}
                   </Link>

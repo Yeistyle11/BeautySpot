@@ -20,7 +20,7 @@ function DetailBlock({
 }) {
   return (
     <div className="mb-4">
-      <p className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
+      <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </p>
       {children}
@@ -70,7 +70,7 @@ export function ProfessionalDetailDialog({
                 className="h-16 w-16 shrink-0 rounded-2xl object-cover sm:h-24 sm:w-24"
               />
             ) : (
-              <div className="bg-primary/10 text-primary flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-2xl font-bold sm:h-24 sm:w-24 sm:text-3xl">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-2xl font-bold text-primary sm:h-24 sm:w-24 sm:text-3xl">
                 {(professional.name || "?").charAt(0)}
               </div>
             )}
@@ -85,14 +85,14 @@ export function ProfessionalDetailDialog({
                 {/* Sin resenas no se pone nota: un «0.0» se leeria como la peor. */}
                 {Number(professional.rating) > 0 ? (
                   <>
-                    <Star className="fill-rating text-rating h-4 w-4" />
+                    <Star className="h-4 w-4 fill-rating text-rating" />
                     <span className="text-sm">
                       {Number(professional.rating).toFixed(1)} (
                       {professional.totalReviews} reseñas)
                     </span>
                   </>
                 ) : (
-                  <span className="text-muted-foreground text-sm">
+                  <span className="text-sm text-muted-foreground">
                     Sin reseñas todavía
                   </span>
                 )}
@@ -118,7 +118,7 @@ export function ProfessionalDetailDialog({
                   </Badge>
                 ))
               ) : (
-                <span className="text-muted-foreground text-sm">
+                <span className="text-sm text-muted-foreground">
                   Sin especialidades
                 </span>
               )}
@@ -127,7 +127,7 @@ export function ProfessionalDetailDialog({
 
           <DetailBlock label="Experiencia">
             <p className="flex items-center gap-2 text-sm">
-              <Briefcase className="text-muted-foreground h-4 w-4" />{" "}
+              <Briefcase className="h-4 w-4 text-muted-foreground" />{" "}
               {formatAniosExperiencia(professional.yearsExp)}
             </p>
           </DetailBlock>

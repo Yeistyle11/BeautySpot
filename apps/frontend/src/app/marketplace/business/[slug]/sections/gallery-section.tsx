@@ -38,7 +38,7 @@ export function GallerySection({
     <section className="mb-12">
       <div className="mb-6 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-2xl font-bold">
-          <Camera className="text-primary h-5 w-5" />
+          <Camera className="h-5 w-5 text-primary" />
           {title}
         </h2>
         <Badge variant="secondary">{images.length} fotos</Badge>
@@ -49,7 +49,7 @@ export function GallerySection({
           type="button"
           onClick={() => abrirEn(0)}
           aria-label={`Ampliar ${images[0].title || "la foto principal"}`}
-          className="focus-visible:ring-ring group relative mb-4 block w-full overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2"
+          className="group relative mb-4 block w-full overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Image
             src={images[0].url}
@@ -73,7 +73,7 @@ export function GallerySection({
               type="button"
               onClick={() => abrirEn(i + 1)}
               aria-label={`Ampliar ${img.title || `foto ${i + 2}`}`}
-              className="focus-visible:ring-ring overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2"
+              className="overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Image
                 src={img.url}
@@ -89,9 +89,9 @@ export function GallerySection({
             <button
               type="button"
               onClick={() => abrirEn(9)}
-              className="bg-muted focus-visible:ring-ring flex items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2"
+              className="flex items-center justify-center rounded-lg bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="text-muted-foreground text-sm font-medium">
+              <span className="text-sm font-medium text-muted-foreground">
                 +{images.length - 9} mas
               </span>
             </button>

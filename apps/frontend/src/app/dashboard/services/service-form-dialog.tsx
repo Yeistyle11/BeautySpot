@@ -133,7 +133,7 @@ export function ServiceFormDialog({
             Tiempo de procesado y limpieza
           </summary>
           <div className="mt-3 space-y-3">
-            <p className="text-muted-foreground text-xs">
+            <p className="text-xs text-muted-foreground">
               Si durante parte del servicio el profesional queda libre —los
               minutos en que actúa un tinte—, indícalo aquí y la agenda podrá
               vender ese hueco.

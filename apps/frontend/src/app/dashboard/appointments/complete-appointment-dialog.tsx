@@ -108,8 +108,8 @@ export function CompleteAppointmentDialog({
     >
       {appointment && (
         <div className="space-y-6">
-          <div className="bg-muted/50 space-y-3 rounded-lg p-4">
-            <h3 className="text-muted-foreground text-sm font-semibold uppercase tracking-wide">
+          <div className="space-y-3 rounded-lg bg-muted/50 p-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               Resumen de la cita
             </h3>
             <div className="space-y-2">
@@ -129,7 +129,7 @@ export function CompleteAppointmentDialog({
                 <span>{formatCurrency(appointment.totalAmount)}</span>
               </div>
             </div>
-            <div className="text-muted-foreground flex flex-wrap gap-4 text-sm">
+            <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
               <span className="flex items-center gap-1">
                 <Calendar className="h-3 w-3" />
                 {formatDate(appointment.date)}

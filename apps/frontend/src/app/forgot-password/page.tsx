@@ -43,11 +43,11 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <main className="from-primary/5 via-background to-primary/10 flex min-h-screen items-center justify-center bg-gradient-to-br p-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/5 via-background to-primary/10 p-4">
       <div className="w-full max-w-md">
         <MarcaBeautySpot />
 
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardHeader className="pb-2 text-center">
             <CardTitle as="h2" className="text-xl">
               Recuperar contraseña
@@ -63,7 +63,7 @@ export default function ForgotPasswordPage() {
               // La confirmacion no dice si el email existe: hacerlo permitiria
               // averiguar quien tiene cuenta, igual que ya evita el registro.
               <div className="space-y-4 text-center">
-                <MailCheck className="text-primary mx-auto h-12 w-12" />
+                <MailCheck className="mx-auto h-12 w-12 text-primary" />
                 <p className="text-sm">
                   Si <span className="break-all font-medium">{email}</span>{" "}
                   tiene una cuenta, recibira un enlace para restablecer su
@@ -71,7 +71,7 @@ export default function ForgotPasswordPage() {
                 </p>
                 <Link
                   href="/login"
-                  className="text-primary block text-sm font-medium hover:underline"
+                  className="block text-sm font-medium text-primary hover:underline"
                 >
                   Volver al inicio de sesión
                 </Link>
@@ -96,7 +96,7 @@ export default function ForgotPasswordPage() {
                     <p
                       id={ERROR_ID}
                       role="alert"
-                      className="text-destructive text-center text-sm"
+                      className="text-center text-sm text-destructive"
                     >
                       {error}
                     </p>
@@ -108,10 +108,10 @@ export default function ForgotPasswordPage() {
                     pending={loading}
                   />
                 </form>
-                <div className="text-muted-foreground mt-4 text-center text-sm">
+                <div className="mt-4 text-center text-sm text-muted-foreground">
                   <Link
                     href="/login"
-                    className="text-primary font-medium hover:underline"
+                    className="font-medium text-primary hover:underline"
                   >
                     Volver al inicio de sesión
                   </Link>

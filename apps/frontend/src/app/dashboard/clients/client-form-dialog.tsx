@@ -105,7 +105,7 @@ export function ClientFormDialog({
         {posiblesDuplicados.length > 0 && (
           <div
             role="status"
-            className="border-warning/40 bg-warning-soft/40 space-y-2 rounded-lg border p-3"
+            className="space-y-2 rounded-lg border border-warning/40 bg-warning-soft/40 p-3"
           >
             <p className="text-sm font-medium">
               {posiblesDuplicados.length === 1
@@ -141,7 +141,7 @@ export function ClientFormDialog({
                 </li>
               ))}
             </ul>
-            <p className="text-muted-foreground text-xs">
+            <p className="text-xs text-muted-foreground">
               Si es la misma persona, abre su ficha en vez de crear otra.
             </p>
           </div>

@@ -39,7 +39,7 @@ export function BranchSwitcher() {
     <div className="px-3 py-2">
       <label
         htmlFor="branch-switcher"
-        className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs font-medium"
+        className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
       >
         <MapPin className="h-3.5 w-3.5" />
         Sede

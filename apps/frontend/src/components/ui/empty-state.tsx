@@ -27,12 +27,12 @@ export function EmptyState({
   const contenido = (
     <div className={cn("p-8 text-center", className)}>
       <Icon
-        className="text-muted-foreground/40 mx-auto h-12 w-12"
+        className="mx-auto h-12 w-12 text-muted-foreground/40"
         aria-hidden="true"
       />
       <p className="mt-3 font-medium">{titulo}</p>
       {descripcion && (
-        <p className="text-muted-foreground mt-1 text-sm">{descripcion}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{descripcion}</p>
       )}
       {accion && <div className="mt-4 flex justify-center">{accion}</div>}
     </div>
@@ -41,7 +41,7 @@ export function EmptyState({
   if (sinTarjeta) return contenido;
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardContent className="p-0">{contenido}</CardContent>
     </Card>
   );

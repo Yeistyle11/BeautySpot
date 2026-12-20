@@ -327,7 +327,7 @@ export default function ServicesPage() {
         etiquetas puestas, no puede filtrar por ellas y no sabe que hacer.
       */}
       {!loading && categoryNames.length === 0 && services.length > 0 && (
-        <div className="bg-muted/40 text-muted-foreground mb-4 flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm">
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
           <Tag className="h-4 w-4 shrink-0" />
           <span>
             Todavía no has creado categorías, así que no se puede filtrar el
@@ -335,7 +335,7 @@ export default function ServicesPage() {
           </span>
           <Link
             href="/dashboard/service-categories"
-            className="text-primary font-medium underline-offset-4 hover:underline"
+            className="font-medium text-primary underline-offset-4 hover:underline"
           >
             Crear categorías
           </Link>
@@ -345,7 +345,7 @@ export default function ServicesPage() {
       {!loading &&
         categoryNames.length > 0 &&
         etiquetasHeredadas.length > 0 && (
-          <div className="bg-muted/40 text-muted-foreground mb-4 flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm">
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
             <Tag className="h-4 w-4 shrink-0" />
             <span>
               {etiquetasHeredadas.length === 1
@@ -354,7 +354,7 @@ export default function ServicesPage() {
             </span>
             <Link
               href="/dashboard/service-categories"
-              className="text-primary font-medium underline-offset-4 hover:underline"
+              className="font-medium text-primary underline-offset-4 hover:underline"
             >
               Crear categorías
             </Link>
@@ -364,7 +364,7 @@ export default function ServicesPage() {
       {/* Filtro por categoria. Cada opcion lleva cuantos servicios tiene. */}
       {chips.length > 0 && (
         <div className="mb-4 flex items-center gap-2">
-          <Tag className="text-muted-foreground h-4 w-4 shrink-0" />
+          <Tag className="h-4 w-4 shrink-0 text-muted-foreground" />
           <Select
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}

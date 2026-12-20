@@ -60,12 +60,12 @@ export function TablaDeRegistros<C extends string>({
   children,
 }: TablaProps<C>) {
   return (
-    <div className="bg-card overflow-hidden rounded-lg border">
+    <div className="overflow-hidden rounded-lg border bg-card">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <caption className="sr-only">{titulo}</caption>
           <thead>
-            <tr className="bg-muted/50 border-b">
+            <tr className="border-b bg-muted/50">
               {columnas.map((col) => {
                 const ordenada = !!col.campo && orden?.campo === col.campo;
                 return (
@@ -90,7 +90,7 @@ export function TablaDeRegistros<C extends string>({
                       <button
                         type="button"
                         className={cn(
-                          "hover:text-foreground focus-visible:ring-ring flex items-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2",
+                          "flex items-center rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           col.alineacion === "right" && "ml-auto"
                         )}
                         onClick={() => onOrdenar(col.campo!)}
@@ -134,7 +134,7 @@ export function FilaDeTabla({
   return (
     <tr
       className={cn(
-        "hover:bg-muted/30 border-b transition-colors last:border-0",
+        "border-b transition-colors last:border-0 hover:bg-muted/30",
         className
       )}
     >
@@ -238,7 +238,7 @@ export function CeldaPrincipal({
             {foto && <AvatarImage src={foto} alt="" />}
             <AvatarFallback
               className={cn(
-                "bg-primary/10 text-primary font-bold",
+                "bg-primary/10 font-bold text-primary",
                 grande ? "text-sm" : "text-xs"
               )}
             >
@@ -249,7 +249,7 @@ export function CeldaPrincipal({
         <div className="min-w-0">
           <div className="truncate font-medium md:max-w-[220px]">{titulo}</div>
           {subtitulo && (
-            <div className="text-muted-foreground truncate text-xs md:max-w-[220px]">
+            <div className="truncate text-xs text-muted-foreground md:max-w-[220px]">
               {subtitulo}
             </div>
           )}

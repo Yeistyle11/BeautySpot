@@ -13,8 +13,7 @@ export const TOKEN_VERSION_DEFAULT = 0;
  * se ha podido averiguar".
  */
 export type VersionDeToken =
-  | { conocida: true; version: number }
-  | { conocida: false };
+  { conocida: true; version: number } | { conocida: false };
 
 /**
  * Controla la invalidación global de los JWT de un usuario: cada token lleva

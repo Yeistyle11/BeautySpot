@@ -48,8 +48,8 @@ export function BusinessTab({
   const puedeEditar = canDo(role, "business_edit");
   if (loading) {
     return (
-      <Card className="shadow-flat border-0">
-        <CardContent className="text-muted-foreground p-8 text-center">
+      <Card className="border-0 shadow-flat">
+        <CardContent className="p-8 text-center text-muted-foreground">
           <LoadingState />
         </CardContent>
       </Card>
@@ -66,7 +66,7 @@ export function BusinessTab({
   );
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Información del negocio</CardTitle>
       </CardHeader>

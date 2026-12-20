@@ -49,7 +49,7 @@ export function LogotipoBeautySpot({
   return (
     <span
       className={cn(
-        "font-logotipo whitespace-nowrap tracking-[-0.035em]",
+        "whitespace-nowrap font-logotipo tracking-[-0.035em]",
         className
       )}
     >
@@ -89,7 +89,7 @@ export function LogoBeautySpot({
           <LogotipoBeautySpot tono={tono} />
         </Palabra>
         {bajada && (
-          <span className="text-muted-foreground text-xs">{bajada}</span>
+          <span className="text-xs text-muted-foreground">{bajada}</span>
         )}
       </span>
     </span>

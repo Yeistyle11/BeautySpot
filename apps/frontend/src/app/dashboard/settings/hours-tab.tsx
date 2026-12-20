@@ -25,7 +25,7 @@ interface HoursTabProps {
 export function HoursTab({ hours, onUpdate, onSave, saving }: HoursTabProps) {
   const role = useAuthStore((s) => s.role);
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Horarios de atención</CardTitle>
       </CardHeader>
@@ -63,7 +63,7 @@ export function HoursTab({ hours, onUpdate, onSave, saving }: HoursTabProps) {
                     etiquetaHasta={`Hora de cierre, ${day.label}`}
                   />
                 ) : (
-                  <span className="text-muted-foreground text-sm">Cerrado</span>
+                  <span className="text-sm text-muted-foreground">Cerrado</span>
                 )}
               </div>
             );

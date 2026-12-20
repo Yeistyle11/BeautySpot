@@ -19,10 +19,10 @@ export default function MarketplaceError({
 
   return (
     <div className="flex h-64 flex-col items-center justify-center gap-3 text-center">
-      <AlertTriangle className="text-destructive h-8 w-8" />
+      <AlertTriangle className="h-8 w-8 text-destructive" />
       <div>
         <p className="font-medium">No se pudo cargar esta sección</p>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Ocurrió un error inesperado. Intenta nuevamente.
         </p>
       </div>

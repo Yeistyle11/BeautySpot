@@ -91,11 +91,11 @@ function ResetPasswordInner() {
   };
 
   return (
-    <main className="from-primary/5 via-background to-primary/10 flex min-h-screen items-center justify-center bg-gradient-to-br p-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/5 via-background to-primary/10 p-4">
       <div className="w-full max-w-md">
         <MarcaBeautySpot />
 
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardHeader className="pb-2 text-center">
             <CardTitle as="h2" className="text-xl">
               Nueva contraseña
@@ -121,7 +121,7 @@ function ResetPasswordInner() {
                 </p>
                 <Link
                   href="/forgot-password"
-                  className="text-primary block font-medium hover:underline"
+                  className="block font-medium text-primary hover:underline"
                 >
                   Recuperar contraseña
                 </Link>
@@ -154,7 +154,7 @@ function ResetPasswordInner() {
                           : "Mostrar contraseña"
                       }
                       aria-pressed={showPassword}
-                      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" />
@@ -163,7 +163,7 @@ function ResetPasswordInner() {
                       )}
                     </button>
                   </div>
-                  <p id="reset-pista" className="text-muted-foreground text-xs">
+                  <p id="reset-pista" className="text-xs text-muted-foreground">
                     {REQUISITOS_DE_CONTRASENA}
                   </p>
                 </div>
@@ -187,7 +187,7 @@ function ResetPasswordInner() {
                   <p
                     id={ERROR_ID}
                     role="alert"
-                    className="text-destructive text-center text-sm"
+                    className="text-center text-sm text-destructive"
                   >
                     {error}
                   </p>
@@ -200,7 +200,7 @@ function ResetPasswordInner() {
                 />
                 <Link
                   href="/login"
-                  className="text-muted-foreground hover:text-foreground block text-center text-sm"
+                  className="block text-center text-sm text-muted-foreground hover:text-foreground"
                 >
                   Volver al inicio de sesión
                 </Link>

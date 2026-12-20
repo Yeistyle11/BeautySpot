@@ -37,12 +37,12 @@ export function OverviewTab({
 }: OverviewTabProps) {
   return (
     <div className="space-y-6">
-      <Card className="shadow-flat border-0">
+      <Card className="border-0 shadow-flat">
         <CardContent className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold">{profile.name}</h3>
-              <p className="text-muted-foreground text-sm">/{profile.slug}</p>
+              <p className="text-sm text-muted-foreground">/{profile.slug}</p>
             </div>
             <div className="flex items-center gap-3">
               <Badge variant={profile.isPublished ? "success" : "secondary"}>
@@ -72,7 +72,7 @@ export function OverviewTab({
               <span className="text-sm font-medium">
                 Completitud del perfil
               </span>
-              <span className="text-muted-foreground text-sm">
+              <span className="text-sm text-muted-foreground">
                 {profile.profileCompleteness}%
               </span>
             </div>

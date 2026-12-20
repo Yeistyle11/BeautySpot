@@ -361,7 +361,7 @@ export default function AppointmentsPage() {
                   onClick={() => setViewMode(id)}
                   className={
                     viewMode === id
-                      ? "bg-primary text-primary-foreground flex items-center gap-1 rounded-none px-3 py-1.5 shadow-none"
+                      ? "flex items-center gap-1 rounded-none bg-primary px-3 py-1.5 text-primary-foreground shadow-none"
                       : "flex items-center gap-1 rounded-none px-3 py-1.5"
                   }
                 >
@@ -418,7 +418,7 @@ export default function AppointmentsPage() {
       {viewMode === "list" && (
         <div className="mb-4">
           <div className="relative max-w-sm">
-            <Search className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="appointment-search"
               placeholder="Buscar por cliente o servicio..."
@@ -430,7 +430,7 @@ export default function AppointmentsPage() {
           </div>
           <p
             id="appointment-search-hint"
-            className="text-muted-foreground mt-1.5 text-xs"
+            className="mt-1.5 text-xs text-muted-foreground"
           >
             Busca en todo el historial por nombre, correo o teléfono del cliente
             y por servicio.
@@ -439,7 +439,7 @@ export default function AppointmentsPage() {
       )}
 
       {viewMode === "day" ? (
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardContent className="p-4">
             {loading ? (
               <LoadingState recurso="las citas" />
@@ -470,7 +470,7 @@ export default function AppointmentsPage() {
           </CardContent>
         </Card>
       ) : viewMode === "calendar" ? (
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardContent className="p-4">
             {loading ? (
               <LoadingState recurso="las citas" />

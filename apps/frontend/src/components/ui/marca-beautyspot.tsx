@@ -7,7 +7,7 @@ export function MarcaBeautySpot() {
     <Link
       href="/"
       aria-label="Ir al inicio de BeautySpot"
-      className="focus-visible:ring-ring mb-8 flex items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2"
+      className="mb-8 flex items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <LogoBeautySpot tamano="lg" bajada="Gestión para tu negocio" comoTitulo />
     </Link>

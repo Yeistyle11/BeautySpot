@@ -53,17 +53,17 @@ export function SpecialDaysCard({
   };
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Días especiales</CardTitle>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Festivos, vacaciones y jornadas con horario propio. Mandan sobre el
           horario de la semana, y la agenda deja de ofrecer esos días.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
         {dias.length === 0 ? (
-          <p className="text-muted-foreground flex items-center gap-2 text-sm">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <CalendarOff className="h-4 w-4" />
             Todavía no hay ninguno declarado.
           </p>
@@ -76,7 +76,7 @@ export function SpecialDaysCard({
               >
                 <div>
                   <p className="font-medium">{dia.motivo}</p>
-                  <p className="text-muted-foreground text-sm">
+                  <p className="text-sm text-muted-foreground">
                     {formatDate(dia.startDate)}
                     {dia.endDate !== dia.startDate &&
                       ` al ${formatDate(dia.endDate)}`}

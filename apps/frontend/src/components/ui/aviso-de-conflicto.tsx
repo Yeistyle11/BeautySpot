@@ -23,10 +23,10 @@ export function AvisoDeConflicto({
   return (
     <div
       role="alert"
-      className="border-warning/40 bg-warning-soft/40 space-y-2 rounded-lg border p-3"
+      className="space-y-2 rounded-lg border border-warning/40 bg-warning-soft/40 p-3"
     >
       <p className="text-sm">{mensaje}</p>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         Al recargar veras lo que hay guardado y se descartara lo que has
         escrito.
       </p>
