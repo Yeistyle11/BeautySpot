@@ -1,0 +1,7 @@
+# El estado guarda ids, IPs y a veces secretos: se queda en el equipo, con copia.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan

@@ -25,6 +25,10 @@ fallos más comunes. Al final hay un checklist.
 
 ## 1. El servidor
 
+La VPS de Hostinger se gestiona con Terraform desde
+[`infra/terraform/`](infra/terraform/README.md). Lo que sigue es lo que corre
+dentro.
+
 ### Requisitos
 
 | Componente | Versión | Notas                                                    |
