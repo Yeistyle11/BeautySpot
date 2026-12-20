@@ -4,9 +4,10 @@ Terraform gestiona lo que se contrata y configura en Hostinger. Lo que corre
 dentro del servidor (Docker, Caddy, ufw, copias, vigilancia) está en
 [DEPLOY.md](../../DEPLOY.md).
 
-| Recurso              | Qué es                                                        |
-| -------------------- | ------------------------------------------------------------- |
-| `hostinger_vps.demo` | La VPS de la demo (KVM 2, Ubuntu 24.04 con Docker), importada |
+| Recurso                         | Qué es                                                                                              |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `hostinger_vps.demo`            | La VPS de la demo (KVM 2, Ubuntu 24.04 con Docker), importada                                       |
+| `hostinger_dns_record.registro` | Los 12 registros de `appbeautyspot.com`: web (A, `www`) y correo (MX, SPF, DMARC, DKIM, autoconfig) |
 
 Provider: `hostinger/hostinger` 0.1.23, fijado en `versions.tf` y en
 `.terraform.lock.hcl`.
@@ -22,6 +23,12 @@ En este provider, varias operaciones sobre la VPS no se pueden deshacer:
 Por eso `hostinger_vps.demo` lleva `prevent_destroy` y ignora esos campos
 (`ignore_changes`). Un cambio de plan o de sistema se hace desde el panel de
 Hostinger, no desde aquí.
+
+En el DNS, cada registro es un recurso propio: lo que no esté en `dns.tf`
+Terraform no lo toca. Ninguno usa `overwrite`, que reemplazaría los registros
+del mismo nombre y tipo. Borrar una entrada de `dns.tf` borra el registro en
+Hostinger: quitar uno de correo deja de entregar o de firmar el correo del
+dominio.
 
 Regla de uso: nunca `terraform apply` sin haber leído antes el `terraform plan`.
 Si el plan muestra `to add`, `to change` o `to destroy` distinto de 0 y no se
@@ -47,5 +54,6 @@ punto.
 
 `terraform.tfstate` se queda en el equipo de quien administra: no va a git
 (guarda ids, IPs y lo que devuelva la API). Tras cada `apply`, copia fuera del
-repositorio. Si se pierde, se reconstruye con `terraform plan` y `apply`: el
-bloque `import` de `vps.tf` vuelve a adoptar la VPS sin tocarla.
+repositorio. Si se pierde, se reconstruye con `terraform plan` y `apply`: los
+bloques `import` de `vps.tf` y `dns.tf` vuelven a adoptar la VPS y los
+registros sin tocarlos.
