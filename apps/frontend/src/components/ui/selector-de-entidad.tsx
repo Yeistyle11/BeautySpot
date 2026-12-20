@@ -86,7 +86,12 @@ export function SelectorDeEntidad({
   useEffect(() => {
     if (!abierto) return;
     const fuera = (e: Event) => {
-      if (!contenedor.current?.contains(e.target as Node)) setAbierto(false);
+      const objetivo = e.target as Node;
+      if (contenedor.current?.contains(objetivo)) return;
+      if (e.type === "focusin" && objetivo.contains?.(contenedor.current)) {
+        return;
+      }
+      setAbierto(false);
     };
     // Con la lista abierta, el Escape la cierra a ella y no al dialogo.
     const escape = (e: KeyboardEvent) => {
@@ -264,6 +269,7 @@ export function SelectorDeEntidad({
                     onPointerEnter={(e) => {
                       if (e.pointerType === "mouse") setResaltada(i);
                     }}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => elegir(o.id)}
                     className={cn(
                       "flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors",
