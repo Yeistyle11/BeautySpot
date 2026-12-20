@@ -86,6 +86,20 @@ describe("Sidebar", () => {
 });
 
 describe("SelectorDeEntidad", () => {
+  beforeAll(() => {
+    if (typeof window.PointerEvent === "undefined") {
+      class PointerEventDePrueba extends MouseEvent {
+        pointerType: string;
+        constructor(tipo: string, init: PointerEventInit = {}) {
+          super(tipo, init);
+          this.pointerType = init.pointerType ?? "";
+        }
+      }
+      window.PointerEvent =
+        PointerEventDePrueba as unknown as typeof window.PointerEvent;
+    }
+  });
+
   const opciones = [
     { id: "1", nombre: "Camila Rueda", detalle: "300 111 2233" },
     { id: "2", nombre: "Diego Pardo", detalle: "300 444 5566" },
@@ -130,6 +144,39 @@ describe("SelectorDeEntidad", () => {
 
     const segunda = screen.getByRole("option", { name: /Diego Pardo/ });
     expect(buscador).toHaveAttribute("aria-activedescendant", segunda.id);
+  });
+
+  it("resalta al pasar el raton pero no al tocar", () => {
+    abrirLista();
+    const buscador = screen.getByRole("combobox", { name: "Buscar" });
+    const primera = screen.getByRole("option", { name: /Camila Rueda/ });
+    const segunda = screen.getByRole("option", { name: /Diego Pardo/ });
+
+    fireEvent.pointerEnter(segunda, { pointerType: "touch" });
+    expect(buscador).toHaveAttribute("aria-activedescendant", primera.id);
+
+    fireEvent.pointerEnter(segunda, { pointerType: "mouse" });
+    expect(buscador).toHaveAttribute("aria-activedescendant", segunda.id);
+  });
+
+  it("elige la opcion tocada", () => {
+    const onChange = jest.fn();
+    render(
+      <SelectorDeEntidad
+        opciones={opciones}
+        value=""
+        onChange={onChange}
+        aria-label="Cliente"
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cliente" }));
+
+    const segunda = screen.getByRole("option", { name: /Diego Pardo/ });
+    fireEvent.pointerEnter(segunda, { pointerType: "touch" });
+    fireEvent.click(segunda);
+
+    expect(onChange).toHaveBeenCalledWith("2");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });
 

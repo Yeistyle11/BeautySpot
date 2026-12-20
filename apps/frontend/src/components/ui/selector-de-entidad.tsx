@@ -261,7 +261,9 @@ export function SelectorDeEntidad({
                     type="button"
                     role="option"
                     aria-selected={o.id === value}
-                    onMouseEnter={() => setResaltada(i)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === "mouse") setResaltada(i);
+                    }}
                     onClick={() => elegir(o.id)}
                     className={cn(
                       "flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors",

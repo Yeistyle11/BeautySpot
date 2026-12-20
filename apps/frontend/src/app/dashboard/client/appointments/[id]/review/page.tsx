@@ -71,7 +71,9 @@ function StarRating({
           aria-checked={value === star}
           aria-label={star === 1 ? "1 estrella" : `${star} estrellas`}
           onClick={() => onChange(star)}
-          onMouseEnter={() => setHovered(star)}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") setHovered(star);
+          }}
           className="rounded-sm transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Star
