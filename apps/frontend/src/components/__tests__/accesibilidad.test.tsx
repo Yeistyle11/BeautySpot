@@ -178,6 +178,48 @@ describe("SelectorDeEntidad", () => {
     expect(onChange).toHaveBeenCalledWith("2");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
+
+  it("elige la opcion aunque el foco pase al dialogo que lo contiene, como en Safari", () => {
+    const onChange = jest.fn();
+    render(
+      <div data-testid="dialogo" tabIndex={-1}>
+        <SelectorDeEntidad
+          opciones={opciones}
+          value=""
+          onChange={onChange}
+          aria-label="Cliente"
+        />
+        <button type="button">Fuera</button>
+      </div>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cliente" }));
+
+    const segunda = screen.getByRole("option", { name: /Diego Pardo/ });
+    expect(fireEvent.mouseDown(segunda)).toBe(false);
+    fireEvent.focusIn(screen.getByTestId("dialogo"));
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+    fireEvent.click(segunda);
+    expect(onChange).toHaveBeenCalledWith("2");
+  });
+
+  it("cierra la lista cuando el foco pasa a otro control", () => {
+    render(
+      <div tabIndex={-1}>
+        <SelectorDeEntidad
+          opciones={opciones}
+          value=""
+          onChange={jest.fn()}
+          aria-label="Cliente"
+        />
+        <button type="button">Fuera</button>
+      </div>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cliente" }));
+
+    fireEvent.focusIn(screen.getByRole("button", { name: "Fuera" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
 });
 
 /** Lanza un aviso de cada tono al montarse. */
