@@ -84,7 +84,7 @@ export default function OnboardingPage() {
         descripcion="Con esto tendrás tu agenda, tu equipo y tu caja. Puedes cambiar cualquier dato después."
       />
 
-      <Card className="shadow-flat border-0">
+      <Card className="border-0 shadow-flat">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Store className="h-4 w-4" />
@@ -146,7 +146,7 @@ export default function OnboardingPage() {
                 <p className="text-sm font-medium" id="sembrar">
                   Empezar con servicios de ejemplo
                 </p>
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   {/* Un panel de quince secciones vacías y ninguna pista de por
                       dónde empezar es donde se pierde a un cliente nuevo. */}
                   {etiquetaDelTipo} nace con un catálogo típico de su sector,

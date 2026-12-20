@@ -36,9 +36,7 @@ class SearchQueryDto {
   page?: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(1) limit?: number;
   @IsOptional() @IsString() @IsIn(["business", "professional", "all"]) type?:
-    | "business"
-    | "professional"
-    | "all";
+    "business" | "professional" | "all";
 }
 
 /** Endpoint público de búsqueda de negocios y profesionales en el marketplace. */

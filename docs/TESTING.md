@@ -149,9 +149,7 @@ describe("Integración: ...", () => {
     dataSource = new DataSource({
       type: "postgres",
       url: process.env.DATABASE_URL, // lo carga integration-setup.ts desde .env.test
-      entities: [
-        /* las entidades del servicio */
-      ],
+      entities: [/* las entidades del servicio */],
       synchronize: true,
     });
     await dataSource.initialize();

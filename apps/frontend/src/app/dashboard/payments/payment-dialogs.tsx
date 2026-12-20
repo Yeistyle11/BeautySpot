@@ -291,12 +291,12 @@ export function RefundDialog({
     >
       <form id="cobro-devolucion" onSubmit={onSubmit} className="space-y-4">
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
 
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Se cobraron <strong>{formatCurrency(cobrado)}</strong> en{" "}
           {nombreDelMetodo(payment.method).toLowerCase()} el{" "}
           {/* El instante entero, no sus diez primeros caracteres: recortar el
@@ -353,7 +353,7 @@ export function RefundDialog({
         {payment.method === "CASH" && (
           // El efectivo sale del cajón: sin caja abierta el servicio lo
           // rechaza, y es mejor decirlo antes de intentarlo.
-          <p className="text-muted-foreground bg-muted/50 rounded-lg p-3 text-sm">
+          <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
             El efectivo se descuenta de la caja abierta. Si no hay ninguna,
             ábrela antes de devolver.
           </p>

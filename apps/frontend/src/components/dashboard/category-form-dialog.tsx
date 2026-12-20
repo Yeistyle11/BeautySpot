@@ -104,7 +104,7 @@ export function CategoryFormDialog({
               type="color"
               value={form.color}
               onChange={(e) => set({ color: e.target.value })}
-              className="border-input h-10 w-12 cursor-pointer rounded-sm border p-0.5"
+              className="h-10 w-12 cursor-pointer rounded-sm border border-input p-0.5"
               aria-label="Color personalizado"
             />
             <div
@@ -121,8 +121,8 @@ export function CategoryFormDialog({
                   aria-pressed={form.color === c}
                   className={`h-8 w-8 rounded-full border-2 transition-all ${
                     form.color === c
-                      ? "border-foreground scale-110"
-                      : "hover:border-muted-foreground border-transparent"
+                      ? "scale-110 border-foreground"
+                      : "border-transparent hover:border-muted-foreground"
                   }`}
                   style={{ backgroundColor: c }}
                 />
@@ -162,7 +162,7 @@ export function CategoryFormDialog({
         )}
 
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}

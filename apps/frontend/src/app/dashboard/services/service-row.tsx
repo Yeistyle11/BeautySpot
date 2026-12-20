@@ -96,7 +96,7 @@ export const ServiceRow = memo(function ServiceRow({
       <CeldaDeTabla alineacion="right" apagada ocultaEnMovil>
         {formatDuracion(service.duration)}
       </CeldaDeTabla>
-      <CeldaDeTabla alineacion="right" className="text-primary font-semibold">
+      <CeldaDeTabla alineacion="right" className="font-semibold text-primary">
         {formatCurrency(service.price)}
       </CeldaDeTabla>
     </FilaDeTabla>

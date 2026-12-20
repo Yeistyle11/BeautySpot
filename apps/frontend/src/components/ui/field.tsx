@@ -50,12 +50,12 @@ export function Field({ label, children, hint, error, className }: FieldProps) {
       <Label htmlFor={id}>{label}</Label>
       {labelled}
       {error && (
-        <p id={errorId} className="text-destructive text-xs">
+        <p id={errorId} className="text-xs text-destructive">
           {error}
         </p>
       )}
       {hint && (
-        <p id={hintId} className="text-muted-foreground text-xs">
+        <p id={hintId} className="text-xs text-muted-foreground">
           {hint}
         </p>
       )}

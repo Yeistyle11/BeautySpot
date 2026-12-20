@@ -34,7 +34,7 @@ function SectionRow({
           variant="ghost"
           size="icon"
           onClick={() => onMove("up")}
-          className="text-muted-foreground h-7 w-8"
+          className="h-7 w-8 text-muted-foreground"
           aria-label={`Subir ${label}`}
         >
           <ChevronUp className="h-4 w-4" />
@@ -43,7 +43,7 @@ function SectionRow({
           variant="ghost"
           size="icon"
           onClick={() => onMove("down")}
-          className="text-muted-foreground h-7 w-8"
+          className="h-7 w-8 text-muted-foreground"
           aria-label={`Bajar ${label}`}
         >
           <ChevronDown className="h-4 w-4" />
@@ -89,7 +89,7 @@ export function SectionsTab({
     onChange(sections.map((s) => (s.id === id ? { ...s, ...changes } : s)));
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Secciones del perfil</CardTitle>
       </CardHeader>

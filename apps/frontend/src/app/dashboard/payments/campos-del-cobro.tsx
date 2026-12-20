@@ -255,7 +255,7 @@ export function CamposDelCobro({
           </div>
           {/* El servidor exige que el reparto cuadre con el cobro: la
               pantalla lo dice antes de intentarlo. */}
-          <p className="text-muted-foreground text-sm" role="status">
+          <p className="text-sm text-muted-foreground" role="status">
             {falta === 0
               ? `Repartido ${formatCurrency(total)}`
               : falta > 0

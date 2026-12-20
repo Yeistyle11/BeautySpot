@@ -121,7 +121,7 @@ export function MemberTable({
       </Tabs>
 
       {visibles.length === 0 ? (
-        <p className="text-muted-foreground border-muted rounded-lg border border-dashed py-8 text-center text-sm">
+        <p className="rounded-lg border border-dashed border-muted py-8 text-center text-sm text-muted-foreground">
           {pestana === "activos"
             ? "Ninguna cuenta activa en este grupo."
             : "Ninguna cuenta desactivada en este grupo."}

@@ -45,7 +45,7 @@ export function CategoryBadge({
   // Como texto con su rótulo se lee por lo que es, una etiqueta de la ficha.
   return (
     <p
-      className={cn("text-muted-foreground text-xs", className)}
+      className={cn("text-xs text-muted-foreground", className)}
       title={`"${nombre}" es una etiqueta antigua y no se puede filtrar por ella. Crea la categoría para poder usarla.`}
     >
       Sin categoría · etiqueta: {nombre}

@@ -81,7 +81,7 @@ export function AddImageDialog({
               {form.urls.map((url, i) => (
                 <li
                   key={url}
-                  className="bg-muted relative aspect-square overflow-hidden rounded-lg border"
+                  className="relative aspect-square overflow-hidden rounded-lg border bg-muted"
                 >
                   <Image
                     src={url}
@@ -117,12 +117,12 @@ export function AddImageDialog({
               alFallar={setError}
             />
           ) : (
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground">
               La galería está completa. Quita alguna foto para agregar otras.
             </p>
           )}
           {error && (
-            <p role="alert" className="text-destructive text-xs">
+            <p role="alert" className="text-xs text-destructive">
               {error}
             </p>
           )}

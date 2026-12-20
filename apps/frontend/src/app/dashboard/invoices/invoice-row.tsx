@@ -65,7 +65,7 @@ export const InvoiceRow = memo(function InvoiceRow({
             type="button"
             onClick={() => onVerDetalle(invoice)}
             aria-label={`Ver la factura ${invoice.number}`}
-            className="focus-visible:ring-ring hover:text-primary rounded-sm text-left transition-colors focus-visible:outline-none focus-visible:ring-2"
+            className="rounded-sm text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {invoice.number}
           </button>

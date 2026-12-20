@@ -48,14 +48,14 @@ export default function PublicLayout({
   const isAuthenticated = hydrated && !!role;
 
   return (
-    <div className="from-primary/5 via-background to-primary/10 min-h-screen bg-gradient-to-br">
+    <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-primary/10">
       <a
         href="#contenido"
-        className="bg-primary text-primary-foreground focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:px-4 focus:py-2 focus:ring-2"
+        className="sr-only bg-primary text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:px-4 focus:py-2 focus:ring-2 focus:ring-ring"
       >
         Saltar al contenido
       </a>
-      <header className="bg-background/80 sticky top-0 z-50 border-b backdrop-blur-sm">
+      <header className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-sm">
         <nav
           aria-label="Principal"
           className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4"
@@ -70,9 +70,9 @@ export default function PublicLayout({
                 onClick={() => setDropdownOpen(!dropdownOpen)}
                 aria-haspopup="menu"
                 aria-expanded={dropdownOpen}
-                className="hover:bg-accent focus-visible:ring-ring flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2"
+                className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="bg-primary text-primary-foreground flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold">
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                   {(user?.name ?? "U").charAt(0).toUpperCase()}
                 </div>
                 <span className="hidden sm:inline">
@@ -82,12 +82,12 @@ export default function PublicLayout({
               {dropdownOpen && (
                 <div
                   role="menu"
-                  className="bg-popover shadow-raised absolute right-0 z-50 mt-2 w-48 rounded-lg border py-1"
+                  className="absolute right-0 z-50 mt-2 w-48 rounded-lg border bg-popover py-1 shadow-raised"
                 >
                   <Link
                     href="/dashboard/client"
                     role="menuitem"
-                    className="hover:bg-accent flex items-center gap-2 px-4 py-2 text-sm transition-colors"
+                    className="flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-accent"
                     onClick={() => setDropdownOpen(false)}
                   >
                     <User className="h-4 w-4" />
@@ -99,7 +99,7 @@ export default function PublicLayout({
                       await cerrarSesion();
                       setDropdownOpen(false);
                     }}
-                    className="hover:bg-accent flex w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors"
+                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors hover:bg-accent"
                   >
                     <LogOut className="h-4 w-4" />
                     Cerrar sesión
@@ -110,7 +110,7 @@ export default function PublicLayout({
           ) : (
             <Link
               href="/login"
-              className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
               <LogIn className="h-4 w-4" />
               Iniciar sesión
@@ -120,7 +120,7 @@ export default function PublicLayout({
       </header>
       <main id="contenido">{children}</main>
       {/* La captacion de negocios, aparte del escaparate. */}
-      <footer className="text-muted-foreground bg-background border-t py-6 text-center text-sm">
+      <footer className="border-t bg-background py-6 text-center text-sm text-muted-foreground">
         <p>
           Reserva en barberías, salones de belleza, spas y centros estéticos
           cerca de ti.
@@ -129,7 +129,7 @@ export default function PublicLayout({
           ¿Tienes un negocio?{" "}
           <Link
             href="/registro"
-            className="text-primary font-medium underline-offset-4 hover:underline"
+            className="font-medium text-primary underline-offset-4 hover:underline"
           >
             Publícalo gratis
           </Link>

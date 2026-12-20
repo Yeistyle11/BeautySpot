@@ -160,7 +160,7 @@ export default function AnalyticsPage() {
         <LoadingState recurso="el reporte" />
       ) : data ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Calendar className="h-5 w-5" />
@@ -204,7 +204,7 @@ export default function AnalyticsPage() {
             </CardContent>
           </Card>
 
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <TrendingUp className="h-5 w-5" />
@@ -239,7 +239,7 @@ export default function AnalyticsPage() {
             </CardContent>
           </Card>
 
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Users className="h-5 w-5" />
@@ -285,7 +285,7 @@ export default function AnalyticsPage() {
             </CardContent>
           </Card>
 
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Gauge className="h-5 w-5" />
@@ -328,7 +328,7 @@ export default function AnalyticsPage() {
             </div>
           )}
 
-          <Card className="shadow-flat border-0 lg:col-span-2">
+          <Card className="border-0 shadow-flat lg:col-span-2">
             <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Scissors className="h-5 w-5" />
@@ -346,7 +346,7 @@ export default function AnalyticsPage() {
             </CardHeader>
             <CardContent>
               {(servicios ?? []).length === 0 ? (
-                <p className="text-muted-foreground text-sm">
+                <p className="text-sm text-muted-foreground">
                   Aún no hay servicios atendidos en el periodo.
                 </p>
               ) : (
@@ -358,7 +358,7 @@ export default function AnalyticsPage() {
                     >
                       <div>
                         <p className="text-sm font-medium">{s.serviceName}</p>
-                        <p className="text-muted-foreground text-xs">
+                        <p className="text-xs text-muted-foreground">
                           {s.veces} {s.veces === 1 ? "vez" : "veces"} ·{" "}
                           {formatDuracion(s.minutos)}
                         </p>
@@ -367,7 +367,7 @@ export default function AnalyticsPage() {
                         <p className="text-sm font-semibold">
                           {formatCurrency(s.ingresos)}
                         </p>
-                        <p className="text-muted-foreground text-xs">
+                        <p className="text-xs text-muted-foreground">
                           {formatCurrency(s.ingresoPorHora)} / hora
                         </p>
                       </div>

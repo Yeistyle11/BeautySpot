@@ -60,12 +60,12 @@ const movementTypeOptions = [
   {
     value: "IN",
     label: "Entrada",
-    icon: <ArrowUpCircle className="text-success h-5 w-5" />,
+    icon: <ArrowUpCircle className="h-5 w-5 text-success" />,
   },
   {
     value: "OUT",
     label: "Salida",
-    icon: <ArrowDownCircle className="text-destructive h-5 w-5" />,
+    icon: <ArrowDownCircle className="h-5 w-5 text-destructive" />,
   },
 ];
 
@@ -196,12 +196,12 @@ export default function CashRegisterPage() {
       <PageHeader titulo="Caja" descripcion="Gestiona la caja de tu negocio" />
 
       {!activeSession ? (
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardContent className="space-y-4 p-8 text-center">
-            <Wallet className="text-muted-foreground mx-auto h-16 w-16 opacity-30" />
+            <Wallet className="mx-auto h-16 w-16 text-muted-foreground opacity-30" />
             <div>
               <h3 className="text-lg font-medium">Caja cerrada</h3>
-              <p className="text-muted-foreground text-sm">
+              <p className="text-sm text-muted-foreground">
                 Abre la caja para empezar a registrar movimientos
               </p>
             </div>
@@ -213,34 +213,34 @@ export default function CashRegisterPage() {
       ) : (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Card className="shadow-flat border-0">
+            <Card className="border-0 shadow-flat">
               <CardContent className="p-4">
-                <p className="text-muted-foreground text-xs">Monto inicial</p>
+                <p className="text-xs text-muted-foreground">Monto inicial</p>
                 <p className="text-xl font-bold">
                   {formatCurrency(openingAmt)}
                 </p>
-                <p className="text-muted-foreground mt-1 text-xs">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {formatTimeStamp(activeSession.openedAt)}
                 </p>
               </CardContent>
             </Card>
-            <Card className="shadow-flat border-0">
+            <Card className="border-0 shadow-flat">
               <CardContent className="flex items-center gap-3 p-4">
-                <TrendingUp className="text-success h-8 w-8" />
+                <TrendingUp className="h-8 w-8 text-success" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Entradas</p>
-                  <p className="text-success text-xl font-bold">
+                  <p className="text-xs text-muted-foreground">Entradas</p>
+                  <p className="text-xl font-bold text-success">
                     {formatCurrency(totalIn)}
                   </p>
                 </div>
               </CardContent>
             </Card>
-            <Card className="shadow-flat border-0">
+            <Card className="border-0 shadow-flat">
               <CardContent className="flex items-center gap-3 p-4">
-                <TrendingDown className="text-destructive h-8 w-8" />
+                <TrendingDown className="h-8 w-8 text-destructive" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Salidas</p>
-                  <p className="text-destructive text-xl font-bold">
+                  <p className="text-xs text-muted-foreground">Salidas</p>
+                  <p className="text-xl font-bold text-destructive">
                     {formatCurrency(totalOut)}
                   </p>
                 </div>
@@ -251,26 +251,26 @@ export default function CashRegisterPage() {
           {/* Fuera de la fila y con fondo propio: cuenta solo el efectivo. */}
           <Card className="border-primary/30 bg-primary/5 shadow-none">
             <CardContent className="p-4">
-              <p className="text-muted-foreground text-xs">
+              <p className="text-xs text-muted-foreground">
                 Efectivo esperado en cajón
               </p>
               {/* El esperado se tapa mientras el arqueo esta abierto. */}
               {cierre.abierto ? (
                 <>
-                  <p className="text-muted-foreground text-xl font-bold">
+                  <p className="text-xl font-bold text-muted-foreground">
                     •••••
                   </p>
-                  <p className="text-muted-foreground mt-1 text-xs">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Oculto mientras cuentas el cajón
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="text-primary text-xl font-bold">
+                  <p className="text-xl font-bold text-primary">
                     {formatCurrency(expectedTotal)}
                   </p>
                   {fueraDelCajon.importe > 0 && (
-                    <p className="text-muted-foreground mt-1 text-xs">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       De {formatCurrency(totalIn)} cobrados,{" "}
                       {formatCurrency(fueraDelCajon.importe)} no entran al cajón
                       {fueraDelCajon.medios.length > 0 &&
@@ -284,23 +284,23 @@ export default function CashRegisterPage() {
           </Card>
 
           {desglose.length > 0 && (
-            <Card className="shadow-flat border-0">
+            <Card className="border-0 shadow-flat">
               <CardContent className="p-4">
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   Entradas por medio de cobro
                 </p>
                 {/* Solo el efectivo esta en el cajon; el resto se cuadra contra
                     el datafono o el banco. Un cobro repartido aporta a dos
                     lineas, que es para lo que se guarda por separado. */}
                 {cierre.abierto ? (
-                  <p className="text-muted-foreground mt-2 text-sm">
+                  <p className="mt-2 text-sm text-muted-foreground">
                     Oculto mientras cuentas el cajón
                   </p>
                 ) : (
                   <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {desglose.map(({ metodo, entradas }) => (
                       <li key={metodo} className="flex justify-between gap-2">
-                        <span className="text-muted-foreground text-sm">
+                        <span className="text-sm text-muted-foreground">
                           {nombreDelMetodo(metodo)}
                         </span>
                         <span className="text-sm font-medium">
@@ -326,7 +326,7 @@ export default function CashRegisterPage() {
             )}
           </div>
 
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="text-lg">
                 Movimientos ({movements.length})
@@ -334,7 +334,7 @@ export default function CashRegisterPage() {
             </CardHeader>
             <CardContent>
               {movements.length === 0 ? (
-                <p className="text-muted-foreground py-4 text-center text-sm">
+                <p className="py-4 text-center text-sm text-muted-foreground">
                   No hay movimientos registrados
                 </p>
               ) : (
@@ -354,7 +354,7 @@ export default function CashRegisterPage() {
       )}
 
       {haySesiones && (
-        <Card className="shadow-flat mt-6 border-0">
+        <Card className="mt-6 border-0 shadow-flat">
           <CardHeader className="gap-3">
             <CardTitle className="flex items-center gap-2 text-lg">
               <History className="h-5 w-5" /> Historial de sesiones
@@ -378,7 +378,7 @@ export default function CashRegisterPage() {
           </CardHeader>
           <CardContent>
             {history.length === 0 ? (
-              <p className="text-muted-foreground py-8 text-center text-sm">
+              <p className="py-8 text-center text-sm text-muted-foreground">
                 {estadoDeSesiones === "abierta"
                   ? "No hay ninguna caja abierta ahora mismo."
                   : "Todavía no se ha cerrado ninguna caja."}
@@ -549,8 +549,8 @@ export default function CashRegisterPage() {
             />
           </Field>
           {diferenciaCierre !== null && (
-            <div className="bg-muted/50 space-y-1 rounded-lg p-4">
-              <p className="text-muted-foreground text-sm">
+            <div className="space-y-1 rounded-lg bg-muted/50 p-4">
+              <p className="text-sm text-muted-foreground">
                 Efectivo esperado en cajón
               </p>
               <p className="text-xl font-bold">

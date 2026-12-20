@@ -137,11 +137,11 @@ export function Sidebar() {
   return (
     <>
       {/* Barra superior solo movil: el sidebar fijo no cabe en pantallas estrechas. */}
-      <div className="bg-card fixed left-0 right-0 top-0 z-40 flex h-14 items-center gap-3 border-b px-4 lg:hidden">
+      <div className="fixed left-0 right-0 top-0 z-40 flex h-14 items-center gap-3 border-b bg-card px-4 lg:hidden">
         <button
           ref={disparador}
           onClick={() => setOpen(true)}
-          className="hover:bg-accent -ml-2 rounded-lg p-2.5 transition-colors"
+          className="-ml-2 rounded-lg p-2.5 transition-colors hover:bg-accent"
           aria-label="Abrir menú de navegación"
           aria-expanded={open}
           aria-controls="sidebar-nav"
@@ -171,7 +171,7 @@ export function Sidebar() {
         aria-label={esModal && open ? "Menú de navegación" : undefined}
         onKeyDown={atraparFoco}
         className={cn(
-          "bg-card fixed left-0 top-0 z-50 flex h-dvh w-64 flex-col border-r transition-transform lg:z-40 lg:translate-x-0",
+          "fixed left-0 top-0 z-50 flex h-dvh w-64 flex-col border-r bg-card transition-transform lg:z-40 lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -185,7 +185,7 @@ export function Sidebar() {
           <button
             ref={botonDeCerrar}
             onClick={() => setOpen(false)}
-            className="hover:bg-accent -mr-2 rounded-lg p-2.5 transition-colors lg:hidden"
+            className="-mr-2 rounded-lg p-2.5 transition-colors hover:bg-accent lg:hidden"
             aria-label="Cerrar menú de navegación"
           >
             <X className="h-4 w-4" />
@@ -207,7 +207,7 @@ export function Sidebar() {
                 href={page.path}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "focus-visible:ring-ring flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
                     ? "bg-primary text-primary-foreground shadow-flat"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -222,14 +222,14 @@ export function Sidebar() {
 
         <div className="border-t p-3">
           <div className="flex items-center gap-3 rounded-lg px-3 py-2">
-            <div className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
               {user?.name?.charAt(0) || "U"}
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">
                 {user?.name || "Usuario"}
               </p>
-              <p className="text-muted-foreground truncate text-xs">
+              <p className="truncate text-xs text-muted-foreground">
                 {nombreDelRol(role)}
               </p>
             </div>
@@ -238,7 +238,7 @@ export function Sidebar() {
               variant="ghost"
               size="icon"
               onClick={handleLogout}
-              className="text-muted-foreground hover:text-destructive h-8 w-8"
+              className="h-8 w-8 text-muted-foreground hover:text-destructive"
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
             >

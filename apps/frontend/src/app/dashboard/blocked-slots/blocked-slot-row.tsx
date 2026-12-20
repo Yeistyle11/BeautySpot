@@ -46,7 +46,7 @@ export const BlockedSlotRow = memo(function BlockedSlotRow({
           <Button
             variant="ghost"
             size="icon"
-            className="hover:text-destructive hover:bg-destructive/10 h-8 w-8"
+            className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
             onClick={() => onBorrar(bloqueo)}
             aria-label={`Eliminar el bloqueo del ${formatDate(bloqueo.date)}`}
             title="Eliminar bloqueo"

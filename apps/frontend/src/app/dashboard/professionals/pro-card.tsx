@@ -51,7 +51,7 @@ export const ProCard = memo(function ProCard({
 
   return (
     <Card
-      className={`shadow-flat hover:shadow-flat border-0 transition-shadow [contain-intrinsic-size:auto_260px] [content-visibility:auto] ${!p.active ? "opacity-60" : ""}`}
+      className={`border-0 shadow-flat transition-shadow [contain-intrinsic-size:auto_260px] [content-visibility:auto] hover:shadow-flat ${!p.active ? "opacity-60" : ""}`}
     >
       <CardContent className="p-5">
         <div className="flex items-start gap-4">
@@ -66,7 +66,7 @@ export const ProCard = memo(function ProCard({
             />
           ) : (
             <Avatar className="h-14 w-14 shrink-0">
-              <AvatarFallback className="bg-primary/10 text-primary text-lg font-bold">
+              <AvatarFallback className="bg-primary/10 text-lg font-bold text-primary">
                 {(p.name || "?").charAt(0)}
               </AvatarFallback>
             </Avatar>
@@ -88,8 +88,8 @@ export const ProCard = memo(function ProCard({
                 lo hace asi. */}
             {Number(p.rating) > 0 && (
               <div className="mt-1 flex items-center gap-1">
-                <Star className="fill-rating text-rating h-3.5 w-3.5" />
-                <span className="text-muted-foreground text-sm">
+                <Star className="h-3.5 w-3.5 fill-rating text-rating" />
+                <span className="text-sm text-muted-foreground">
                   {Number(p.rating).toFixed(1)} ({p.totalReviews})
                 </span>
               </div>
@@ -98,7 +98,7 @@ export const ProCard = memo(function ProCard({
         </div>
 
         {p.bio && (
-          <p className="text-muted-foreground mt-3 line-clamp-2 text-sm">
+          <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">
             {p.bio}
           </p>
         )}
@@ -118,7 +118,7 @@ export const ProCard = memo(function ProCard({
           </div>
         )}
 
-        <div className="text-muted-foreground mt-3 flex items-center gap-2 text-sm">
+        <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
           <Briefcase className="h-3.5 w-3.5" />{" "}
           {formatAniosExperiencia(p.yearsExp)}
         </div>
@@ -164,7 +164,7 @@ export const ProCard = memo(function ProCard({
             <Button
               size="sm"
               variant="ghost"
-              className="text-destructive hover:text-destructive h-8 px-2"
+              className="h-8 px-2 text-destructive hover:text-destructive"
               onClick={() => onDelete(p.id)}
               aria-label={`Inactivar a ${p.name || "este profesional"}`}
             >

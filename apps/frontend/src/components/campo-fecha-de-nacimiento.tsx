@@ -35,7 +35,7 @@ export function CampoFechaDeNacimiento({
         aria-describedby={ayudaId}
         disabled={disabled}
       />
-      <p id={ayudaId} className="text-muted-foreground text-xs">
+      <p id={ayudaId} className="text-xs text-muted-foreground">
         Solo la usamos para felicitarte en tu cumpleaños.
       </p>
     </div>

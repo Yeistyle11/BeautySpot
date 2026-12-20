@@ -139,9 +139,9 @@ export default function ReschedulePage() {
   if (success) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
-        <CheckCircle className="text-success mb-4 h-16 w-16" />
+        <CheckCircle className="mb-4 h-16 w-16 text-success" />
         <h2 className="text-xl font-bold">Cita reagendada</h2>
-        <p className="text-muted-foreground mt-2">
+        <p className="mt-2 text-muted-foreground">
           Tu cita ha sido reagendada exitosamente
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -165,7 +165,7 @@ export default function ReschedulePage() {
     <div>
       <Link
         href={`/dashboard/client/appointments/${id}`}
-        className="text-muted-foreground hover:text-foreground mb-4 inline-flex items-center gap-1 text-sm transition-colors"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         Volver al detalle de la cita
@@ -175,7 +175,7 @@ export default function ReschedulePage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-1">
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Scissors className="h-4 w-4" />
@@ -183,7 +183,7 @@ export default function ReschedulePage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="bg-muted/50 space-y-2 rounded-lg px-4 py-3">
+              <div className="space-y-2 rounded-lg bg-muted/50 px-4 py-3">
                 {appointment.appointmentServices.map((svc, idx) => (
                   <div key={idx} className="flex justify-between gap-3 text-sm">
                     <span className="min-w-0 break-words">
@@ -199,11 +199,11 @@ export default function ReschedulePage() {
                   <span>{formatCurrency(appointment.totalAmount)}</span>
                 </div>
               </div>
-              <div className="text-muted-foreground flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Calendar className="h-4 w-4" />
                 <span>{formatDate(appointment.date)}</span>
               </div>
-              <div className="text-muted-foreground flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Clock className="h-4 w-4" />
                 <span>
                   {formatTime(appointment.startTime)} -{" "}
@@ -215,7 +215,7 @@ export default function ReschedulePage() {
         </div>
 
         <div className="space-y-4 lg:col-span-2">
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Calendar className="h-4 w-4" />
@@ -238,7 +238,7 @@ export default function ReschedulePage() {
           </Card>
 
           {selectedDate && (
-            <Card className="shadow-flat border-0">
+            <Card className="border-0 shadow-flat">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Clock className="h-4 w-4" />
@@ -248,13 +248,13 @@ export default function ReschedulePage() {
               <CardContent>
                 {slotsLoading ? (
                   <div className="flex items-center justify-center py-8">
-                    <Loader2 className="text-muted-foreground h-6 w-6 animate-spin" />
-                    <span className="text-muted-foreground ml-2 text-sm">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                    <span className="ml-2 text-sm text-muted-foreground">
                       Buscando disponibilidad...
                     </span>
                   </div>
                 ) : availableSlots.length === 0 ? (
-                  <div className="text-muted-foreground py-8 text-center">
+                  <div className="py-8 text-center text-muted-foreground">
                     <Clock className="mx-auto mb-2 h-10 w-10 opacity-20" />
                     <p>No hay horarios disponibles para esta fecha</p>
                     <p className="mt-1 text-sm">Intenta con otra fecha</p>
@@ -287,7 +287,7 @@ export default function ReschedulePage() {
           )}
 
           {error && (
-            <div className="bg-destructive/10 text-destructive rounded-lg px-4 py-3 text-sm">
+            <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error}
             </div>
           )}

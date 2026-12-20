@@ -27,12 +27,12 @@ export default function DashboardLayout({
   if (!role) return null;
 
   return (
-    <div className="bg-muted/30 min-h-screen">
+    <div className="min-h-screen bg-muted/30">
       {/* Solo visible al enfocarlo con el tabulador: permite saltarse el menu
           lateral, que son mas de diez enlaces antes del contenido. */}
       <a
         href="#contenido"
-        className="bg-primary text-primary-foreground focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:px-4 focus:py-2 focus:ring-2"
+        className="sr-only bg-primary text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:px-4 focus:py-2 focus:ring-2 focus:ring-ring"
       >
         Saltar al contenido
       </a>

@@ -41,12 +41,12 @@ export function ReviewsSection({
   return (
     <section className="mb-12">
       <h2 className="mb-6 flex items-center gap-2 text-2xl font-bold">
-        <MessageSquare className="text-primary h-5 w-5" />
+        <MessageSquare className="h-5 w-5 text-primary" />
         {title}
       </h2>
 
       <div className="mb-6 flex flex-col gap-6 sm:flex-row">
-        <div className="bg-muted/50 flex flex-col items-center justify-center rounded-xl px-8 py-6">
+        <div className="flex flex-col items-center justify-center rounded-xl bg-muted/50 px-8 py-6">
           <div className="text-5xl font-bold">{Number(rating).toFixed(1)}</div>
           <div className="mt-1 flex gap-0.5">
             {[1, 2, 3, 4, 5].map((s) => (
@@ -60,7 +60,7 @@ export function ReviewsSection({
               />
             ))}
           </div>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <p className="mt-1 text-sm text-muted-foreground">
             {totalReviews} {totalReviews === 1 ? "reseña" : "reseñas"}
           </p>
         </div>
@@ -77,14 +77,14 @@ export function ReviewsSection({
               return (
                 <div key={star} className="flex items-center gap-3 text-sm">
                   <span className="w-8 text-right">{star}</span>
-                  <Star className="fill-rating text-rating h-3 w-3" />
-                  <div className="bg-muted h-2 flex-1 overflow-hidden rounded-full">
+                  <Star className="h-3 w-3 fill-rating text-rating" />
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                     <div
-                      className="bg-rating h-full rounded-full"
+                      className="h-full rounded-full bg-rating"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <span className="text-muted-foreground w-8">{count}</span>
+                  <span className="w-8 text-muted-foreground">{count}</span>
                 </div>
               );
             })}
@@ -94,12 +94,12 @@ export function ReviewsSection({
 
       <div className="space-y-4">
         {reviews.length === 0 ? (
-          <p className="text-muted-foreground py-8 text-center">
+          <p className="py-8 text-center text-muted-foreground">
             Aún no hay reseñas
           </p>
         ) : (
           reviews.map((r) => (
-            <Card key={r.id} className="shadow-flat border-0">
+            <Card key={r.id} className="border-0 shadow-flat">
               <CardContent className="p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -119,13 +119,13 @@ export function ReviewsSection({
                       {r.isVerified && (
                         <Badge
                           variant="secondary"
-                          className="bg-primary/10 text-primary text-xs"
+                          className="bg-primary/10 text-xs text-primary"
                         >
                           Verificada
                         </Badge>
                       )}
                     </div>
-                    <div className="text-muted-foreground mt-1 flex flex-wrap gap-2 text-xs">
+                    <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
                       {r.serviceName && <span>{r.serviceName}</span>}
                       {r.professionalName && (
                         <span>con {r.professionalName}</span>
@@ -141,7 +141,7 @@ export function ReviewsSection({
                   </div>
                   <div className="flex items-center gap-3">
                     {r.helpfulCount > 0 && (
-                      <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Heart className="h-3 w-3" />
                         {r.helpfulCount}
                       </span>
@@ -151,7 +151,7 @@ export function ReviewsSection({
                         type="button"
                         onClick={() => denunciar(r.id)}
                         disabled={denunciadas.includes(r.id)}
-                        className="text-muted-foreground hover:text-destructive -mx-2 flex min-h-11 items-center gap-1 px-2 text-xs disabled:opacity-50"
+                        className="-mx-2 flex min-h-11 items-center gap-1 px-2 text-xs text-muted-foreground hover:text-destructive disabled:opacity-50"
                       >
                         <Flag className="h-3 w-3" />
                         {denunciadas.includes(r.id)
@@ -169,8 +169,8 @@ export function ReviewsSection({
                 )}
 
                 {r.response && (
-                  <div className="bg-muted/50 mt-3 rounded-lg p-3">
-                    <p className="text-muted-foreground mb-1 text-xs font-medium">
+                  <div className="mt-3 rounded-lg bg-muted/50 p-3">
+                    <p className="mb-1 text-xs font-medium text-muted-foreground">
                       Respuesta del negocio
                     </p>
                     <p className="break-words text-sm">{r.response}</p>

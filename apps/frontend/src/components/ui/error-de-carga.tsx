@@ -20,11 +20,11 @@ export function ErrorDeCarga({
   onReintentar,
 }: ErrorDeCargaProps) {
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardContent className="p-8 text-center" role="alert">
-        <AlertTriangle className="text-destructive mx-auto h-12 w-12 opacity-40" />
+        <AlertTriangle className="mx-auto h-12 w-12 text-destructive opacity-40" />
         <p className="mt-2 font-medium">No se pudieron cargar {recurso}</p>
-        <p className="text-muted-foreground mt-1 text-sm">
+        <p className="mt-1 text-sm text-muted-foreground">
           {mensajeDeError(error)}
         </p>
         {onReintentar && (

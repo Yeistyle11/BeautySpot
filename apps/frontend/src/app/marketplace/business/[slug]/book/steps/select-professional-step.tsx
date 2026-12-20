@@ -41,7 +41,7 @@ export function SelectProfessionalStep({
     }`;
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle>
           {variasSedes
@@ -64,13 +64,13 @@ export function SelectProfessionalStep({
                   aria-pressed={sedeElegida === sede.id}
                   className={optionClass(sedeElegida === sede.id)}
                 >
-                  <div className="bg-primary/10 text-primary flex h-12 w-12 shrink-0 items-center justify-center rounded-full">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <MapPin className="h-5 w-5" />
                   </div>
                   <div>
                     <p className="font-medium">{sede.name}</p>
                     {sede.address && (
-                      <p className="text-muted-foreground text-sm">
+                      <p className="text-sm text-muted-foreground">
                         {[sede.address, sede.city].filter(Boolean).join(", ")}
                       </p>
                     )}
@@ -82,7 +82,7 @@ export function SelectProfessionalStep({
         )}
 
         {faltaSede ? (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             Elige la sede para ver quién atiende allí.
           </p>
         ) : (
@@ -105,14 +105,14 @@ export function SelectProfessionalStep({
                     className="h-12 w-12 shrink-0 rounded-full object-cover"
                   />
                 ) : (
-                  <div className="bg-primary/10 text-primary flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-bold">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
                     {(p.name || "?").charAt(0)}
                   </div>
                 )}
                 <div>
                   <p className="font-medium">{p.name || "Profesional"}</p>
                   {p.specialties && p.specialties.length > 0 && (
-                    <p className="text-muted-foreground text-sm">
+                    <p className="text-sm text-muted-foreground">
                       {p.specialties.join(", ")}
                     </p>
                   )}
@@ -125,12 +125,12 @@ export function SelectProfessionalStep({
               aria-pressed={selected === "any"}
               className={optionClass(selected === "any")}
             >
-              <div className="bg-muted text-muted-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-full">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <Scissors className="h-5 w-5" />
               </div>
               <div>
                 <p className="font-medium">Cualquier profesional</p>
-                <p className="text-muted-foreground text-sm">
+                <p className="text-sm text-muted-foreground">
                   Se asignará el primero disponible
                 </p>
               </div>

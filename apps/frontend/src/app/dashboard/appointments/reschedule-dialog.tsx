@@ -81,7 +81,7 @@ export function RescheduleDialog({
     >
       {appointment && (
         <div className="space-y-5">
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             Ahora está el {formatDate(appointment.date)} a las{" "}
             {formatTime(appointment.startTime)}, y dura {duracion} minutos.
           </p>
@@ -103,12 +103,12 @@ export function RescheduleDialog({
           <div className="space-y-2">
             <p className="text-sm font-semibold">Horarios disponibles</p>
             {isLoading ? (
-              <div className="text-muted-foreground flex items-center gap-2 py-6 text-sm">
+              <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Buscando disponibilidad...
               </div>
             ) : libres.length === 0 ? (
-              <div className="text-muted-foreground py-6 text-center text-sm">
+              <div className="py-6 text-center text-sm text-muted-foreground">
                 <Clock className="mx-auto mb-2 h-8 w-8 opacity-20" />
                 <p>No queda ningún hueco libre ese día.</p>
               </div>
@@ -133,7 +133,7 @@ export function RescheduleDialog({
             )}
           </div>
 
-          {error && <p className="text-destructive text-sm">{error}</p>}
+          {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
       )}
     </Dialog>

@@ -56,12 +56,12 @@ export function LoyaltyTab({
   };
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Programa de fidelidad</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Cada cita atendida acredita un punto por cada {GASTO_POR_PUNTO}{" "}
           unidades de la cuenta, y al cobrar cada punto descuenta{" "}
           {VALOR_DEL_PUNTO}. Los niveles solo cambian lo que el cliente ve en su
@@ -101,7 +101,7 @@ export function LoyaltyTab({
                   className="w-20 sm:h-8 sm:w-24"
                   aria-label={`Puntos del nivel ${indice + 1}`}
                 />
-                <span className="text-muted-foreground text-sm">puntos</span>
+                <span className="text-sm text-muted-foreground">puntos</span>
               </div>
               <Select
                 value={nivel.color}

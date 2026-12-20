@@ -87,7 +87,7 @@ export function SelectSlotStep({
   const cerradoEseDia = date.length > 0 && esDiaCerrado(date, diasAbiertos);
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle>Selecciona fecha y hora</CardTitle>
       </CardHeader>
@@ -106,7 +106,7 @@ export function SelectSlotStep({
                   ? "bg-primary text-primary-foreground"
                   : d.abierto
                     ? "bg-muted hover:bg-muted/80"
-                    : "bg-muted/40 text-muted-foreground cursor-not-allowed line-through"
+                    : "cursor-not-allowed bg-muted/40 text-muted-foreground line-through"
               }`}
             >
               <span className="text-xs">{d.etiqueta}</span>
@@ -129,14 +129,14 @@ export function SelectSlotStep({
         </Field>
 
         {date && isAnyProfessional && (
-          <p className="bg-muted text-muted-foreground rounded-lg p-3 text-sm">
+          <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
             Estás viendo los horarios libres de todo el equipo. Al confirmar se
             te asignará un profesional disponible.
           </p>
         )}
 
         {date && slotsLoading && (
-          <div className="text-muted-foreground flex items-center justify-center gap-2 py-8">
+          <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
             <Loader2 className="h-5 w-5 animate-spin" />
             <span className="text-sm">Consultando disponibilidad...</span>
           </div>
@@ -154,7 +154,7 @@ export function SelectSlotStep({
               Hora disponible
             </p>
             {availableSlots.length === 0 ? (
-              <p className="text-muted-foreground py-4 text-center text-sm">
+              <p className="py-4 text-center text-sm text-muted-foreground">
                 {cerradoEseDia
                   ? `Cerrado ${DIA_EN_PLURAL[diaDeLaSemana(date)]}. Elige otro día.`
                   : "Sin horarios libres ese día. Elige otro."}
@@ -169,7 +169,7 @@ export function SelectSlotStep({
                 {/* La cola del turno, separada y rotulada. */}
                 {deMadrugada.length > 0 && (
                   <>
-                    <p className="text-muted-foreground pt-2 text-xs font-medium">
+                    <p className="pt-2 text-xs font-medium text-muted-foreground">
                       Madrugada, al final de la jornada
                     </p>
                     <Horas

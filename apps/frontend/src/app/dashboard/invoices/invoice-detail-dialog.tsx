@@ -68,7 +68,7 @@ export function InvoiceDetailDialog({
       pie={
         <>
           {siguientes.length === 0 && (
-            <span className="text-muted-foreground mr-auto text-sm">
+            <span className="mr-auto text-sm text-muted-foreground">
               {invoice.status === "PAID"
                 ? "Una factura pagada ya no cambia de estado."
                 : "Una factura anulada ya no cambia de estado."}
@@ -97,7 +97,7 @@ export function InvoiceDetailDialog({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <Badge variant={estado.variant}>{estado.label}</Badge>
-          <span className="text-muted-foreground text-sm">
+          <span className="text-sm text-muted-foreground">
             Emitida el {formatDate(invoice.date)} · vence el{" "}
             {formatDate(invoice.dueDate)}
           </span>
@@ -116,7 +116,7 @@ export function InvoiceDetailDialog({
             <FilaDeTabla key={linea.id ?? i}>
               <CeldaDeTabla>
                 {linea.description}
-                <span className="text-muted-foreground block text-xs md:hidden">
+                <span className="block text-xs text-muted-foreground md:hidden">
                   {linea.quantity} × {formatCurrency(linea.unitPrice)}
                 </span>
               </CeldaDeTabla>
@@ -133,7 +133,7 @@ export function InvoiceDetailDialog({
           ))}
         </TablaDeRegistros>
 
-        <div className="bg-muted/50 space-y-1 rounded-lg p-4 text-sm">
+        <div className="space-y-1 rounded-lg bg-muted/50 p-4 text-sm">
           <div className="flex justify-between">
             <span className="text-muted-foreground">Base</span>
             <span>{formatCurrency(invoice.subtotal)}</span>
@@ -153,7 +153,7 @@ export function InvoiceDetailDialog({
         </div>
 
         {invoice.notes && (
-          <p className="text-muted-foreground text-sm">{invoice.notes}</p>
+          <p className="text-sm text-muted-foreground">{invoice.notes}</p>
         )}
       </div>
     </Dialog>

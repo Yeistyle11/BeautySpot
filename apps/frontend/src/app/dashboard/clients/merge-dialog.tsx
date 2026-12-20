@@ -67,7 +67,7 @@ export function MergeDialog({
     >
       <div className="space-y-4">
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
@@ -91,20 +91,20 @@ export function MergeDialog({
         <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
           <div className="min-w-32 flex-1">
             <p className="font-medium">{absorbido?.name ?? "La duplicada"}</p>
-            <p className="text-muted-foreground text-xs">
+            <p className="text-xs text-muted-foreground">
               {absorbido ? contactoDe(absorbido) || "Sin contacto" : "—"}
             </p>
           </div>
-          <ArrowRight className="text-muted-foreground h-4 w-4" />
+          <ArrowRight className="h-4 w-4 text-muted-foreground" />
           <div className="min-w-32 flex-1">
             <p className="font-medium">{superviviente.name}</p>
-            <p className="text-muted-foreground text-xs">
+            <p className="text-xs text-muted-foreground">
               {contactoDe(superviviente) || "Sin contacto"}
             </p>
           </div>
         </div>
 
-        <div className="text-muted-foreground space-y-1 text-sm">
+        <div className="space-y-1 text-sm text-muted-foreground">
           <p>Al fusionar, la ficha que se conserva se queda con:</p>
           <ul className="list-disc space-y-0.5 pl-5">
             <li>
@@ -119,7 +119,7 @@ export function MergeDialog({
             </li>
           </ul>
           {/* Que sea irreversible se dice antes, no en el mensaje de error. */}
-          <p className="text-foreground font-medium">No se puede deshacer.</p>
+          <p className="font-medium text-foreground">No se puede deshacer.</p>
         </div>
       </div>
     </Dialog>

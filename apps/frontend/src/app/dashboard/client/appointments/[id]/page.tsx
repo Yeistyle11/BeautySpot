@@ -148,7 +148,7 @@ export default function AppointmentDetailPage() {
     <div>
       <Link
         href="/dashboard/client/appointments"
-        className="text-muted-foreground hover:text-foreground mb-4 inline-flex items-center gap-1 text-sm transition-colors"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         Volver a mis citas
@@ -161,7 +161,7 @@ export default function AppointmentDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Scissors className="h-4 w-4" />
@@ -173,11 +173,11 @@ export default function AppointmentDetailPage() {
                 {appointment.appointmentServices.map((svc, idx) => (
                   <div
                     key={idx}
-                    className="bg-muted/50 flex items-center justify-between rounded-lg px-4 py-3"
+                    className="flex items-center justify-between rounded-lg bg-muted/50 px-4 py-3"
                   >
                     <div>
                       <p className="font-medium">{svc.serviceName}</p>
-                      <p className="text-muted-foreground text-sm">
+                      <p className="text-sm text-muted-foreground">
                         {formatDuracion(svc.duration)}
                       </p>
                     </div>
@@ -188,7 +188,7 @@ export default function AppointmentDetailPage() {
                 ))}
               </div>
               <div className="mt-4 flex items-center justify-between border-t pt-4">
-                <span className="text-muted-foreground text-sm font-medium">
+                <span className="text-sm font-medium text-muted-foreground">
                   Total ({formatDuracion(totalDuration)})
                 </span>
                 <span className="text-lg font-bold">
@@ -199,7 +199,7 @@ export default function AppointmentDetailPage() {
           </Card>
 
           {appointment.notes && (
-            <Card className="shadow-flat border-0">
+            <Card className="border-0 shadow-flat">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <FileText className="h-4 w-4" />
@@ -207,7 +207,7 @@ export default function AppointmentDetailPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-muted-foreground whitespace-pre-wrap text-sm">
+                <p className="whitespace-pre-wrap text-sm text-muted-foreground">
                   {appointment.notes}
                 </p>
               </CardContent>
@@ -216,7 +216,7 @@ export default function AppointmentDetailPage() {
         </div>
 
         <div className="space-y-4">
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Calendar className="h-4 w-4" />
@@ -224,14 +224,14 @@ export default function AppointmentDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="bg-muted/50 flex items-center gap-3 rounded-lg px-4 py-3">
-                <Calendar className="text-primary h-5 w-5" />
+              <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-4 py-3">
+                <Calendar className="h-5 w-5 text-primary" />
                 <span className="font-medium">
                   {formatDate(appointment.date)}
                 </span>
               </div>
-              <div className="bg-muted/50 flex items-center gap-3 rounded-lg px-4 py-3">
-                <Clock className="text-primary h-5 w-5" />
+              <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-4 py-3">
+                <Clock className="h-5 w-5 text-primary" />
                 <span className="font-medium">
                   {formatTime(appointment.startTime)} -{" "}
                   {formatTime(appointment.endTime)}
@@ -240,7 +240,7 @@ export default function AppointmentDetailPage() {
             </CardContent>
           </Card>
 
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="text-base">Acciones</CardTitle>
             </CardHeader>
@@ -277,7 +277,7 @@ export default function AppointmentDetailPage() {
                 </Button>
               )}
               {!canCancel && !canReschedule && !canReview && (
-                <p className="text-muted-foreground py-2 text-center text-sm">
+                <p className="py-2 text-center text-sm text-muted-foreground">
                   No hay acciones disponibles para esta cita
                 </p>
               )}
@@ -311,7 +311,7 @@ export default function AppointmentDetailPage() {
         }
       >
         <div className="space-y-4">
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             ¿Estás seguro de que deseas cancelar esta cita? Esta acción no se
             puede deshacer.
           </p>

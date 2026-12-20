@@ -34,7 +34,7 @@ export function CategoryCard({
 
   return (
     <Card
-      className={`shadow-flat hover:shadow-flat border-0 transition-shadow ${!category.active ? "opacity-60" : ""}`}
+      className={`border-0 shadow-flat transition-shadow hover:shadow-flat ${!category.active ? "opacity-60" : ""}`}
     >
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
@@ -79,9 +79,9 @@ export function CategoryCard({
                   title={category.active ? "Desactivar" : "Activar"}
                 >
                   {category.active ? (
-                    <ToggleRight className="text-success h-4 w-4" />
+                    <ToggleRight className="h-4 w-4 text-success" />
                   ) : (
-                    <ToggleLeft className="text-muted-foreground h-4 w-4" />
+                    <ToggleLeft className="h-4 w-4 text-muted-foreground" />
                   )}
                 </Button>
                 <Button
@@ -90,7 +90,7 @@ export function CategoryCard({
                   onClick={() => onEdit(category)}
                   aria-label={`Editar la categoría ${category.name}`}
                 >
-                  <Edit className="text-muted-foreground h-4 w-4" />
+                  <Edit className="h-4 w-4 text-muted-foreground" />
                 </Button>
               </>
             )}
@@ -101,13 +101,13 @@ export function CategoryCard({
                 onClick={() => onDelete(category.id)}
                 aria-label={`Eliminar la categoría ${category.name}`}
               >
-                <Trash2 className="text-muted-foreground h-4 w-4" />
+                <Trash2 className="h-4 w-4 text-muted-foreground" />
               </Button>
             )}
           </div>
         </div>
         {category.description && (
-          <p className="text-muted-foreground mt-2 text-sm">
+          <p className="mt-2 text-sm text-muted-foreground">
             {category.description}
           </p>
         )}

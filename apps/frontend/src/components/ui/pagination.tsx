@@ -32,7 +32,7 @@ export function Pagination({
       className="mt-4 flex items-center justify-between gap-4"
       aria-label={`Paginacion de ${itemLabel}`}
     >
-      <p className="text-muted-foreground text-sm" aria-live="polite">
+      <p className="text-sm text-muted-foreground" aria-live="polite">
         Mostrando {from}–{to} de {meta.total} {itemLabel}
       </p>
       <div className="flex items-center gap-2">

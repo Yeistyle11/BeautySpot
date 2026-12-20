@@ -63,8 +63,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (typeof exResponse === "object" && exResponse !== null) {
         const resp = exResponse as Record<string, unknown>;
         const sobre = resp.error as
-          | { code?: string; message?: string }
-          | undefined;
+          { code?: string; message?: string } | undefined;
         if (Array.isArray(resp.message)) {
           details = { validation: resp.message as string[] };
           message = "Error de validación";

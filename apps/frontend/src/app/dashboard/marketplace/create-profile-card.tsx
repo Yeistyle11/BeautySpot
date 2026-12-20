@@ -51,12 +51,12 @@ export function CreateProfileCard({
   }
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Megaphone className="h-5 w-5" /> Publica tu negocio
         </CardTitle>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Con esta ficha apareces en el marketplace. Podrás completarla y
           decidir cuándo publicarla.
         </p>
@@ -87,7 +87,7 @@ export function CreateProfileCard({
               required
             />
             <p
-              className="text-muted-foreground mt-1 break-all text-xs"
+              className="mt-1 break-all text-xs text-muted-foreground"
               id={`${id}-url`}
             >
               Tus clientes te encontrarán en /marketplace/business/

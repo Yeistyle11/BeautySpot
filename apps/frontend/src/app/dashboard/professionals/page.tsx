@@ -309,7 +309,7 @@ export default function ProfessionalsPage() {
               {/* Sin resenas no hay nota, que no es lo mismo que un cero. */}
               {Number(p.rating) > 0 ? (
                 <span className="inline-flex items-center gap-1">
-                  <Star className="fill-rating text-rating h-3.5 w-3.5" />
+                  <Star className="h-3.5 w-3.5 fill-rating text-rating" />
                   {Number(p.rating).toFixed(1)}
                   <span className="text-muted-foreground">
                     ({p.totalReviews})
@@ -350,14 +350,14 @@ export default function ProfessionalsPage() {
         donde se crean.
       */}
       {!loading && categories.length === 0 && professionals.length > 0 && (
-        <div className="bg-muted/40 text-muted-foreground mb-4 flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm">
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
           <span>
             Todavía no has creado categorías de profesional, así que las
             etiquetas del equipo no clasifican nada.
           </span>
           <Link
             href="/dashboard/categories"
-            className="text-primary font-medium underline-offset-4 hover:underline"
+            className="font-medium text-primary underline-offset-4 hover:underline"
           >
             Crear categorías
           </Link>

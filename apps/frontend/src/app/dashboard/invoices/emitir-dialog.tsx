@@ -53,28 +53,28 @@ export function EmitirDialog({
     >
       <div className="space-y-4">
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
 
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Elige el cobro que se factura. El importe y los servicios salen de él;
           el impuesto va incluido en lo que ya se cobró.
         </p>
 
         {cargando ? (
-          <p className="text-muted-foreground py-6 text-center text-sm">
+          <p className="py-6 text-center text-sm text-muted-foreground">
             <LoadingState recurso="los cobros" />
           </p>
         ) : errorAlCargar ? (
           // Un fallo al pedirlos no es «no hay ninguno»: presentarlo como lista
           // vacía deja al dueño concluyendo que aún no tiene nada que facturar.
-          <p role="alert" className="text-destructive py-6 text-center text-sm">
+          <p role="alert" className="py-6 text-center text-sm text-destructive">
             No se pudieron cargar los cobros. {mensajeDeError(errorAlCargar)}
           </p>
         ) : cobros.length === 0 ? (
-          <p className="text-muted-foreground py-6 text-center text-sm">
+          <p className="py-6 text-center text-sm text-muted-foreground">
             No hay cobros completados que facturar.
           </p>
         ) : (
@@ -88,7 +88,7 @@ export function EmitirDialog({
                   <p className="text-sm font-medium">
                     {clientes[cobro.clientId ?? ""] || "Cliente"}
                   </p>
-                  <p className="text-muted-foreground text-xs">
+                  <p className="text-xs text-muted-foreground">
                     {formatDateTimeStamp(cobro.createdAt)} ·{" "}
                     {ETIQUETAS_DE_METODO[cobro.method] ?? cobro.method}
                   </p>

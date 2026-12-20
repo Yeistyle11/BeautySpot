@@ -107,7 +107,7 @@ export function AccionesDeFila({
               align="end"
               sideOffset={4}
               collisionPadding={8}
-              className="bg-popover text-popover-foreground animate-aparecer-lista shadow-raised z-50 min-w-48 rounded-lg border p-1"
+              className="z-50 min-w-48 animate-aparecer-lista rounded-lg border bg-popover p-1 text-popover-foreground shadow-raised"
             >
               {visibles.map((accion) => (
                 <DropdownMenu.Item
@@ -115,7 +115,7 @@ export function AccionesDeFila({
                   onSelect={accion.alElegir}
                   disabled={accion.deshabilitada}
                   className={cn(
-                    "focus:bg-muted flex min-h-11 cursor-default select-none items-center gap-3 rounded-md px-3 text-sm outline-none data-[disabled]:opacity-50",
+                    "flex min-h-11 cursor-default select-none items-center gap-3 rounded-md px-3 text-sm outline-none focus:bg-muted data-[disabled]:opacity-50",
                     accion.tono === "destructivo" && "text-destructive"
                   )}
                 >

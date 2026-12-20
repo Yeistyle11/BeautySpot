@@ -47,7 +47,7 @@ export function PeriodPicker({
       <div className="col-span-2">
         <label
           htmlFor={`${id}-atajo`}
-          className="text-muted-foreground mb-1 block text-xs"
+          className="mb-1 block text-xs text-muted-foreground"
         >
           Periodo
         </label>
@@ -73,7 +73,7 @@ export function PeriodPicker({
       <div>
         <label
           htmlFor={`${id}-desde`}
-          className="text-muted-foreground mb-1 block text-xs"
+          className="mb-1 block text-xs text-muted-foreground"
         >
           Desde
         </label>
@@ -89,7 +89,7 @@ export function PeriodPicker({
       <div>
         <label
           htmlFor={`${id}-hasta`}
-          className="text-muted-foreground mb-1 block text-xs"
+          className="mb-1 block text-xs text-muted-foreground"
         >
           Hasta
         </label>
@@ -105,11 +105,11 @@ export function PeriodPicker({
 
       {/* El rango invertido se avisa, no se corrige. */}
       {invertido ? (
-        <p role="alert" className="text-destructive col-span-2 pb-2 text-sm">
+        <p role="alert" className="col-span-2 pb-2 text-sm text-destructive">
           La fecha de inicio tiene que ser anterior a la de fin.
         </p>
       ) : (
-        <p className="text-muted-foreground col-span-2 pb-2.5 text-sm">
+        <p className="col-span-2 pb-2.5 text-sm text-muted-foreground">
           {diasDelPeriodo(periodo)} días
         </p>
       )}

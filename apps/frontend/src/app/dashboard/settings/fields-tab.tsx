@@ -93,12 +93,12 @@ export function FieldsTab({
   };
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Ficha del cliente</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Lo que quieras saber de cada cliente además de sus datos de contacto.
           Un campo sin servicios se pregunta a todos; con servicios, solo cuenta
           para quien los recibe.
@@ -106,7 +106,7 @@ export function FieldsTab({
 
         <div className="space-y-2">
           {campos.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground">
               Aún no has definido ningún campo.
             </p>
           ) : (
@@ -119,7 +119,7 @@ export function FieldsTab({
                   <p className="break-words text-sm font-medium">
                     {campo.etiqueta}
                     {campo.obligatorio && (
-                      <span className="text-destructive ml-1">*</span>
+                      <span className="ml-1 text-destructive">*</span>
                     )}
                   </p>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -133,7 +133,7 @@ export function FieldsTab({
                     ))}
                   </div>
                   {campo.tipo === "opciones" && (
-                    <p className="text-muted-foreground mt-1 text-xs">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {(campo.opciones ?? []).join(" · ")}
                     </p>
                   )}
@@ -144,7 +144,7 @@ export function FieldsTab({
                     variant="ghost"
                     aria-label={`Quitar ${campo.etiqueta}`}
                     onClick={() => setAQuitar(campo)}
-                    className="text-destructive shrink-0"
+                    className="shrink-0 text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>

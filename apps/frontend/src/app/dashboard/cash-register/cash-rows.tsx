@@ -72,8 +72,8 @@ export const MovementRow = memo(function MovementRow({
         alineacion="right"
         className={
           entra
-            ? "text-success font-semibold"
-            : "text-destructive font-semibold"
+            ? "font-semibold text-success"
+            : "font-semibold text-destructive"
         }
       >
         {entra ? "+" : "-"}

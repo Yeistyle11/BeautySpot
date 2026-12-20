@@ -233,8 +233,8 @@ export function CalendarView({
           <div className="max-h-[70dvh] overflow-auto">
             <div className="min-w-[700px]">
               {/* Cabecera fija con los siete dias. */}
-              <div className="bg-background sticky top-0 z-20 grid grid-cols-[60px_repeat(7,1fr)] border-b">
-                <div className="text-muted-foreground bg-background sticky left-0 p-2 text-center text-xs">
+              <div className="sticky top-0 z-20 grid grid-cols-[60px_repeat(7,1fr)] border-b bg-background">
+                <div className="sticky left-0 bg-background p-2 text-center text-xs text-muted-foreground">
                   Hora
                 </div>
                 {weekDates.map((d, i) => {
@@ -244,7 +244,7 @@ export function CalendarView({
                       key={d}
                       className={`p-2 text-center ${isToday ? "bg-primary/5" : ""}`}
                     >
-                      <p className="text-muted-foreground text-xs">
+                      <p className="text-xs text-muted-foreground">
                         {DAYS_ES[i]}
                       </p>
                       <p
@@ -253,7 +253,7 @@ export function CalendarView({
                         {Number(d.slice(8))}
                       </p>
                       {esDiaCerrado(d, diasAbiertos) && (
-                        <p className="text-muted-foreground text-[10px] uppercase">
+                        <p className="text-[10px] uppercase text-muted-foreground">
                           Cerrado
                         </p>
                       )}
@@ -265,10 +265,10 @@ export function CalendarView({
               {horas.map((hour) => (
                 <div
                   key={hour}
-                  className="border-border/50 grid grid-cols-[60px_repeat(7,1fr)] border-b"
+                  className="grid grid-cols-[60px_repeat(7,1fr)] border-b border-border/50"
                 >
                   {/* Las horas se quedan a la vista al desplazar los dias. */}
-                  <div className="text-muted-foreground bg-background sticky left-0 z-10 p-1 text-center text-xs">
+                  <div className="sticky left-0 z-10 bg-background p-1 text-center text-xs text-muted-foreground">
                     {formatTime(`${String(hour).padStart(2, "0")}:00`)}
                   </div>
                   {weekDates.map((d) => {
@@ -286,7 +286,7 @@ export function CalendarView({
                         {hourBloqueos.map((bloqueo) => (
                           <p
                             key={bloqueo.id}
-                            className="text-muted-foreground bg-muted-foreground/20 border-muted-foreground/40 mb-0.5 truncate rounded-sm border border-dashed px-1.5 py-0.5 text-xs"
+                            className="mb-0.5 truncate rounded-sm border border-dashed border-muted-foreground/40 bg-muted-foreground/20 px-1.5 py-0.5 text-xs text-muted-foreground"
                             title={`${bloqueo.reason || "Agenda bloqueada"} · ${
                               nombresDeProfesional[bloqueo.professionalId] ??
                               "profesional"
@@ -306,7 +306,7 @@ export function CalendarView({
                               key={appt.id}
                               onClick={() => elegir(appt.id)}
                               aria-pressed={selectedId === appt.id}
-                              className={`w-full cursor-pointer rounded-sm border px-1.5 py-0.5 text-left text-xs ${colorClass} ${selectedId === appt.id ? "ring-primary ring-2" : ""}`}
+                              className={`w-full cursor-pointer rounded-sm border px-1.5 py-0.5 text-left text-xs ${colorClass} ${selectedId === appt.id ? "ring-2 ring-primary" : ""}`}
                             >
                               <p className="truncate font-medium">
                                 {clientNames[appt.clientId] || "Cliente"}
@@ -331,7 +331,7 @@ export function CalendarView({
             <button
               type="button"
               onClick={() => setVerTodo((v) => !v)}
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-2 rounded-lg px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2"
+              className="mt-2 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {verTodo
                 ? "Ocultar las horas sin actividad"

@@ -132,7 +132,7 @@ export default function AppointmentsPage() {
         role="group"
         aria-label="Filtrar citas por estado"
         // Si los cuatro filtros no caben, la barra se desplaza de lado.
-        className="bg-muted mb-6 flex gap-1 overflow-x-auto rounded-lg p-1"
+        className="mb-6 flex gap-1 overflow-x-auto rounded-lg bg-muted p-1"
       >
         {tabs.map((tab) => (
           <FilterChip
@@ -148,7 +148,7 @@ export default function AppointmentsPage() {
       </div>
 
       {loading ? (
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardContent className="p-0">
             <LoadingState recurso="las citas" />
           </CardContent>
@@ -160,10 +160,10 @@ export default function AppointmentsPage() {
           onReintentar={() => recargar()}
         />
       ) : filtered.length === 0 ? (
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardContent className="p-8 text-center">
-            <Calendar className="text-muted-foreground mx-auto h-12 w-12 opacity-20" />
-            <p className="text-muted-foreground mt-2">
+            <Calendar className="mx-auto h-12 w-12 text-muted-foreground opacity-20" />
+            <p className="mt-2 text-muted-foreground">
               No tienes citas en esta categoría
             </p>
             <Button asChild variant="outline" className="mt-4">
@@ -183,12 +183,12 @@ export default function AppointmentsPage() {
             return (
               <Card
                 key={appt.id}
-                className="shadow-flat hover:shadow-flat relative border-0 transition-shadow"
+                className="relative border-0 shadow-flat transition-shadow hover:shadow-flat"
               >
                 <CardContent className="p-5">
                   <Link
                     href={`/dashboard/client/appointments/${appt.id}`}
-                    className="focus-visible:ring-ring absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2"
+                    className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="sr-only">
                       Ver detalle de la cita del {formatDate(appt.date)}
@@ -196,8 +196,8 @@ export default function AppointmentsPage() {
                   </Link>
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-4">
-                      <div className="bg-primary/10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-                        <Scissors className="text-primary h-5 w-5" />
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                        <Scissors className="h-5 w-5 text-primary" />
                       </div>
                       <div>
                         <p className="font-semibold">
@@ -206,12 +206,12 @@ export default function AppointmentsPage() {
                             .join(", ")}
                         </p>
                         {nombreDelNegocio[appt.businessId] && (
-                          <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-sm">
+                          <p className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">
                             <Store className="h-3 w-3" />
                             {nombreDelNegocio[appt.businessId]}
                           </p>
                         )}
-                        <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-3 text-sm">
+                        <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                           <span className="flex items-center gap-1">
                             <Calendar className="h-3 w-3" />
                             {formatDate(appt.date)}
@@ -233,7 +233,7 @@ export default function AppointmentsPage() {
                       {canReview && (
                         <Link
                           href={`/dashboard/client/appointments/${appt.id}/review`}
-                          className="text-warning relative ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-xs font-medium hover:underline"
+                          className="relative ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-xs font-medium text-warning hover:underline"
                         >
                           <Star className="h-3 w-3" />
                           Dejar reseña

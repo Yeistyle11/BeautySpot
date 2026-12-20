@@ -65,7 +65,7 @@ export function ServicesDialog({
       wide
       pie={
         <>
-          <span className="text-muted-foreground mr-auto text-xs">
+          <span className="mr-auto text-xs text-muted-foreground">
             {prestados} de {servicios.length}
           </span>
           <BotonDeCancelar />
@@ -77,22 +77,22 @@ export function ServicesDialog({
     >
       <div className="space-y-4">
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
 
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Marca los servicios que presta. Deja el precio y la duración en blanco
           para cobrar y durar lo del catálogo.
         </p>
 
         {cargando ? (
-          <p className="text-muted-foreground py-6 text-center text-sm">
+          <p className="py-6 text-center text-sm text-muted-foreground">
             <LoadingState recurso="los servicios" />
           </p>
         ) : servicios.length === 0 ? (
-          <p className="text-muted-foreground py-6 text-center text-sm">
+          <p className="py-6 text-center text-sm text-muted-foreground">
             Este negocio todavía no tiene servicios en el catálogo.
           </p>
         ) : (
@@ -120,7 +120,7 @@ export function ServicesDialog({
                   />
                   <div className="min-w-40 flex-1">
                     <p className="text-sm font-medium">{servicio.name}</p>
-                    <p className="text-muted-foreground text-xs">
+                    <p className="text-xs text-muted-foreground">
                       Catálogo: {formatCurrency(servicio.price)} ·{" "}
                       {formatDuracion(servicio.duration)}
                     </p>
@@ -152,7 +152,7 @@ export function ServicesDialog({
                         }
                         aria-label={`Duración propia de ${servicio.name}, en minutos`}
                       />
-                      <span className="text-muted-foreground text-xs">min</span>
+                      <span className="text-xs text-muted-foreground">min</span>
                     </div>
                   )}
                 </div>

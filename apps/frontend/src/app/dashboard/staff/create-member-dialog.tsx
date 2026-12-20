@@ -64,7 +64,7 @@ export function CreateMemberDialog({
         {error && (
           <p
             role="alert"
-            className="text-destructive bg-destructive/10 rounded-lg p-3 text-sm"
+            className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
           >
             {error}
           </p>

@@ -21,10 +21,10 @@ export default function Error({
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
-      <AlertTriangle className="text-destructive h-10 w-10" />
+      <AlertTriangle className="h-10 w-10 text-destructive" />
       <div>
         <h1 className="text-xl font-semibold">Algo salió mal</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
+        <p className="mt-1 text-sm text-muted-foreground">
           Ocurrió un error inesperado. Intenta nuevamente.
         </p>
       </div>

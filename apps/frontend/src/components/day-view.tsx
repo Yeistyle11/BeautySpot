@@ -318,7 +318,7 @@ export function DayView({
         {/* El negocio cerrado se dibujaba con la rejilla de cualquier otro dia,
             sin decir en ninguna parte que ese dia no se abre. */}
         {cerrado && (
-          <span className="bg-muted text-muted-foreground rounded-sm px-2 py-0.5 text-xs font-medium">
+          <span className="rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             Cerrado
           </span>
         )}
@@ -360,7 +360,7 @@ export function DayView({
       )}
 
       {columnas.length === 0 ? (
-        <p className="text-muted-foreground py-8 text-center">
+        <p className="py-8 text-center text-muted-foreground">
           No hay profesionales dados de alta.
         </p>
       ) : (
@@ -376,7 +376,7 @@ export function DayView({
             {/* En movil el nombre ya lo dice el chip elegido. */}
             {esEscritorio && (
               <>
-                <div className="bg-card sticky left-0 z-10 border-b" />
+                <div className="sticky left-0 z-10 border-b bg-card" />
                 {visibles.map((p) => (
                   <div
                     key={p.id}
@@ -389,11 +389,11 @@ export function DayView({
             )}
 
             {/* Las horas se quedan a la vista al desplazar los profesionales. */}
-            <div className="bg-card sticky left-0 z-10">
+            <div className="sticky left-0 z-10 bg-card">
               {horas.map((hora) => (
                 <div
                   key={hora}
-                  className="text-muted-foreground border-border/50 border-b pr-2 text-right text-xs"
+                  className="border-b border-border/50 pr-2 text-right text-xs text-muted-foreground"
                   style={{ height: ALTO_HORA }}
                 >
                   {formatTime(`${String(hora).padStart(2, "0")}:00`)}
@@ -410,7 +410,7 @@ export function DayView({
                 {horas.map((hora) => (
                   <div
                     key={hora}
-                    className="border-border/50 flex flex-col border-b"
+                    className="flex flex-col border-b border-border/50"
                     style={{ height: ALTO_HORA }}
                   >
                     {MEDIAS_HORAS.map((minuto) => {
@@ -423,7 +423,7 @@ export function DayView({
                           key={minuto}
                           type="button"
                           onClick={() => onBloquearHueco(p.id, inicio)}
-                          className="hover:bg-muted/60 flex-1 transition-colors"
+                          className="flex-1 transition-colors hover:bg-muted/60"
                           aria-label={`Bloquear ${formatTime(inicio)} de ${p.name ?? "el profesional"}`}
                         />
                       );
@@ -470,13 +470,13 @@ export function DayView({
         </div>
       )}
 
-      <p className="text-muted-foreground mt-3 flex flex-wrap items-center gap-4 text-xs">
+      <p className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="border-border h-3 w-3 rounded-sm border border-dashed" />
+          <span className="h-3 w-3 rounded-sm border border-dashed border-border" />
           Hueco de procesado: el profesional puede atender a otra clienta
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="bg-muted-foreground/30 h-3 w-3 rounded-sm" />
+          <span className="h-3 w-3 rounded-sm bg-muted-foreground/30" />
           Limpieza
         </span>
         <span>
@@ -522,11 +522,11 @@ function BloqueoPintado({
 
   return (
     <div
-      className="bg-muted-foreground/20 border-muted-foreground/40 absolute inset-x-0.5 overflow-hidden rounded-sm border border-dashed px-1.5 py-0.5"
+      className="absolute inset-x-0.5 overflow-hidden rounded-sm border border-dashed border-muted-foreground/40 bg-muted-foreground/20 px-1.5 py-0.5"
       style={{ top: arriba, height: alto }}
       title={bloqueo.reason ?? "Agenda bloqueada"}
     >
-      <span className="text-muted-foreground block truncate text-xs leading-tight">
+      <span className="block truncate text-xs leading-tight text-muted-foreground">
         {bloqueo.reason || "Bloqueado"}
       </span>
     </div>
@@ -575,7 +575,7 @@ function BloqueCita({
     <button
       onClick={onSelect}
       aria-pressed={seleccionada}
-      className={`absolute rounded-sm border border-dashed text-left ${seleccionada ? "ring-primary z-10 ring-2" : ""}`}
+      className={`absolute rounded-sm border border-dashed text-left ${seleccionada ? "z-10 ring-2 ring-primary" : ""}`}
       style={{
         top: arriba,
         height: alto,

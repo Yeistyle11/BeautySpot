@@ -90,7 +90,7 @@ export function Dialog({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="data-[state=open]:animate-aparecer-fondo data-[state=closed]:animate-desaparecer-fondo fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] data-[state=closed]:animate-desaparecer-fondo data-[state=open]:animate-aparecer-fondo" />
         <CuerpoDelDialogo
           apertura={apertura}
           ancho={ancho}
@@ -158,7 +158,7 @@ function ContenidoDelDialogo({
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          "bg-background data-[state=open]:animate-aparecer-dialogo data-[state=closed]:animate-desaparecer-dialogo shadow-overlay fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border focus:outline-none",
+          "fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border bg-background shadow-overlay focus:outline-none data-[state=closed]:animate-desaparecer-dialogo data-[state=open]:animate-aparecer-dialogo",
           ancho
         )}
         // Los contenidos varian y no tienen una descripcion unica que anunciar.
@@ -183,7 +183,7 @@ function ContenidoDelDialogo({
         {title ? (
           <div className="flex items-start gap-3 border-b px-4 py-4 sm:px-6">
             {Icono && (
-              <span className="bg-primary/10 text-primary mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <Icono className="h-[18px] w-[18px]" aria-hidden />
               </span>
             )}
@@ -192,7 +192,7 @@ function ContenidoDelDialogo({
                 {title}
               </DialogPrimitive.Title>
               {descripcion && (
-                <p className="text-muted-foreground mt-0.5 text-sm">
+                <p className="mt-0.5 text-sm text-muted-foreground">
                   {descripcion}
                 </p>
               )}
@@ -201,7 +201,7 @@ function ContenidoDelDialogo({
               type="button"
               onClick={intentarCerrar}
               aria-label="Cerrar"
-              className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring -mr-2 shrink-0 rounded-lg p-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2"
+              className="-mr-2 shrink-0 rounded-lg p-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="h-5 w-5" />
             </button>
@@ -220,7 +220,7 @@ function ContenidoDelDialogo({
         {/* En movil los botones del pie se reparten el ancho, y el que no cabe
               baja a su propia fila en vez de salirse del dialogo. */}
         {pie && (
-          <div className="bg-muted/30 flex flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t px-4 py-3 sm:px-6 [&>button]:flex-1 sm:[&>button]:flex-none">
+          <div className="flex flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t bg-muted/30 px-4 py-3 sm:px-6 [&>button]:flex-1 sm:[&>button]:flex-none">
             {pie}
           </div>
         )}
@@ -248,14 +248,14 @@ function ConfirmarDescarte({
     <div
       role="alertdialog"
       aria-label="Descartar lo escrito"
-      className="bg-background/95 absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-2xl p-6 text-center"
+      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-2xl bg-background/95 p-6 text-center"
     >
-      <span className="bg-warning-soft text-warning flex h-10 w-10 items-center justify-center rounded-xl">
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning-soft text-warning">
         <AlertTriangle className="h-5 w-5" aria-hidden />
       </span>
       <div>
         <p className="font-semibold">¿Descartar lo escrito?</p>
-        <p className="text-muted-foreground mt-1 text-sm">
+        <p className="mt-1 text-sm text-muted-foreground">
           Has empezado a rellenar este formulario. Si lo cierras, se pierde lo
           que llevas.
         </p>

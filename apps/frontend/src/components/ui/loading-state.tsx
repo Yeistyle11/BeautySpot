@@ -15,7 +15,7 @@ export function LoadingState({ recurso, className }: LoadingStateProps) {
   return (
     <div
       className={cn(
-        "text-muted-foreground flex items-center justify-center gap-2 p-8 text-sm",
+        "flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground",
         className
       )}
     >

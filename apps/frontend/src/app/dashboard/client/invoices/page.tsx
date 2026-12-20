@@ -85,7 +85,7 @@ export default function ClientInvoicesPage() {
       />
 
       {isLoading ? (
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardContent className="p-0">
             <LoadingState recurso="las facturas" />
           </CardContent>
@@ -109,11 +109,11 @@ export default function ClientInvoicesPage() {
               variant: "secondary" as const,
             };
             return (
-              <Card key={invoice.id} className="shadow-flat border-0">
+              <Card key={invoice.id} className="border-0 shadow-flat">
                 <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div>
                     <p className="font-medium">{invoice.number}</p>
-                    <p className="text-muted-foreground text-sm">
+                    <p className="text-sm text-muted-foreground">
                       {formatDate(invoice.date)}
                     </p>
                   </div>

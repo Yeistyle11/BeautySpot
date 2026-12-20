@@ -78,19 +78,19 @@ export function SemanaEnLista({
                 month: "short",
               })}
               {esHoy && (
-                <span className="bg-primary/10 rounded-sm px-1.5 py-0.5 text-xs">
+                <span className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-xs">
                   Hoy
                 </span>
               )}
               {esDiaCerrado(dia, diasAbiertos) && (
-                <span className="bg-muted text-muted-foreground rounded-sm px-1.5 py-0.5 text-xs font-medium">
+                <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                   Cerrado
                 </span>
               )}
             </h3>
 
             {entradas.length === 0 ? (
-              <p className="text-muted-foreground border-muted rounded-lg border border-dashed px-3 py-2 text-sm">
+              <p className="rounded-lg border border-dashed border-muted px-3 py-2 text-sm text-muted-foreground">
                 Sin citas
               </p>
             ) : (
@@ -99,7 +99,7 @@ export function SemanaEnLista({
                   entrada.tipo === "bloqueo" ? (
                     <li
                       key={entrada.bloqueo.id}
-                      className="text-muted-foreground bg-muted-foreground/10 border-muted-foreground/40 rounded-md border border-dashed px-3 py-2 text-sm"
+                      className="rounded-md border border-dashed border-muted-foreground/40 bg-muted-foreground/10 px-3 py-2 text-sm text-muted-foreground"
                     >
                       <span className="font-medium">
                         {formatTime(entrada.bloqueo.startTime)} –{" "}
@@ -159,7 +159,7 @@ function FilaDeCita({
       className={cn(
         "flex min-h-11 w-full items-start gap-3 rounded-md border px-3 py-2 text-left text-sm",
         estado.calendarColor,
-        seleccionada && "ring-primary ring-2"
+        seleccionada && "ring-2 ring-primary"
       )}
     >
       <span className="w-12 shrink-0 font-semibold tabular-nums">

@@ -35,10 +35,10 @@ export function BillingTab({
     onChange({ ...facturacion, ...cambios });
 
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Datos de facturación</CardTitle>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Salen impresos en cada factura que emite el negocio.
         </p>
       </CardHeader>

@@ -35,7 +35,7 @@ export function RadioGroup({
           aria-checked={value === opt.value}
           onClick={() => onChange(opt.value)}
           className={cn(
-            "focus-visible:ring-ring flex items-center gap-2 rounded-lg border-2 px-4 py-2.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2",
+            "flex items-center gap-2 rounded-lg border-2 px-4 py-2.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             value === opt.value
               ? "border-primary bg-primary/10 text-primary"
               : "border-input bg-background text-muted-foreground hover:border-primary/50"

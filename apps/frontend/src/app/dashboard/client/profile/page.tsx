@@ -129,10 +129,10 @@ export default function ClientProfilePage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="shadow-flat border-0 lg:col-span-1">
+        <Card className="border-0 shadow-flat lg:col-span-1">
           <CardContent className="p-6">
             <div className="mb-4 flex items-center gap-2">
-              <Award className="text-primary h-5 w-5" />
+              <Award className="h-5 w-5 text-primary" />
               <h2 className="font-semibold">Fidelidad</h2>
             </div>
 
@@ -156,42 +156,42 @@ export default function ClientProfilePage() {
                     {proximo.min - loyaltyPoints} pts
                   </span>
                 </div>
-                <div className="bg-muted h-2 overflow-hidden rounded-full">
+                <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="bg-primary h-full rounded-full transition-all"
+                    className="h-full rounded-full bg-primary transition-all"
                     style={{ width: `${avance}%` }}
                   />
                 </div>
               </div>
             ) : (
               nivel && (
-                <p className="text-muted-foreground text-center text-sm">
+                <p className="text-center text-sm text-muted-foreground">
                   Has alcanzado el nivel máximo
                 </p>
               )
             )}
 
-            <div className="text-muted-foreground mt-4 space-y-2 text-sm">
+            <div className="mt-4 space-y-2 text-sm text-muted-foreground">
               <p>Gana 1 punto por cada {formatCurrency(GASTO_POR_PUNTO)}</p>
               <p>Usa tus puntos para descuentos en futuras citas</p>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="shadow-flat border-0 lg:col-span-2">
+        <Card className="border-0 shadow-flat lg:col-span-2">
           <CardContent className="p-6">
             <h2 className="mb-6 font-semibold">Información personal</h2>
 
             <div className="space-y-5">
               <div className="flex items-center gap-4">
-                <div className="bg-primary/10 text-primary flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-2xl font-bold">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/10 text-2xl font-bold text-primary">
                   {(form.name || user?.name || "U").charAt(0)}
                 </div>
                 <div className="min-w-0">
                   <p className="break-words text-lg font-medium">
                     {form.name || user?.name || "Cliente"}
                   </p>
-                  <p className="text-muted-foreground break-all text-sm">
+                  <p className="break-all text-sm text-muted-foreground">
                     {user?.email}
                   </p>
                 </div>
@@ -221,7 +221,7 @@ export default function ClientProfilePage() {
                     disabled
                     className="bg-muted"
                   />
-                  <p className="text-muted-foreground text-xs">
+                  <p className="text-xs text-muted-foreground">
                     El email no se puede cambiar
                   </p>
                 </div>
@@ -255,7 +255,7 @@ export default function ClientProfilePage() {
                   className="gap-2"
                 >
                   {saving ? (
-                    <div className="border-primary-foreground h-4 w-4 animate-spin rounded-full border-2 border-t-transparent" />
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
                   ) : saved ? (
                     <CheckCircle className="h-4 w-4" />
                   ) : (
@@ -268,7 +268,7 @@ export default function ClientProfilePage() {
                       : "Guardar cambios"}
                 </Button>
                 {saved && (
-                  <p className="text-success text-sm">
+                  <p className="text-sm text-success">
                     Cambios guardados correctamente
                   </p>
                 )}

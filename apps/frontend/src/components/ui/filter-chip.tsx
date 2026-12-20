@@ -24,7 +24,7 @@ export function FilterChip({
       type="button"
       aria-pressed={activo}
       className={cn(
-        "focus-visible:ring-ring text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+        "text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         variante === "pill"
           ? "rounded-full px-3 py-1 text-xs [@media(pointer:coarse)]:min-h-11"
           : "flex-1 rounded-md px-3 py-2",

@@ -54,7 +54,7 @@ export function BusinessSwitcher() {
     <div className="px-3 py-2">
       <label
         htmlFor="business-switcher"
-        className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs font-medium"
+        className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
       >
         <Building2 className="h-3.5 w-3.5" />
         Negocio

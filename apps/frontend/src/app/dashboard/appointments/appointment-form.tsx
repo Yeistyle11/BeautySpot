@@ -59,7 +59,7 @@ export function AppointmentForm({
   const faltas = clients.find((c) => c.id === form.clientId)?.noShowCount ?? 0;
 
   return (
-    <Card className="shadow-flat mb-6 border-0">
+    <Card className="mb-6 border-0 shadow-flat">
       <CardHeader>
         <CardTitle className="text-lg">Nueva cita</CardTitle>
       </CardHeader>
@@ -95,7 +95,7 @@ export function AppointmentForm({
               required
             />
             {faltas > 0 && (
-              <p role="status" className="text-warning mt-1.5 text-xs">
+              <p role="status" className="mt-1.5 text-xs text-warning">
                 Este cliente no se presentó {faltas}{" "}
                 {faltas === 1 ? "vez" : "veces"}.
               </p>
@@ -138,8 +138,8 @@ export function AppointmentForm({
                     aria-pressed={selected}
                     className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
                       selected
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-muted-foreground border-input hover:border-primary"
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-input bg-background text-muted-foreground hover:border-primary"
                     }`}
                   >
                     {s.name} — {formatCurrency(s.price)}
@@ -147,7 +147,7 @@ export function AppointmentForm({
                 );
               })}
               {services.length === 0 && (
-                <p className="text-muted-foreground text-sm">
+                <p className="text-sm text-muted-foreground">
                   No hay servicios disponibles
                 </p>
               )}
@@ -155,7 +155,7 @@ export function AppointmentForm({
 
             {selectedServices.length > 0 && (
               <div className="space-y-2 rounded-lg border p-3">
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   Los servicios se atienden en el orden en que se eligieron.
                   Asigna otro profesional a los que no haga el titular.
                 </p>
@@ -166,7 +166,7 @@ export function AppointmentForm({
                       key={id}
                       className="flex flex-wrap items-center gap-2 text-sm"
                     >
-                      <span className="text-muted-foreground w-5">
+                      <span className="w-5 text-muted-foreground">
                         {i + 1}.
                       </span>
                       <span className="min-w-32 flex-1">
@@ -206,7 +206,7 @@ export function AppointmentForm({
           {error && (
             <p
               role="alert"
-              className="text-destructive text-center text-sm sm:col-span-2 lg:col-span-3"
+              className="text-center text-sm text-destructive sm:col-span-2 lg:col-span-3"
             >
               {error}
             </p>

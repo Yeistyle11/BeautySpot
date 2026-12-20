@@ -269,7 +269,7 @@ export default function DashboardPage() {
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardHeader>
             {/* "Pendientes" y no "de hoy" a secas: la tarjeta de arriba cuenta
                 todas las citas del dia y este panel solo las que quedan por
@@ -281,10 +281,10 @@ export default function DashboardPage() {
           <CardContent>
             {loading ? (
               <div className="flex justify-center py-8">
-                <div className="border-primary h-6 w-6 animate-spin rounded-full border-4 border-t-transparent" />
+                <div className="h-6 w-6 animate-spin rounded-full border-4 border-primary border-t-transparent" />
               </div>
             ) : upcoming.length === 0 ? (
-              <div className="text-muted-foreground flex items-center justify-center py-8">
+              <div className="flex items-center justify-center py-8 text-muted-foreground">
                 <div className="text-center">
                   <Calendar className="mx-auto h-12 w-12 opacity-20" />
                   <p className="mt-2 text-sm">
@@ -302,14 +302,14 @@ export default function DashboardPage() {
                       className="flex items-center justify-between rounded-lg border p-3"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                           <Scissors className="h-4 w-4" />
                         </div>
                         <div>
                           <p className="text-sm font-medium">
                             {a.clientName || "Cliente"}
                           </p>
-                          <p className="text-muted-foreground text-xs">
+                          <p className="text-xs text-muted-foreground">
                             {a.serviceName || "Servicio"}
                           </p>
                         </div>
@@ -330,7 +330,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-flat border-0">
+        <Card className="border-0 shadow-flat">
           <CardHeader>
             <CardTitle className="text-lg">Ingresos últimos 7 días</CardTitle>
           </CardHeader>
@@ -342,12 +342,12 @@ export default function DashboardPage() {
                     maxRevenue > 0 ? (point.revenue / maxRevenue) * 100 : 0;
                   return (
                     <div key={point.date} className="flex items-center gap-3">
-                      <span className="text-muted-foreground w-12 text-xs">
+                      <span className="w-12 text-xs text-muted-foreground">
                         {formatDayMonth(point.date)}
                       </span>
-                      <div className="bg-muted h-6 flex-1 overflow-hidden rounded-full">
+                      <div className="h-6 flex-1 overflow-hidden rounded-full bg-muted">
                         <div
-                          className="bg-primary/70 h-full rounded-full transition-all duration-500"
+                          className="h-full rounded-full bg-primary/70 transition-all duration-500"
                           /* Suelo del 2% para lo pequeño; el cero no pinta barra. */
                           style={{
                             width: pct === 0 ? 0 : `${Math.max(pct, 2)}%`,
@@ -362,7 +362,7 @@ export default function DashboardPage() {
                 })}
               </div>
             ) : (
-              <div className="text-muted-foreground flex items-center justify-center py-8">
+              <div className="flex items-center justify-center py-8 text-muted-foreground">
                 <div className="text-center">
                   <DollarSign className="mx-auto h-12 w-12 opacity-20" />
                   <p className="mt-2 text-sm">
@@ -376,10 +376,10 @@ export default function DashboardPage() {
       </div>
 
       {(topProfessionals ?? []).length > 0 && (
-        <Card className="shadow-flat mt-6 border-0">
+        <Card className="mt-6 border-0 shadow-flat">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <Star className="text-rating h-5 w-5" /> Top profesionales (30
+              <Star className="h-5 w-5 text-rating" /> Top profesionales (30
               días)
             </CardTitle>
           </CardHeader>
@@ -390,14 +390,14 @@ export default function DashboardPage() {
                   key={p.professionalId}
                   className="flex items-center gap-3 rounded-lg border p-3"
                 >
-                  <div className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
                     {i + 1}
                   </div>
                   <div>
                     <p className="text-sm font-medium">
                       {nombresDeProfesional[p.professionalId] || "Profesional"}
                     </p>
-                    <p className="text-muted-foreground text-xs">
+                    <p className="text-xs text-muted-foreground">
                       {p.appointments} citas · {formatCurrency(p.revenue)}
                     </p>
                   </div>

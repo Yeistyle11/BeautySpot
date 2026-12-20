@@ -178,13 +178,13 @@ export function SelectorDeEntidad({
           aria-describedby={describedBy}
           aria-label={ariaLabel}
           className={cn(
-            "border-input bg-background ring-offset-background focus-visible:ring-ring flex h-10 w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+            "flex h-10 w-full items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-left text-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
             invalid && "border-destructive",
             !etiqueta && "text-muted-foreground"
           )}
         >
           <Search
-            className="text-muted-foreground h-4 w-4 shrink-0"
+            className="h-4 w-4 shrink-0 text-muted-foreground"
             aria-hidden
           />
           <span className="min-w-0 flex-1 truncate">
@@ -192,7 +192,7 @@ export function SelectorDeEntidad({
           </span>
           <ChevronDown
             className={cn(
-              "text-muted-foreground h-4 w-4 shrink-0 transition-transform",
+              "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
               abierto && "rotate-180"
             )}
             aria-hidden
@@ -214,11 +214,11 @@ export function SelectorDeEntidad({
         )}
 
         {abierto && (
-          <div className="bg-popover animate-aparecer-lista shadow-raised absolute z-50 mt-1 w-full overflow-hidden rounded-lg border">
+          <div className="absolute z-50 mt-1 w-full animate-aparecer-lista overflow-hidden rounded-lg border bg-popover shadow-raised">
             <div className="border-b p-2">
               <div className="relative">
                 <Search
-                  className="text-muted-foreground pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                   aria-hidden
                 />
                 <input
@@ -242,7 +242,7 @@ export function SelectorDeEntidad({
                   aria-activedescendant={
                     items.length ? idDeOpcion(resaltada) : undefined
                   }
-                  className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pl-8 pr-3 text-base focus-visible:outline-none focus-visible:ring-2 md:text-sm"
+                  className="h-9 w-full rounded-md border border-input bg-background pl-8 pr-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
                 />
               </div>
             </div>
@@ -272,14 +272,14 @@ export function SelectorDeEntidad({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{o.nombre}</span>
                       {o.detalle && (
-                        <span className="text-muted-foreground block truncate text-xs">
+                        <span className="block truncate text-xs text-muted-foreground">
                           {o.detalle}
                         </span>
                       )}
                     </span>
                     {o.id === value && (
                       <Check
-                        className="text-primary h-4 w-4 shrink-0"
+                        className="h-4 w-4 shrink-0 text-primary"
                         aria-hidden
                       />
                     )}
@@ -288,7 +288,7 @@ export function SelectorDeEntidad({
               ))}
 
               {items.length === 0 && (
-                <li className="text-muted-foreground px-3 py-6 text-center text-sm">
+                <li className="px-3 py-6 text-center text-sm text-muted-foreground">
                   {busqueda.trim()
                     ? `Sin resultados para «${busqueda.trim()}»`
                     : "No hay nada que elegir todavía"}
@@ -303,7 +303,7 @@ export function SelectorDeEntidad({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setAbierto(false)}
-                className="text-primary hover:bg-muted flex w-full items-center gap-2 border-t px-3 py-2.5 text-sm font-medium transition-colors"
+                className="flex w-full items-center gap-2 border-t px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-muted"
               >
                 <Plus className="h-4 w-4" aria-hidden />
                 <span className="flex-1">{etiquetaDeAlta ?? "Crear"}</span>
@@ -322,7 +322,7 @@ export function SelectorDeEntidad({
           rel="noopener noreferrer"
           title={`${etiquetaDeAlta ?? "Crear"} (otra pestaña)`}
           aria-label={`${etiquetaDeAlta ?? "Crear"} (se abre en otra pestaña)`}
-          className="border-input bg-background text-muted-foreground hover:border-primary hover:text-primary focus-visible:ring-ring flex h-10 w-10 shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-input bg-background text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <Plus className="h-4 w-4" aria-hidden />
         </a>

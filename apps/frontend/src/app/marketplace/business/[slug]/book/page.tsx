@@ -362,11 +362,11 @@ function PublicBookingPageInner() {
 
   if (!profile) {
     return (
-      <div className="text-muted-foreground py-20 text-center">
+      <div className="py-20 text-center text-muted-foreground">
         <p>Negocio no encontrado</p>
         <Link
           href="/marketplace"
-          className="text-primary mt-2 inline-block hover:underline"
+          className="mt-2 inline-block text-primary hover:underline"
         >
           Volver al marketplace
         </Link>
@@ -398,7 +398,7 @@ function PublicBookingPageInner() {
     <div className="mx-auto max-w-3xl px-4 py-8">
       <Link
         href={`/marketplace/business/${slug}`}
-        className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1 text-sm"
+        className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         Volver al negocio
@@ -425,12 +425,12 @@ function PublicBookingPageInner() {
                 onClick={() => hecho && setStep(s.n)}
                 disabled={!hecho}
                 aria-current={actual ? "step" : undefined}
-                className={`focus-visible:ring-ring flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 ${
+                className={`flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   hecho
-                    ? "bg-primary/15 text-primary hover:bg-primary/25 cursor-pointer"
+                    ? "cursor-pointer bg-primary/15 text-primary hover:bg-primary/25"
                     : actual
-                      ? "bg-primary text-primary-foreground ring-primary/30 ring-2 ring-offset-2"
-                      : "bg-muted text-muted-foreground cursor-default"
+                      ? "bg-primary text-primary-foreground ring-2 ring-primary/30 ring-offset-2"
+                      : "cursor-default bg-muted text-muted-foreground"
                 }`}
               >
                 {hecho ? (

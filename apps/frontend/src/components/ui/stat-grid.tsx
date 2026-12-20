@@ -51,11 +51,11 @@ export function StatGrid({
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {stats.map((stat) => (
-        <Card key={stat.title} className="shadow-flat border-0">
+        <Card key={stat.title} className="border-0 shadow-flat">
           <CardContent className={medida.padding}>
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-muted-foreground text-sm">{stat.title}</p>
+                <p className="text-sm text-muted-foreground">{stat.title}</p>
                 <p className={`mt-1 font-bold ${medida.cifra}`}>
                   {loading ? "..." : stat.value}
                 </p>

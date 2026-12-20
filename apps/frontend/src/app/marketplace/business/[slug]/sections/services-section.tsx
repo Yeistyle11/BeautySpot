@@ -21,12 +21,12 @@ export function ServicesSection({
   return (
     <section className="mb-12">
       <h2 className="mb-6 flex items-center gap-2 text-2xl font-bold">
-        <Scissors className="text-primary h-5 w-5" />
+        <Scissors className="h-5 w-5 text-primary" />
         {title}
       </h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {services.map((s) => (
-          <Card key={s.id} className="shadow-flat border-0">
+          <Card key={s.id} className="border-0 shadow-flat">
             <CardContent className="p-5">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
@@ -37,11 +37,11 @@ export function ServicesSection({
                     </Badge>
                   )}
                   {s.description && (
-                    <p className="text-muted-foreground mt-2 text-sm">
+                    <p className="mt-2 text-sm text-muted-foreground">
                       {s.description}
                     </p>
                   )}
-                  <p className="text-muted-foreground mt-2 flex items-center gap-1 text-sm">
+                  <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
                     <Clock className="h-3 w-3" />
                     {formatDuracion(s.duration)}
                   </p>

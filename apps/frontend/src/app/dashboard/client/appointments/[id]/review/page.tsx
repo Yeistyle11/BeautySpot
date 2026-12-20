@@ -72,14 +72,14 @@ function StarRating({
           aria-label={star === 1 ? "1 estrella" : `${star} estrellas`}
           onClick={() => onChange(star)}
           onMouseEnter={() => setHovered(star)}
-          className="focus-visible:ring-ring rounded-sm transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2"
+          className="rounded-sm transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Star
             className={cn(
               "h-8 w-8 transition-colors",
               (hovered || value) >= star
                 ? "fill-rating text-rating"
-                : "text-muted-foreground/40 fill-none"
+                : "fill-none text-muted-foreground/40"
             )}
           />
         </button>
@@ -224,11 +224,11 @@ export default function ReviewPage() {
   if (success) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
-        <CheckCircle className="text-success mb-4 h-16 w-16" />
+        <CheckCircle className="mb-4 h-16 w-16 text-success" />
         <h2 className="text-xl font-bold">
           {existente ? "Reseña actualizada" : "Reseña publicada"}
         </h2>
-        <p className="text-muted-foreground mt-2">
+        <p className="mt-2 text-muted-foreground">
           Gracias por compartir tu experiencia
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -250,7 +250,7 @@ export default function ReviewPage() {
     <div>
       <Link
         href={`/dashboard/client/appointments/${id}`}
-        className="text-muted-foreground hover:text-foreground mb-4 inline-flex items-center gap-1 text-sm transition-colors"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         Volver al detalle de la cita
@@ -260,7 +260,7 @@ export default function ReviewPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-1">
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Scissors className="h-4 w-4" />
@@ -268,7 +268,7 @@ export default function ReviewPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="bg-muted/50 space-y-2 rounded-lg px-4 py-3">
+              <div className="space-y-2 rounded-lg bg-muted/50 px-4 py-3">
                 {appointment.appointmentServices.map((svc, idx) => (
                   <div key={idx} className="flex justify-between text-sm">
                     <span>{svc.serviceName}</span>
@@ -279,12 +279,12 @@ export default function ReviewPage() {
                 ))}
               </div>
 
-              <div className="text-muted-foreground flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Calendar className="h-4 w-4" />
                 <span>{formatDate(appointment.date)}</span>
               </div>
 
-              <div className="text-muted-foreground break-all text-xs">
+              <div className="break-all text-xs text-muted-foreground">
                 Profesional: {appointment.professionalId}
               </div>
             </CardContent>
@@ -292,14 +292,14 @@ export default function ReviewPage() {
         </div>
 
         <div className="space-y-4 lg:col-span-2">
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="text-base">Calificacion</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <StarRating value={rating} onChange={setRating} />
               {rating > 0 && (
-                <p className="text-muted-foreground text-sm">
+                <p className="text-sm text-muted-foreground">
                   {rating === 1 && "Malo"}
                   {rating === 2 && "Regular"}
                   {rating === 3 && "Bueno"}
@@ -310,7 +310,7 @@ export default function ReviewPage() {
             </CardContent>
           </Card>
 
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardHeader>
               <CardTitle className="text-base">Comentario</CardTitle>
             </CardHeader>
@@ -335,7 +335,7 @@ export default function ReviewPage() {
           </Card>
 
           {error && (
-            <div className="bg-destructive/10 text-destructive rounded-lg px-4 py-3 text-sm">
+            <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -347,7 +347,7 @@ export default function ReviewPage() {
                 variant="outline"
                 onClick={() => setConfirmandoBorrado(true)}
                 disabled={borrando || submitting}
-                className="text-destructive gap-2 sm:mr-auto"
+                className="gap-2 text-destructive sm:mr-auto"
               >
                 {borrando ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

@@ -167,7 +167,7 @@ export default function BlockedSlotsPage() {
       {/* Filtro por profesional. Cada opcion lleva cuantos bloqueos tiene. */}
       {(profesionales ?? []).length > 0 && (
         <div className="flex items-center gap-2">
-          <Users className="text-muted-foreground h-4 w-4 shrink-0" />
+          <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
           <Select
             value={filtroProfesional}
             onChange={(e) => setFiltroProfesional(e.target.value)}

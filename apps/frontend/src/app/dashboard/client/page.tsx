@@ -92,7 +92,7 @@ export default function ClientDashboardPage() {
 
       <StatGrid stats={stats} loading={loading} />
 
-      <div className="from-primary mt-6 rounded-xl bg-gradient-to-r to-purple-700 p-5 text-white sm:p-6">
+      <div className="mt-6 rounded-xl bg-gradient-to-r from-primary to-purple-700 p-5 text-white sm:p-6">
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="flex items-center gap-2 text-lg font-bold">
@@ -125,7 +125,7 @@ export default function ClientDashboardPage() {
         </div>
 
         {loading ? (
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardContent className="p-0">
               <LoadingState recurso="tus citas" />
             </CardContent>
@@ -137,10 +137,10 @@ export default function ClientDashboardPage() {
             onReintentar={() => recargar()}
           />
         ) : upcoming.length === 0 ? (
-          <Card className="shadow-flat border-0">
+          <Card className="border-0 shadow-flat">
             <CardContent className="p-8 text-center">
-              <Calendar className="text-muted-foreground mx-auto h-12 w-12 opacity-20" />
-              <p className="text-muted-foreground mt-2">
+              <Calendar className="mx-auto h-12 w-12 text-muted-foreground opacity-20" />
+              <p className="mt-2 text-muted-foreground">
                 No tienes citas próximas
               </p>
               <Button asChild variant="outline" className="mt-4">
@@ -157,12 +157,12 @@ export default function ClientDashboardPage() {
                   key={appt.id}
                   href={`/dashboard/client/appointments/${appt.id}`}
                 >
-                  <Card className="shadow-flat hover:shadow-flat cursor-pointer border-0 transition-shadow">
+                  <Card className="cursor-pointer border-0 shadow-flat transition-shadow hover:shadow-flat">
                     <CardContent className="p-4 sm:p-5">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 items-center gap-4">
-                          <div className="bg-primary/10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-                            <Scissors className="text-primary h-5 w-5" />
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                            <Scissors className="h-5 w-5 text-primary" />
                           </div>
                           <div className="min-w-0">
                             <p className="break-words font-semibold">
@@ -170,7 +170,7 @@ export default function ClientDashboardPage() {
                                 .map((s) => s.serviceName)
                                 .join(", ")}
                             </p>
-                            <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                               <span className="flex items-center gap-1">
                                 <Calendar className="h-3 w-3" />
                                 {formatDate(appt.date)}

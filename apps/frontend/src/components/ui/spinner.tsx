@@ -28,7 +28,7 @@ export function Spinner({
       role="status"
       aria-label={label}
       className={cn(
-        "border-primary inline-block animate-spin rounded-full border-t-transparent",
+        "inline-block animate-spin rounded-full border-primary border-t-transparent",
         TAMANOS[variant],
         className
       )}

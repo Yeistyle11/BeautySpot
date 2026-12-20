@@ -3,8 +3,7 @@ import { construirPdfFactura, InvoiceData } from "./pdf.builder";
 
 /** Respuesta que el hilo devuelve por cada factura que se le encarga. */
 export type RespuestaWorker =
-  | { ok: true; pdf: Buffer }
-  | { ok: false; error: string };
+  { ok: true; pdf: Buffer } | { ok: false; error: string };
 
 /**
  * Hilo de render reutilizable: se queda a la espera de facturas por mensaje y

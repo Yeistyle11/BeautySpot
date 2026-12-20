@@ -20,7 +20,7 @@ function SummaryCard({
   amount: number;
 }) {
   return (
-    <Card className="shadow-flat border-0">
+    <Card className="border-0 shadow-flat">
       <CardContent className="flex items-center gap-3 p-4">
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${iconClass}`}
@@ -28,7 +28,7 @@ function SummaryCard({
           {icon}
         </div>
         <div className="min-w-0">
-          <p className="text-muted-foreground text-xs">{label}</p>
+          <p className="text-xs text-muted-foreground">{label}</p>
           <p className="truncate text-lg font-bold">{formatCurrency(amount)}</p>
         </div>
       </CardContent>
@@ -41,25 +41,25 @@ export function PaymentSummaryCards({ summary }: { summary: Summary }) {
   return (
     <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <SummaryCard
-        icon={<Wallet className="text-success h-5 w-5" />}
+        icon={<Wallet className="h-5 w-5 text-success" />}
         iconClass="bg-success-soft"
         label="Total hoy"
         amount={summary.total}
       />
       <SummaryCard
-        icon={<Banknote className="text-success h-5 w-5" />}
+        icon={<Banknote className="h-5 w-5 text-success" />}
         iconClass="bg-success-soft"
         label="Efectivo"
         amount={summary.cash}
       />
       <SummaryCard
-        icon={<CreditCard className="text-info h-5 w-5" />}
+        icon={<CreditCard className="h-5 w-5 text-info" />}
         iconClass="bg-info-soft"
         label={nombreDelMetodo("CARD")}
         amount={summary.card}
       />
       <SummaryCard
-        icon={<Smartphone className="text-primary h-5 w-5" />}
+        icon={<Smartphone className="h-5 w-5 text-primary" />}
         iconClass="bg-primary/10"
         label="Transferencia"
         amount={summary.transfer}
