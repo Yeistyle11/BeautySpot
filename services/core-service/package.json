@@ -21,7 +21,7 @@
     "test:int": "jest --config jest.integration.config.js"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/client-s3": "^3.1196.0",
     "@beautyspot/database": "*",
     "@beautyspot/event-types": "*",
     "@beautyspot/nest-common": "*",
@@ -29,11 +29,11 @@
     "@beautyspot/shared-types": "*",
     "@beautyspot/shared-utils": "*",
     "@golevelup/nestjs-rabbitmq": "^9.3.0",
-    "@nestjs/common": "^11.2.14",
+    "@nestjs/common": "^11.2.15",
     "@nestjs/config": "^4.0.4",
-    "@nestjs/core": "^11.2.14",
-    "@nestjs/microservices": "^11.2.14",
-    "@nestjs/platform-express": "^11.2.14",
+    "@nestjs/core": "^11.2.15",
+    "@nestjs/microservices": "^11.2.15",
+    "@nestjs/platform-express": "^11.2.15",
     "@nestjs/typeorm": "^11.0.3",
     "amqp-connection-manager": "^4.1.14",
     "amqplib": "^0.10.5",
@@ -49,7 +49,7 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",
-    "@nestjs/testing": "^11.2.14",
+    "@nestjs/testing": "^11.2.15",
     "@types/express": "^5.0.0",
     "@types/jest": "^29.5.11",
     "@types/multer": "^2.3.0",
